@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeProfileInput, rejectUnverifiedSocialSignUp } from '../src/auth/account-rules.js';
-import { changeEmailApprovalEmail, passwordChangedEmail } from '../src/auth/emails.js';
+import {
+  normalizeProfileInput,
+  rejectUnverifiedSocialSignUp,
+} from '../src/auth/rules/account-rules.js';
+import { changeEmailApprovalEmail, passwordChangedEmail } from '../src/auth/emails/auth-emails.js';
 
 describe('rejectUnverifiedSocialSignUp', () => {
   const oauthSignUp = { action: 'create-user', method: 'oauth' };

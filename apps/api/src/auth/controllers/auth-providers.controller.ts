@@ -2,9 +2,9 @@ import type { AuthProvidersResponse, SocialProviderId } from '@evidence/shared';
 import { getAuthProviders, socialProviderIds } from '@evidence/shared';
 import { Controller, Inject } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { Endpoint } from '../contracts/endpoint.decorator.js';
-import { SOCIAL_PROVIDERS } from './auth.tokens.js';
-import { Public } from './public.decorator.js';
+import { Endpoint } from '../../contracts/endpoint.decorator.js';
+import { SOCIAL_PROVIDERS } from '../auth.constants.js';
+import { Public } from '../decorators/public.decorator.js';
 
 @Public()
 @ApiTags('auth')

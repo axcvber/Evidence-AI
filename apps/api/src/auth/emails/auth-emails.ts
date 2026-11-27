@@ -1,4 +1,4 @@
-import { EmailMessage } from '../email/email-sender.js';
+import { EmailMessage } from '../../email/email-sender.js';
 
 // Names and workspace titles are user input, so they are escaped before going into HTML.
 function escapeHtml(value: string): string {

@@ -77,7 +77,7 @@ function getter(client: Client): Getter {
 
 /**
  * Better Auth's get-session as the browser and Next.js call it: the same SessionData AuthGuard
- * reads (customSession, see apps/api/src/auth/session-data.ts), or null when signed out.
+ * reads (customSession, see apps/api/src/auth/session/session-data.ts), or null when signed out.
  */
 export async function getSession(client: Client): Promise<SessionData | null> {
   const res = await getter(client)('/api/auth/get-session').expect(200);

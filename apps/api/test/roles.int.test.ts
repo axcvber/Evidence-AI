@@ -2,7 +2,7 @@ import { hasAtLeastRole, WorkspaceRole } from '@evidence/shared';
 import { Controller, Get } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Roles } from '../src/auth/roles.decorator.js';
+import { Roles } from '../src/auth/decorators/roles.decorator.js';
 import { createTestApp, TestApp } from './support/app.js';
 import { Agent, createWorkspace, signUpVerified, uniqueEmail, uniqueSlug } from './support/auth.js';
 

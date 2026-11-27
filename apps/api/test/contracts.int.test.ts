@@ -5,7 +5,7 @@ import { OpenAPIObject } from '@nestjs/swagger';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { Public } from '../src/auth/public.decorator.js';
+import { Public } from '../src/auth/decorators/public.decorator.js';
 import { Endpoint, Input } from '../src/contracts/endpoint.decorator.js';
 import { createTestApp, TestApp } from './support/app.js';
 

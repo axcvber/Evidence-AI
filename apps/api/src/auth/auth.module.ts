@@ -11,11 +11,11 @@ import { APP_GUARD } from '@nestjs/core';
 import { Redis } from 'ioredis';
 import { EMAIL_SENDER, EmailSender } from '../email/email-sender.js';
 import { REDIS } from '../redis/redis.module.js';
-import { AuthOptions, createAuth } from './auth.js';
-import { AuthGuard } from './auth.guard.js';
-import { AuthProvidersController } from './auth-providers.controller.js';
-import { AUTH, SOCIAL_PROVIDERS } from './auth.tokens.js';
-import { RolesGuard } from './roles.guard.js';
+import { AuthOptions, createAuth } from './better-auth/auth.js';
+import { AuthGuard } from './guards/auth.guard.js';
+import { AuthProvidersController } from './controllers/auth-providers.controller.js';
+import { AUTH, SOCIAL_PROVIDERS } from './auth.constants.js';
+import { RolesGuard } from './guards/roles.guard.js';
 
 export { AUTH };
 

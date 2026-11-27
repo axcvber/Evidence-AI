@@ -8,7 +8,7 @@ import {
 } from '@nestjs/swagger';
 import { sql } from 'drizzle-orm';
 import { Redis } from 'ioredis';
-import { Public } from '../auth/public.decorator.js';
+import { Public } from '../auth/decorators/public.decorator.js';
 import { DATABASE } from '../database/database.module.js';
 import { REDIS } from '../redis/redis.module.js';
 import type { HealthResponse, ReadinessResponse } from './health.schema.js';

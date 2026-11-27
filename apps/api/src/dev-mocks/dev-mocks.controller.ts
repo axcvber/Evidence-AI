@@ -2,8 +2,8 @@ import type { DevMockName, EndpointResponse, ValidatedInput } from '@evidence/sh
 import { capabilities, devMockCapabilities, devMocks, WorkspaceRole } from '@evidence/shared';
 import { Controller, Req } from '@nestjs/common';
 import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
-import type { AuthenticatedRequest } from '../auth/authenticated-request.js';
-import { Roles } from '../auth/roles.decorator.js';
+import type { AuthenticatedRequest } from '../auth/interfaces/authenticated-request.interface.js';
+import { Roles } from '../auth/decorators/roles.decorator.js';
 import { Endpoint, Input } from '../contracts/endpoint.decorator.js';
 
 /** The minimum role comes from the shared capability list, so UI and API can't drift apart. */

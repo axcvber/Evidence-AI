@@ -1,8 +1,8 @@
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { toNodeHandler } from 'better-auth/node';
-import { Auth, AUTH_BASE_PATH } from './auth/auth.js';
-import { AUTH } from './auth/auth.tokens.js';
+import { AUTH, AUTH_BASE_PATH } from './auth/auth.constants.js';
+import type { Auth } from './auth/better-auth/auth.js';
 import { requestIdMiddleware } from './common/request-id.js';
 import { setupApiDocs } from './docs/api-docs.js';
 

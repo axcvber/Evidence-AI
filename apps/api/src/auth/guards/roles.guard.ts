@@ -1,10 +1,10 @@
 import { hasAtLeastRole, WorkspaceRole } from '@evidence/shared';
 import { CanActivate, ExecutionContext, HttpStatus, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { DomainError } from '../common/domain-error.js';
-import { MissingTenantContextError } from '../tenancy/tenant-db.js';
-import type { AuthenticatedRequest } from './authenticated-request.js';
-import { MIN_ROLE } from './roles.decorator.js';
+import { DomainError } from '../../common/domain-error.js';
+import { MissingTenantContextError } from '../../tenancy/tenant-db.js';
+import type { AuthenticatedRequest } from '../interfaces/authenticated-request.interface.js';
+import { MIN_ROLE } from '../decorators/roles.decorator.js';
 
 export class InsufficientRoleError extends DomainError {
   override readonly name = 'InsufficientRoleError';

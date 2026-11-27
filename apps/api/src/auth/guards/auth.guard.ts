@@ -7,10 +7,10 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { fromNodeHeaders } from 'better-auth/node';
-import type { Auth } from './auth.js';
-import { AUTH } from './auth.tokens.js';
-import type { AuthenticatedRequest } from './authenticated-request.js';
-import { IS_PUBLIC } from './public.decorator.js';
+import type { Auth } from '../better-auth/auth.js';
+import { AUTH } from '../auth.constants.js';
+import type { AuthenticatedRequest } from '../interfaces/authenticated-request.interface.js';
+import { IS_PUBLIC } from '../decorators/public.decorator.js';
 
 /**
  * Global guard: every route needs a valid session unless marked @Public(). The session comes

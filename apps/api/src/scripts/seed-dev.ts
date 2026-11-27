@@ -1,7 +1,7 @@
 import { createDb, memberships, tenants, users } from '@evidence/db';
 import { MIN_PASSWORD_LENGTH, ROUTES, type WorkspaceRole } from '@evidence/shared';
 import { and, eq } from 'drizzle-orm';
-import { createAuth } from '../auth/auth.js';
+import { createAuth } from '../auth/better-auth/auth.js';
 import { loadApiEnv } from '../env.js';
 import { createRedisClient } from '../redis/redis.module.js';
 

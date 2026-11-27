@@ -1,7 +1,7 @@
 import { workspacePermissions, workspaceStatements } from '@evidence/shared';
 import { createAccessControl } from 'better-auth/plugins/access';
 
-// Built from the shared permission data; the API builds the same for the auth server in apps/api/src/auth/access-control.ts.
+// Built from the shared permission data; the API builds the same for the auth server in apps/api/src/auth/better-auth/access-control.ts.
 export const accessControl = createAccessControl(workspaceStatements);
 
 export const workspaceRoles = {

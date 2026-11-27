@@ -27,7 +27,7 @@ describe('API docs', () => {
     expect(document.openapi).toMatch(/^3\./);
     expect(document.info.title).toBe('Evidence AI API');
     expect(health?.operationId).toBe('Health_check');
-    expect(document.paths['/api/me']?.get?.operationId).toBe('Me_me');
+    expect(document.paths['/api/groups']?.get?.operationId).toBe('Groups_list');
     // The response schema is generated from the Zod schema in health.schema.ts.
     expect(health?.responses['200']).toMatchObject({
       content: {

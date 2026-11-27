@@ -7,6 +7,7 @@ import { createTestApp, TestApp } from './support/app.js';
 import {
   Agent,
   createWorkspace,
+  expectSignedIn,
   inviteAndJoin,
   JoinedMember,
   signUpVerified,
@@ -31,7 +32,7 @@ beforeAll(async () => {
   const ownerEmail = uniqueEmail('owner');
   const ownerAgent = await signUpVerified(t.server, t.emails, ownerEmail, 'Olivia Owner');
   tenantId = await createWorkspace(ownerAgent, 'Groups', uniqueSlug('groups'));
-  const meBody = (await ownerAgent.get('/api/me').expect(200)).body as { user: { id: string } };
+  const meBody = await expectSignedIn(ownerAgent);
   members.owner = { agent: ownerAgent, email: ownerEmail, userId: meBody.user.id };
   for (const role of ['admin', 'editor', 'viewer'] as const) {
     members[role] = await inviteAndJoin(t.server, t.emails, ownerAgent, role);
@@ -85,7 +86,7 @@ describe('groups: create, read, update, delete', () => {
 
     await call(admin(), groupEndpoints.delete, { params: { groupId: group.id } }).expect(200);
     await call(admin(), groupEndpoints.get, { params: { groupId: group.id } }).expect(404);
-    await members.viewer.agent.get('/api/me').expect(200);
+    await expectSignedIn(members.viewer.agent);
   });
 
   it('refuses a duplicate name, on create and on rename', async () => {
@@ -143,9 +144,7 @@ describe('group members', () => {
     const group = await createGroup();
     const outsider = await signUpVerified(t.server, t.emails, uniqueEmail('outsider'));
     await createWorkspace(outsider, 'Elsewhere', uniqueSlug('elsewhere'));
-    const outsiderId = (
-      (await outsider.get('/api/me').expect(200)).body as { user: { id: string } }
-    ).user.id;
+    const outsiderId = (await expectSignedIn(outsider)).user.id;
 
     const res = await call(admin(), groupEndpoints.addMember, {
       params: { groupId: group.id, userId: outsiderId },

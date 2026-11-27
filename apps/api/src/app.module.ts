@@ -15,7 +15,6 @@ import {
 } from './env.js';
 import { GroupsModule } from './groups/groups.module.js';
 import { HealthModule } from './health/health.module.js';
-import { MeModule } from './me/me.module.js';
 import { RedisModule } from './redis/redis.module.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
 
@@ -57,7 +56,6 @@ export class AppModule {
         ContractsModule,
         TenancyModule,
         HealthModule,
-        MeModule,
         GroupsModule,
         ...(devMocksEnabled(env) ? [DevMocksModule] : []),
       ],

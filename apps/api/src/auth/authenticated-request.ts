@@ -1,13 +1,11 @@
-import type { MembershipRole } from '@evidence/db';
+import type { SessionData, WorkspaceRole } from '@evidence/shared';
 import type { TenantRequest } from '../tenancy/tenant-transaction.interceptor.js';
-import type { Auth } from './auth.js';
-
-export type AuthSession = NonNullable<Awaited<ReturnType<Auth['api']['getSession']>>>;
 
 /** What AuthGuard attaches to a request it lets through. */
 export interface AuthenticatedRequest extends TenantRequest {
   headers: Record<string, string | string[] | undefined>;
-  auth?: AuthSession;
+  /** The session from Better Auth's get-session (see buildSessionData). */
+  auth?: SessionData;
   /** The caller's role in the active workspace, when one is active. */
-  membershipRole?: MembershipRole;
+  membershipRole?: WorkspaceRole;
 }

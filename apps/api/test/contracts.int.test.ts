@@ -162,7 +162,7 @@ describe('error shape and request IDs', () => {
   });
 
   it('uses the shared shape for guard errors', async () => {
-    const res = await request(t.server).get('/api/me').expect(401);
+    const res = await request(t.server).get('/api/groups').expect(401);
     expect(res.body).toMatchObject({ statusCode: 401, code: 'UNAUTHORIZED' });
     expect(res.body).toHaveProperty('requestId');
   });

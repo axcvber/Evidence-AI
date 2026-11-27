@@ -2,17 +2,22 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { AccountNav } from '@/features/account/account-nav';
-import { getCurrentUser } from '@/lib/session';
+import { SessionHydrator } from '@/features/auth/session-hydrator';
+import { getServerSession } from '@/lib/session';
 
 export default async function AccountLayout({ children }: { children: ReactNode }) {
-  const me = await getCurrentUser();
-  if (!me) redirect('/login?next=/account/profile');
-  const back = me.activeWorkspace
-    ? { href: `/w/${me.activeWorkspace.slug}/ask`, label: `Back to ${me.activeWorkspace.name}` }
+  const session = await getServerSession();
+  if (!session) redirect('/login?next=/account/profile');
+  const back = session.activeWorkspace
+    ? {
+        href: `/w/${session.activeWorkspace.slug}/ask`,
+        label: `Back to ${session.activeWorkspace.name}`,
+      }
     : { href: '/onboarding', label: 'Create a workspace' };
 
   return (
     <div className="min-h-screen bg-muted/40">
+      <SessionHydrator session={session} />
       <header className="flex h-12 items-center justify-between border-b bg-background px-4">
         <Link href="/" className="font-semibold tracking-tight">
           Evidence AI

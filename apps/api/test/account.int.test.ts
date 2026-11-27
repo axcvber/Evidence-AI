@@ -1,5 +1,5 @@
 import { createDb } from '@evidence/db';
-import type { MeResponse } from '@evidence/shared';
+import type { SessionData } from '@evidence/shared';
 import { sql } from 'drizzle-orm';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -8,6 +8,8 @@ import {
   Agent,
   browser,
   createWorkspace,
+  expectSignedIn,
+  expectSignedOut,
   signIn,
   signUpVerified,
   TEST_PASSWORD,
@@ -38,8 +40,8 @@ async function newUser(label: string): Promise<{ agent: Agent; email: string }> 
   return { agent, email };
 }
 
-async function me(agent: Agent): Promise<MeResponse> {
-  return (await agent.get('/api/me').expect(200)).body as MeResponse;
+async function me(agent: Agent): Promise<SessionData> {
+  return await expectSignedIn(agent);
 }
 
 async function userCount(email: string): Promise<number> {
@@ -101,8 +103,8 @@ describe('forgot and reset password', () => {
     await resetPassword(resetTokenFor(email)).expect(200);
     expect(await signInStatus(email, TEST_PASSWORD)).toBe(401);
     expect(await signInStatus(email, NEW_PASSWORD)).toBe(200);
-    await agent.get('/api/me').expect(401);
-    await other.get('/api/me').expect(401);
+    await expectSignedOut(agent);
+    await expectSignedOut(other);
     expect(t.emails.to(email).at(-1)?.subject).toMatch(/password was changed/i);
   });
 
@@ -187,8 +189,8 @@ describe('change password', () => {
       })
       .expect(200);
 
-    await agent.get('/api/me').expect(200);
-    await other.get('/api/me').expect(401);
+    await expectSignedIn(agent);
+    await expectSignedOut(other);
     expect(await signInStatus(email, NEW_PASSWORD)).toBe(200);
     expect(t.emails.to(email).at(-1)?.subject).toMatch(/password was changed/i);
   });
@@ -342,8 +344,8 @@ describe('sessions', () => {
     expect((list.body as unknown[]).length).toBe(2);
 
     await agent.post('/api/auth/revoke-session').send({ token: laptopToken }).expect(200);
-    await laptop.get('/api/me').expect(401);
-    await agent.get('/api/me').expect(200);
+    await expectSignedOut(laptop);
+    await expectSignedIn(agent);
   });
 
   it("cannot revoke another user's session", async () => {
@@ -352,7 +354,7 @@ describe('sessions', () => {
     const attacker = await newUser('attacker');
 
     await attacker.agent.post('/api/auth/revoke-session').send({ token: victimToken });
-    await victim.agent.get('/api/me').expect(200);
+    await expectSignedIn(victim.agent);
   });
 
   it('signs out every other device', async () => {
@@ -361,9 +363,9 @@ describe('sessions', () => {
     const tablet = await signIn(t.server, email);
 
     await agent.post('/api/auth/revoke-other-sessions').send({}).expect(200);
-    await phone.get('/api/me').expect(401);
-    await tablet.get('/api/me').expect(401);
-    await agent.get('/api/me').expect(200);
+    await expectSignedOut(phone);
+    await expectSignedOut(tablet);
+    await expectSignedIn(agent);
   });
 });
 
@@ -386,7 +388,7 @@ describe('delete account', () => {
     await agent.post('/api/auth/delete-user').send({ token }).expect(200);
 
     expect(await userCount(email)).toBe(0);
-    await agent.get('/api/me').expect(401);
+    await expectSignedOut(agent);
     expect(await signInStatus(email, TEST_PASSWORD)).toBe(401);
   });
 
@@ -470,7 +472,7 @@ describe('delete account', () => {
         (select count(*)::int from audit_log where tenant_id = ${tenantId} and actor_user_id is null) as audit
     `);
     expect(counts.rows[0]).toEqual({ memberships: 1, groups: 0, audit: 1 });
-    await first.agent.get('/api/me').expect(200);
+    await expectSignedIn(first.agent);
   });
 });
 

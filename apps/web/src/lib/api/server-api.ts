@@ -1,3 +1,5 @@
+import 'server-only';
+
 import type { EndpointDefinition, EndpointInput, EndpointResponse } from '@evidence/shared';
 import { cookies } from 'next/headers';
 import { getServerEnv } from '@/env';

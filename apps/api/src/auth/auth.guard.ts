@@ -1,5 +1,3 @@
-import type { Database } from '@evidence/db';
-import { memberships, withTenantContext } from '@evidence/db';
 import {
   CanActivate,
   ExecutionContext,
@@ -9,25 +7,24 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { fromNodeHeaders } from 'better-auth/node';
-import { and, eq } from 'drizzle-orm';
-import { DATABASE } from '../database/database.module.js';
 import type { Auth } from './auth.js';
 import { AUTH } from './auth.tokens.js';
 import type { AuthenticatedRequest } from './authenticated-request.js';
 import { IS_PUBLIC } from './public.decorator.js';
 
 /**
- * Global guard: every route needs a valid session unless marked @Public(). When the session
- * has an active workspace, the membership is re-checked in the database on every request
- * (so removed members lose access immediately); only a confirmed membership attaches the
- * tenant context for TenantTransactionInterceptor and the role for RolesGuard.
+ * Global guard: every route needs a valid session unless marked @Public(). The session comes
+ * from Better Auth's get-session (customized by buildSessionData), which re-reads the
+ * membership of the active workspace on every call, so removed members lose access
+ * immediately. Only a confirmed membership attaches the tenant context for
+ * TenantTransactionInterceptor and the role for RolesGuard. The browser and Next.js read the
+ * same session object, so all three always agree.
  */
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     @Inject(AUTH) private readonly auth: Auth,
-    @Inject(DATABASE) private readonly db: Database,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -43,28 +40,13 @@ export class AuthGuard implements CanActivate {
     if (!session) throw new UnauthorizedException();
     request.auth = session;
 
-    const tenantId = session.session.activeOrganizationId;
-    if (tenantId) {
-      const userId = session.user.id;
-      const role = await this.findRole(tenantId, userId);
-      // A stale or forged active workspace (membership removed, session tampered with) grants
-      // nothing: no tenant context, no role. Tenant routes then fail closed with
-      // NO_ACTIVE_WORKSPACE, while /api/me still answers so the user can pick another workspace.
-      if (role) {
-        request.tenantContext = { tenantId, userId };
-        request.membershipRole = role;
-      }
+    // A stale or forged active workspace comes back as null: no tenant context, no role, so
+    // tenant routes fail closed with NO_ACTIVE_WORKSPACE.
+    const workspace = session.activeWorkspace;
+    if (workspace) {
+      request.tenantContext = { tenantId: workspace.id, userId: session.user.id };
+      request.membershipRole = workspace.role;
     }
     return true;
-  }
-
-  private async findRole(tenantId: string, userId: string) {
-    const rows = await withTenantContext(this.db, { tenantId, userId }, (tx) =>
-      tx
-        .select({ role: memberships.role })
-        .from(memberships)
-        .where(and(eq(memberships.tenantId, tenantId), eq(memberships.userId, userId))),
-    );
-    return rows[0]?.role;
   }
 }

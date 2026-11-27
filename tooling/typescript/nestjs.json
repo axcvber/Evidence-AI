@@ -3,6 +3,8 @@
   "extends": "./base.json",
   "compilerOptions": {
     "experimentalDecorators": true,
-    "emitDecoratorMetadata": true
+    "emitDecoratorMetadata": true,
+    // `nest start --watch` otherwise clears the screen and scrollback on every rebuild under turbo
+    "preserveWatchOutput": true
   }
 }

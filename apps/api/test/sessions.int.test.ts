@@ -7,6 +7,8 @@ import { createTestApp, TestApp } from './support/app.js';
 import {
   createWorkspace,
   expectNoWorkspaceAccess,
+  expectSignedIn,
+  expectSignedOut,
   randomClientIp,
   signUpVerified,
   TEST_PASSWORD,
@@ -68,20 +70,20 @@ afterAll(async () => {
 describe('sessions shared through Redis', () => {
   it('a session created on one instance works on another', async () => {
     const cookie = await signIn(a, await verifiedUser());
-    await request(b.server).get('/api/me').set('Cookie', cookie).expect(200);
+    await expectSignedIn((path) => request(b.server).get(path).set('Cookie', cookie));
   });
 
   it('signing out on one instance ends the session on every instance', async () => {
     const cookie = await signIn(a, await verifiedUser());
-    await request(b.server).get('/api/me').set('Cookie', cookie).expect(200);
+    await expectSignedIn((path) => request(b.server).get(path).set('Cookie', cookie));
 
     await request(a.server)
       .post('/api/auth/sign-out')
       .set('Origin', TEST_WEB_ORIGIN)
       .set('Cookie', cookie)
       .expect(200);
-    await request(b.server).get('/api/me').set('Cookie', cookie).expect(401);
-    await request(a.server).get('/api/me').set('Cookie', cookie).expect(401);
+    await expectSignedOut((path) => request(b.server).get(path).set('Cookie', cookie));
+    await expectSignedOut((path) => request(a.server).get(path).set('Cookie', cookie));
   });
 
   it('keeps a copy of each session in Postgres and removes it on sign-out', async () => {
@@ -102,7 +104,7 @@ describe('sessions shared through Redis', () => {
     const cookie = await signIn(a, await verifiedUser());
     await redis.del(`${sharedEnv.AUTH_REDIS_KEY_PREFIX}${tokenFrom(cookie)}`);
 
-    await request(b.server).get('/api/me').set('Cookie', cookie).expect(200);
+    await expectSignedIn((path) => request(b.server).get(path).set('Cookie', cookie));
   });
 
   it('still refuses a tampered Postgres copy once it is the one being read', async () => {
@@ -165,9 +167,12 @@ describe('when Redis is unreachable', () => {
 
   it('fails closed: a valid session cookie is never accepted without Redis', async () => {
     const cookie = await signIn(a, await verifiedUser());
-    const res = await request(broken.server).get('/api/me').set('Cookie', cookie);
-    expect(res.status).not.toBe(200);
-    expect(res.status === 401 || res.status >= 500).toBe(true);
+    // Neither the API's guard nor get-session (what Next.js and the browser read) may answer
+    // with a session.
+    const guarded = await request(broken.server).get('/api/groups').set('Cookie', cookie);
+    expect(guarded.status === 401 || guarded.status >= 500).toBe(true);
+    const session = await request(broken.server).get('/api/auth/get-session').set('Cookie', cookie);
+    expect(session.status >= 500 || (session.status === 200 && session.body === null)).toBe(true);
   });
 
   it('reports not ready', async () => {

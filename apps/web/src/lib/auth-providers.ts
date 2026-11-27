@@ -1,3 +1,5 @@
+import 'server-only';
+
 import { getAuthProviders, type SocialProviderId } from '@evidence/shared';
 import { serverApi } from './api/server-api';
 

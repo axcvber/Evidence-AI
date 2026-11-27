@@ -12,7 +12,7 @@ import { redisStorage } from '@better-auth/redis-storage';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from 'better-auth/api';
-import { openAPI, organization } from 'better-auth/plugins';
+import { customSession, openAPI, organization } from 'better-auth/plugins';
 import { MIN_PASSWORD_LENGTH, workspaceRoleNames } from '@evidence/shared';
 import { Redis } from 'ioredis';
 import { z } from 'zod';
@@ -20,6 +20,7 @@ import { EmailSender } from '../email/email-sender.js';
 import type { SocialProviderCredentials } from '../env.js';
 import { accessControl, workspaceRoles } from './access-control.js';
 import { defaultActiveWorkspace } from './active-workspace.js';
+import { buildSessionData } from './session-data.js';
 import {
   assertCanCancelInvitation,
   assertWorkspaceDeletionConfirmed,
@@ -119,6 +120,10 @@ export function createAuth(options: AuthOptions) {
         '/change-password': { window: 60, max: 5 },
         '/change-email': { window: 60, max: 3 },
         '/delete-user': { window: 60, max: 3 },
+        // Read-only, and Next.js Server Components call it for every visitor from one server
+        // address, which would share a single bucket and fail with 429 under normal traffic.
+        // It guards nothing guessable (the session token is random), like the Nest routes.
+        '/get-session': false,
       },
     },
     // Reset, delete-account and OAuth-state tokens live in Redis; only their hashes are stored,
@@ -335,6 +340,9 @@ export function createAuth(options: AuthOptions) {
           invitation: { modelName: 'invitations', fields: { organizationId: 'tenantId' } },
         },
       }),
+      // Replaces get-session (and so auth.api.getSession): user, session id and the active
+      // workspace with the caller's role, re-checked on every call. See buildSessionData.
+      customSession((session) => buildSessionData(db, session)),
       // Listed after organization() so its inferred session fields stay typed.
       ...(options.openApiReference ? [openAPI()] : []),
     ],

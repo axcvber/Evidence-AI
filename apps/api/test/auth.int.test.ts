@@ -1,5 +1,4 @@
 import { createDb } from '@evidence/db';
-import type { MeResponse } from '@evidence/shared';
 import { sql } from 'drizzle-orm';
 import { Redis } from 'ioredis';
 import request from 'supertest';
@@ -10,6 +9,8 @@ import {
   browser,
   createWorkspace,
   expectNoWorkspaceAccess,
+  expectSignedIn,
+  expectSignedOut,
   signUpVerified,
   TEST_PASSWORD,
   uniqueEmail,
@@ -82,7 +83,7 @@ describe('sign-up and sign-in', () => {
       .post('/api/auth/sign-in/email')
       .send({ email, password: TEST_PASSWORD })
       .expect(403);
-    await agent.get('/api/me').expect(401);
+    await expectSignedOut(agent);
   });
 
   it('signs in after verification and shares the session with the API', async () => {
@@ -94,8 +95,8 @@ describe('sign-up and sign-in', () => {
       .post('/api/auth/sign-in/email')
       .send({ email, password: TEST_PASSWORD })
       .expect(200);
-    const me = await fresh.get('/api/me').expect(200);
-    expect(me.body).toMatchObject({ user: { email, emailVerified: true }, activeWorkspace: null });
+    const me = await expectSignedIn(fresh);
+    expect(me).toMatchObject({ user: { email, emailVerified: true }, activeWorkspace: null });
   });
 
   it('rejects passwords shorter than 12 characters', async () => {
@@ -106,7 +107,7 @@ describe('sign-up and sign-in', () => {
   });
 
   it('rejects requests without a session', async () => {
-    await request(t.server).get('/api/me').expect(401);
+    await expectSignedOut((path) => request(t.server).get(path));
   });
 
   it('refuses a signed-in request from another origin (CSRF)', async () => {
@@ -117,24 +118,23 @@ describe('sign-up and sign-in', () => {
       .set('Origin', 'https://evil.example')
       .send({ name: 'Pwned' });
     expect(res.status).toBe(403);
-    expect((await victim.get('/api/me').expect(200)).body).toMatchObject({
+    expect(await expectSignedIn(victim)).toMatchObject({
       user: { name: 'Test User' },
     });
   });
 
   it('rejects a forged session cookie', async () => {
-    await request(t.server)
-      .get('/api/me')
-      .set('Cookie', 'evidence.session_token=forged.token')
-      .expect(401);
+    await expectSignedOut((path) =>
+      request(t.server).get(path).set('Cookie', 'evidence.session_token=forged.token'),
+    );
   });
 });
 
 describe('workspaces', () => {
   it('makes the creator the owner of the new active workspace', async () => {
     const { agent, tenantId } = await ownerWithWorkspace();
-    const me = await agent.get('/api/me').expect(200);
-    expect((me.body as MeResponse).activeWorkspace).toMatchObject({ id: tenantId, role: 'owner' });
+    const me = await expectSignedIn(agent);
+    expect(me.activeWorkspace).toMatchObject({ id: tenantId, role: 'owner' });
   });
 
   it('reports the active workspace, not just any workspace the user belongs to', async () => {
@@ -147,7 +147,7 @@ describe('workspaces', () => {
         .post('/api/auth/organization/set-active')
         .send({ organizationId: id })
         .expect(200);
-      const me = (await agent.get('/api/me').expect(200)).body as MeResponse;
+      const me = await expectSignedIn(agent);
       expect(me.activeWorkspace?.id).toBe(id);
     }
   });
@@ -171,8 +171,8 @@ describe('invitations', () => {
       .post('/api/auth/organization/set-active')
       .send({ organizationId: tenantId })
       .expect(200);
-    const me = await viewer.get('/api/me').expect(200);
-    expect((me.body as MeResponse).activeWorkspace).toMatchObject({ id: tenantId, role: 'viewer' });
+    const me = await expectSignedIn(viewer);
+    expect(me.activeWorkspace).toMatchObject({ id: tenantId, role: 'viewer' });
   });
 
   it('escapes user-controlled names in the invitation email', async () => {
@@ -264,8 +264,8 @@ describe('active workspace checks (AuthGuard)', () => {
       .post('/api/auth/organization/set-active')
       .send({ organizationId: otherTenant });
     expect(res.status).toBe(403);
-    const me = await outsider.get('/api/me').expect(200);
-    expect((me.body as MeResponse).activeWorkspace).toBeNull();
+    const me = await expectSignedIn(outsider);
+    expect(me.activeWorkspace).toBeNull();
   });
 
   it('refuses a session whose active workspace was tampered with in Redis', async () => {
@@ -293,8 +293,8 @@ describe('active workspace checks (AuthGuard)', () => {
       update sessions set active_tenant_id = ${victimTenant}
       where user_id = (select id from users where email = ${attackerEmail})
     `);
-    const me = await attacker.get('/api/me').expect(200);
-    expect((me.body as MeResponse).activeWorkspace).toBeNull();
+    const me = await expectSignedIn(attacker);
+    expect(me.activeWorkspace).toBeNull();
   });
 
   it('locks out a member as soon as they are removed', async () => {
@@ -304,7 +304,7 @@ describe('active workspace checks (AuthGuard)', () => {
       .post('/api/auth/organization/set-active')
       .send({ organizationId: tenantId })
       .expect(200);
-    await member.get('/api/me').expect(200);
+    await expectSignedIn(member);
 
     await ownerAgent
       .post('/api/auth/organization/remove-member')

@@ -1,16 +1,16 @@
 import Link from 'next/link';
 import { AcceptInvitation } from '@/features/auth/accept-invitation';
 import { AuthCard } from '@/features/auth/auth-card';
-import { getCurrentUser } from '@/lib/session';
+import { getServerSession } from '@/lib/session';
 
 export const metadata = { title: 'Join a workspace' };
 
 export default async function InvitePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const me = await getCurrentUser();
+  const session = await getServerSession();
   const next = encodeURIComponent(`/invite/${id}`);
 
-  if (!me) {
+  if (!session) {
     return (
       <AuthCard
         title="Join a workspace"
@@ -28,7 +28,8 @@ export default async function InvitePage({ params }: { params: Promise<{ id: str
       title="Join a workspace"
       description={
         <>
-          Signed in as <strong>{me.user.email}</strong>. The invitation must be for this address.
+          Signed in as <strong>{session.user.email}</strong>. The invitation must be for this
+          address.
         </>
       }
     >

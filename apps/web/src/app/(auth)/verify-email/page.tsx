@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { ResendVerificationForm } from '@/features/auth/resend-verification-form';
 import { safeRedirectPath } from '@/lib/safe-redirect';
-import { getCurrentUser } from '@/lib/session';
+import { getServerSession } from '@/lib/session';
 
 export const metadata = { title: 'Confirm your email' };
 
@@ -17,8 +17,8 @@ export default async function VerifyEmailPage({
   const { next, error, email } = await searchParams;
   const destination = safeRedirectPath(next);
   if (!error) {
-    const me = await getCurrentUser();
-    if (me?.user.emailVerified) redirect(destination);
+    const session = await getServerSession();
+    if (session?.user.emailVerified) redirect(destination);
   }
   return <ResendVerificationForm email={email ?? ''} next={destination} linkError={error} />;
 }

@@ -1,19 +1,17 @@
 'use client';
 
-import type { Capability, MeResponse, WorkspaceRole } from '@evidence/shared';
+import type { ActiveWorkspace, Capability, SessionData, WorkspaceRole } from '@evidence/shared';
 import { can, hasAtLeastRole } from '@evidence/shared';
 import { createContext, useContext, type ReactNode } from 'react';
 
-type ActiveWorkspace = NonNullable<MeResponse['activeWorkspace']>;
-
 interface WorkspaceContextValue {
-  user: MeResponse['user'];
+  user: SessionData['user'];
   workspace: ActiveWorkspace;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
-/** Provided by the /w/[slug] layout from the server's /api/me answer. */
+/** Provided by the /w/[slug] layout from the server's get-session answer. */
 export function WorkspaceProvider({
   value,
   children,

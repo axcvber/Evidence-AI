@@ -1,11 +1,12 @@
 import { createDb } from '@evidence/db';
-import type { MeResponse, WorkspaceRole } from '@evidence/shared';
+import type { SessionData, WorkspaceRole } from '@evidence/shared';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp, TestApp } from './support/app.js';
 import {
   Agent,
   createWorkspace,
+  expectSignedIn,
   signIn,
   signUpVerified,
   uniqueEmail,
@@ -25,8 +26,8 @@ afterAll(async () => {
   await owner.pool.end();
 });
 
-async function me(agent: Agent): Promise<MeResponse> {
-  return (await agent.get('/api/me').expect(200)).body as MeResponse;
+async function me(agent: Agent): Promise<SessionData> {
+  return await expectSignedIn(agent);
 }
 
 async function addMember(inviter: Agent, role: WorkspaceRole) {

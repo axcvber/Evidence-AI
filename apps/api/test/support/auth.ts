@@ -1,3 +1,4 @@
+import type { SessionData } from '@evidence/shared';
 import { randomUUID } from 'node:crypto';
 import { Server } from 'node:http';
 import request from 'supertest';
@@ -67,16 +68,42 @@ export async function createWorkspace(agent: Agent, name: string, slug: string):
 }
 
 type Getter = (path: string) => request.Test;
+/** An agent with its cookies, or a getter that sets the cookie on each request itself. */
+type Client = Agent | Getter;
+
+function getter(client: Client): Getter {
+  return typeof client === 'function' ? client : (path) => client.get(path);
+}
 
 /**
- * The user gets no access to the active workspace: /api/me reports none, and a tenant route
- * fails closed. Used for stale, tampered or revoked memberships.
+ * Better Auth's get-session as the browser and Next.js call it: the same SessionData AuthGuard
+ * reads (customSession, see apps/api/src/auth/session-data.ts), or null when signed out.
+ */
+export async function getSession(client: Client): Promise<SessionData | null> {
+  const res = await getter(client)('/api/auth/get-session').expect(200);
+  return res.body as SessionData | null;
+}
+
+/** Signed in: get-session answers with the session. */
+export async function expectSignedIn(client: Client): Promise<SessionData> {
+  const session = await getSession(client);
+  if (!session) throw new Error('Expected a session');
+  return session;
+}
+
+/** Signed out: get-session answers null and AuthGuard refuses a protected route with 401. */
+export async function expectSignedOut(client: Client): Promise<void> {
+  if ((await getSession(client)) !== null) throw new Error('Expected no session');
+  await getter(client)('/api/groups').expect(401);
+}
+
+/**
+ * The user gets no access to the active workspace: get-session reports none, and a tenant
+ * route fails closed. Used for stale, tampered or revoked memberships.
  */
 export async function expectNoWorkspaceAccess(get: Getter): Promise<void> {
-  const me = await get('/api/me').expect(200);
-  if ((me.body as { activeWorkspace: unknown }).activeWorkspace !== null) {
-    throw new Error('Expected no active workspace');
-  }
+  const session = await expectSignedIn(get);
+  if (session.activeWorkspace !== null) throw new Error('Expected no active workspace');
   const res = await get('/api/dev-mocks/documents').expect(403);
   if ((res.body as { code?: string }).code !== 'NO_ACTIVE_WORKSPACE') {
     throw new Error(`Expected NO_ACTIVE_WORKSPACE, got ${JSON.stringify(res.body)}`);

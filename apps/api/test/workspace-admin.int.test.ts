@@ -1,9 +1,9 @@
-import type { MeResponse } from '@evidence/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp, TestApp } from './support/app.js';
 import {
   Agent,
   createWorkspace,
+  expectSignedIn,
   inviteAndJoin,
   signUpVerified,
   uniqueEmail,
@@ -48,7 +48,7 @@ async function memberIdOf(agent: Agent, userId: string): Promise<string> {
 }
 
 async function userIdOf(agent: Agent): Promise<string> {
-  return ((await agent.get('/api/me').expect(200)).body as MeResponse).user.id;
+  return (await expectSignedIn(agent)).user.id;
 }
 
 const setRole = (agent: Agent, memberId: string, role: string) =>
@@ -140,9 +140,7 @@ describe('owners', () => {
 
     expect(await roleOf(admin.agent, admin.userId)).toBe('owner');
     expect(await roleOf(admin.agent, ownerId)).toBe('admin');
-    expect(((await admin.agent.get('/api/me')).body as MeResponse).activeWorkspace?.role).toBe(
-      'owner',
-    );
+    expect((await expectSignedIn(admin.agent)).activeWorkspace?.role).toBe('owner');
   });
 
   it('keeps at least one owner: the last owner cannot step down, leave or be removed', async () => {
@@ -173,7 +171,7 @@ describe('removing and leaving', () => {
     const editor = await join('editor');
     await removeMember(ownerAgent, await memberIdOf(ownerAgent, editor.userId)).expect(200);
 
-    expect(((await editor.agent.get('/api/me')).body as MeResponse).activeWorkspace).toBeNull();
+    expect((await expectSignedIn(editor.agent)).activeWorkspace).toBeNull();
     await editor.agent.get('/api/groups').expect(403);
   });
 
@@ -185,7 +183,7 @@ describe('removing and leaving', () => {
       .send({ organizationId: tenantId })
       .expect(200);
     expect(await roleOf(ownerAgent, viewer.userId)).toBeUndefined();
-    expect(((await viewer.agent.get('/api/me')).body as MeResponse).activeWorkspace).toBeNull();
+    expect((await expectSignedIn(viewer.agent)).activeWorkspace).toBeNull();
   });
 });
 
@@ -338,9 +336,7 @@ describe('renaming', () => {
     const { ownerAgent, join } = await workspace();
     const admin = await join('admin');
     await rename(admin.agent, { name: '  Research team ' }).expect(200);
-    expect(((await ownerAgent.get('/api/me')).body as MeResponse).activeWorkspace?.name).toBe(
-      'Research team',
-    );
+    expect((await expectSignedIn(ownerAgent)).activeWorkspace?.name).toBe('Research team');
 
     for (const role of ['editor', 'viewer']) {
       const member = await join(role);
@@ -359,7 +355,7 @@ describe('renaming', () => {
     const { ownerAgent, slug } = await workspace();
     const res = await rename(ownerAgent, data).expect(400);
     expect(res.body).toMatchObject({ code: 'INVALID_WORKSPACE_UPDATE' });
-    expect(((await ownerAgent.get('/api/me')).body as MeResponse).activeWorkspace).toMatchObject({
+    expect((await expectSignedIn(ownerAgent)).activeWorkspace).toMatchObject({
       slug,
       name: 'Team',
     });

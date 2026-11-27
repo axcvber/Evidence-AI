@@ -69,7 +69,7 @@ export function SessionsList() {
     );
   }
 
-  const others = (sessions ?? []).filter((s) => s.token !== current?.session.token);
+  const others = (sessions ?? []).filter((s) => s.id !== current?.session.id);
 
   return (
     <Card>
@@ -85,7 +85,7 @@ export function SessionsList() {
         ) : (
           <ul className="divide-y">
             {sessions.map((session) => {
-              const isCurrent = session.token === current?.session.token;
+              const isCurrent = session.id === current?.session.id;
               return (
                 <li key={session.id} className="flex items-center justify-between gap-4 py-3">
                   <div className="min-w-0 space-y-0.5 text-sm">

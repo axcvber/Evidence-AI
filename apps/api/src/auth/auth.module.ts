@@ -61,8 +61,8 @@ export class AuthModule {
             createAuth({ ...authOptions, db, emailSender, redis }),
         },
         // Global guards run in registration order: authenticate first, then check the role.
-        { provide: APP_GUARD, useClass: AuthGuard },
-        { provide: APP_GUARD, useClass: RolesGuard },
+        { provide: APP_GUARD, useClass: AuthGuard }, // 1st: who are you?
+        { provide: APP_GUARD, useClass: RolesGuard }, // 2nd: may you do this?
       ],
       exports: [AUTH],
     };

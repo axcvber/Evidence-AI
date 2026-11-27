@@ -340,8 +340,9 @@ export function createAuth(options: AuthOptions) {
           invitation: { modelName: 'invitations', fields: { organizationId: 'tenantId' } },
         },
       }),
-      // Replaces get-session (and so auth.api.getSession): user, session id and the active
-      // workspace with the caller's role, re-checked on every call. See buildSessionData.
+      // Replaces get-session (and so auth.api.getSession): Better Auth's user and session plus
+      // the active workspace with the caller's role, re-checked on every call. See
+      // buildSessionData.
       customSession((session) => buildSessionData(db, session)),
       // Listed after organization() so its inferred session fields stay typed.
       ...(options.openApiReference ? [openAPI()] : []),

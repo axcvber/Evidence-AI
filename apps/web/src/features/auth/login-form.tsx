@@ -1,5 +1,6 @@
 'use client';
 
+import { ROUTES, withQuery } from '@evidence/shared';
 import type { SocialProviderId } from '@evidence/shared';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -41,10 +42,7 @@ export function LoginForm({
         error.status === 403 ? (
           <>
             Confirm your email first.{' '}
-            <Link
-              className="underline"
-              href={`/verify-email?email=${encodeURIComponent(email)}&next=${encodeURIComponent(next)}`}
-            >
+            <Link className="underline" href={withQuery(ROUTES.VERIFY_EMAIL, { email, next })}>
               Send a new link
             </Link>
           </>
@@ -65,14 +63,14 @@ export function LoginForm({
       title="Sign in"
       footer={
         <>
-          New here? <Link href={`/signup?next=${encodeURIComponent(next)}`}>Create an account</Link>
+          New here? <Link href={withQuery(ROUTES.SIGNUP, { next })}>Create an account</Link>
         </>
       }
     >
       <SocialSignIn
         providers={providers}
         next={next}
-        errorPath={`/login?next=${encodeURIComponent(next)}`}
+        errorPath={withQuery(ROUTES.LOGIN, { next })}
       />
       <form onSubmit={(e) => void onSubmit(e)} className="space-y-4">
         <div className="space-y-2">
@@ -82,7 +80,7 @@ export function LoginForm({
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <Label htmlFor="password">Password</Label>
-            <Link href="/forgot-password" className="text-xs text-muted-foreground underline">
+            <Link href={ROUTES.FORGOT_PASSWORD} className="text-xs text-muted-foreground underline">
               Forgot password?
             </Link>
           </div>

@@ -1,3 +1,4 @@
+import { ROUTES, withQuery } from '@evidence/shared';
 import { redirect } from 'next/navigation';
 import { PageHeader } from '@/components/page-header';
 import { ConnectedAccountsCard } from '@/features/account/connected-accounts-card';
@@ -15,7 +16,7 @@ export default async function SecurityPage({
   searchParams: Promise<{ 'email-change'?: string; error?: string }>;
 }) {
   const session = await getServerSession();
-  if (!session) redirect('/login?next=/account/security');
+  if (!session) redirect(withQuery(ROUTES.LOGIN, { next: ROUTES.ACCOUNT.SECURITY }));
   const params = await searchParams;
   // Email-change links and provider connections both come back here; `error` says which failed.
   const emailChange = params['email-change'] === 'continued';

@@ -13,7 +13,7 @@ import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from 'better-auth/api';
 import { customSession, openAPI, organization } from 'better-auth/plugins';
-import { MIN_PASSWORD_LENGTH, workspaceRoleNames } from '@evidence/shared';
+import { MIN_PASSWORD_LENGTH, ROUTES, withQuery, workspaceRoleNames } from '@evidence/shared';
 import { Redis } from 'ioredis';
 import { z } from 'zod';
 import { EmailSender } from '../email/email-sender.js';
@@ -154,7 +154,7 @@ export function createAuth(options: AuthOptions) {
         enabled: true,
         deleteTokenExpiresIn: DELETE_ACCOUNT_TTL_SECONDS,
         sendDeleteAccountVerification: async ({ user, token }) => {
-          const url = `${baseUrl}/account/delete?token=${encodeURIComponent(token)}`;
+          const url = `${baseUrl}${withQuery(ROUTES.ACCOUNT.DELETE, { token })}`;
           await emailSender.send(deleteAccountEmail(user.email, user.name, url));
         },
         beforeDelete: async (user) => {
@@ -200,7 +200,9 @@ export function createAuth(options: AuthOptions) {
       // Sign-up answers the same for new and existing emails (no account enumeration); the
       // owner of an existing account is told instead.
       onExistingUserSignUp: async ({ user }) => {
-        await emailSender.send(existingAccountEmail(user.email, user.name, `${baseUrl}/login`));
+        await emailSender.send(
+          existingAccountEmail(user.email, user.name, `${baseUrl}${ROUTES.LOGIN}`),
+        );
       },
     },
     socialProviders: options.socialProviders,
@@ -303,7 +305,7 @@ export function createAuth(options: AuthOptions) {
               inviterName: data.inviter.user.name,
               workspaceName: data.organization.name,
               role: data.role,
-              url: `${baseUrl}/invite/${data.id}`,
+              url: `${baseUrl}${ROUTES.INVITE(data.id)}`,
             }),
           );
         },

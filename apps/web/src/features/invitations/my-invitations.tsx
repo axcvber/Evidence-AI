@@ -1,5 +1,6 @@
 'use client';
 
+import { ROUTES } from '@evidence/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -43,7 +44,7 @@ export function MyInvitations({ emptyText }: { emptyText?: string }) {
       return;
     }
     await authClient.organization.setActive({ organizationId: data.member.organizationId });
-    router.push('/');
+    router.push(ROUTES.HOME);
     router.refresh();
   }
 

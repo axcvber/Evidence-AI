@@ -1,3 +1,4 @@
+import { ROUTES, withQuery } from '@evidence/shared';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { Separator } from '@/components/ui/separator';
@@ -17,7 +18,7 @@ export default async function WorkspaceLayout({
 }) {
   const { slug } = await params;
   const session = await getServerSession();
-  if (!session) redirect(`/login?next=${encodeURIComponent(`/w/${slug}/ask`)}`);
+  if (!session) redirect(withQuery(ROUTES.LOGIN, { next: ROUTES.WORKSPACE(slug).ASK }));
   if (session.activeWorkspace?.slug !== slug) return <ActivateWorkspace slug={slug} />;
 
   return (

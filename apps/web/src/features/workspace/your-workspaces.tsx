@@ -1,5 +1,6 @@
 'use client';
 
+import { ROUTES } from '@evidence/shared';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -17,7 +18,7 @@ export function YourWorkspaces() {
       toast.error(error.message ?? 'Could not open the workspace');
       return;
     }
-    router.push(`/w/${slug}/ask`);
+    router.push(ROUTES.WORKSPACE(slug).ASK);
     router.refresh();
   }
 

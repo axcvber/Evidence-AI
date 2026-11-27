@@ -1,7 +1,7 @@
 'use client';
 
-import type { Capability } from '@evidence/shared';
-import { can } from '@evidence/shared';
+import type { Capability, WorkspaceRoutes } from '@evidence/shared';
+import { can, ROUTES } from '@evidence/shared';
 import {
   FileText,
   FlaskConical,
@@ -34,7 +34,7 @@ import { WorkspaceSwitcher } from './workspace-switcher';
 
 interface NavItem {
   label: string;
-  href: string;
+  href: (workspace: WorkspaceRoutes) => string;
   icon: LucideIcon;
   /** Hidden from roles without this capability (the API refuses them anyway). */
   capability?: Capability;
@@ -44,19 +44,24 @@ const sections: { label: string; items: NavItem[] }[] = [
   {
     label: 'Workspace',
     items: [
-      { label: 'Ask', href: 'ask', icon: MessageSquare, capability: 'ask' },
-      { label: 'Search', href: 'search', icon: Search, capability: 'search' },
-      { label: 'Documents', href: 'documents', icon: FileText, capability: 'documents.read' },
-      { label: 'Evals', href: 'evals', icon: FlaskConical, capability: 'evals.run' },
+      { label: 'Ask', href: (w) => w.ASK, icon: MessageSquare, capability: 'ask' },
+      { label: 'Search', href: (w) => w.SEARCH, icon: Search, capability: 'search' },
+      {
+        label: 'Documents',
+        href: (w) => w.DOCUMENTS,
+        icon: FileText,
+        capability: 'documents.read',
+      },
+      { label: 'Evals', href: (w) => w.EVALS, icon: FlaskConical, capability: 'evals.run' },
     ],
   },
   {
     label: 'Settings',
     items: [
-      { label: 'Workspace', href: 'settings/workspace', icon: Settings },
-      { label: 'Members', href: 'settings/members', icon: Users },
-      { label: 'Groups', href: 'settings/groups', icon: UsersRound },
-      { label: 'Access', href: 'settings/access', icon: ShieldCheck },
+      { label: 'Workspace', href: (w) => w.SETTINGS.WORKSPACE, icon: Settings },
+      { label: 'Members', href: (w) => w.SETTINGS.MEMBERS, icon: Users },
+      { label: 'Groups', href: (w) => w.SETTINGS.GROUPS, icon: UsersRound },
+      { label: 'Access', href: (w) => w.SETTINGS.ACCESS, icon: ShieldCheck },
     ],
   },
 ];
@@ -64,7 +69,7 @@ const sections: { label: string; items: NavItem[] }[] = [
 export function AppSidebar() {
   const pathname = usePathname();
   const { workspace } = useWorkspace();
-  const base = `/w/${workspace.slug}`;
+  const paths = ROUTES.WORKSPACE(workspace.slug);
 
   return (
     <Sidebar collapsible="icon">
@@ -80,9 +85,9 @@ export function AppSidebar() {
                 {section.items
                   .filter((item) => !item.capability || can(workspace.role, item.capability))
                   .map((item) => {
-                    const href = `${base}/${item.href}`;
+                    const href = item.href(paths);
                     return (
-                      <SidebarMenuItem key={item.href}>
+                      <SidebarMenuItem key={item.label}>
                         <SidebarMenuButton
                           asChild
                           isActive={pathname.startsWith(href)}

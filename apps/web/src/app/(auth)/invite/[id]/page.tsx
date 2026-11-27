@@ -1,3 +1,4 @@
+import { ROUTES, withQuery } from '@evidence/shared';
 import Link from 'next/link';
 import { AcceptInvitation } from '@/features/auth/accept-invitation';
 import { AuthCard } from '@/features/auth/auth-card';
@@ -8,7 +9,7 @@ export const metadata = { title: 'Join a workspace' };
 export default async function InvitePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const session = await getServerSession();
-  const next = encodeURIComponent(`/invite/${id}`);
+  const next = ROUTES.INVITE(id);
 
   if (!session) {
     return (
@@ -17,8 +18,8 @@ export default async function InvitePage({ params }: { params: Promise<{ id: str
         description="Use the email address the invitation was sent to."
       >
         <div className="flex gap-4 text-sm">
-          <Link href={`/signup?next=${next}`}>Create an account</Link>
-          <Link href={`/login?next=${next}`}>Sign in</Link>
+          <Link href={withQuery(ROUTES.SIGNUP, { next })}>Create an account</Link>
+          <Link href={withQuery(ROUTES.LOGIN, { next })}>Sign in</Link>
         </div>
       </AuthCard>
     );

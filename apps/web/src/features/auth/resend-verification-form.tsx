@@ -1,5 +1,6 @@
 'use client';
 
+import { ROUTES, withQuery } from '@evidence/shared';
 import Link from 'next/link';
 import { useState, type SubmitEvent } from 'react';
 import { Button } from '@/components/ui/button';
@@ -36,7 +37,7 @@ export function ResendVerificationForm({
     setError('');
     const { error } = await authClient.sendVerificationEmail({
       email: address,
-      callbackURL: `/verify-email?next=${encodeURIComponent(next)}`,
+      callbackURL: withQuery(ROUTES.VERIFY_EMAIL, { next }),
     });
     setPending(false);
     if (error) {
@@ -58,7 +59,7 @@ export function ResendVerificationForm({
             link.
           </>
         }
-        footer={<Link href="/login">Back to sign in</Link>}
+        footer={<Link href={ROUTES.LOGIN}>Back to sign in</Link>}
       >
         {null}
       </AuthCard>
@@ -73,7 +74,7 @@ export function ResendVerificationForm({
           ? `${linkErrors[linkError] ?? "That link didn't work."} Request a new one below.`
           : "We'll send a new confirmation link to your email address."
       }
-      footer={<Link href="/login">Back to sign in</Link>}
+      footer={<Link href={ROUTES.LOGIN}>Back to sign in</Link>}
     >
       <form onSubmit={(e) => void onSubmit(e)} className="space-y-4">
         <div className="space-y-2">

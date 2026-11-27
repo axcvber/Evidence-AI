@@ -1,6 +1,6 @@
 'use client';
 
-import { MIN_PASSWORD_LENGTH, type SocialProviderId } from '@evidence/shared';
+import { MIN_PASSWORD_LENGTH, type SocialProviderId, ROUTES, withQuery } from '@evidence/shared';
 import Link from 'next/link';
 import { useState, type SubmitEvent } from 'react';
 import { Button } from '@/components/ui/button';
@@ -34,7 +34,7 @@ export function SignupForm({
       password: formText(form, 'password'),
       // Where the verification link lands; that page continues to `next` or explains an
       // expired link.
-      callbackURL: `/verify-email?next=${encodeURIComponent(next)}`,
+      callbackURL: withQuery(ROUTES.VERIFY_EMAIL, { next }),
     });
     setPending(false);
     if (error) setError(error.message ?? 'Could not sign up');
@@ -58,7 +58,7 @@ export function SignupForm({
           Nothing arrived?{' '}
           <Link
             className="underline"
-            href={`/verify-email?email=${encodeURIComponent(sentTo)}&next=${encodeURIComponent(next)}`}
+            href={withQuery(ROUTES.VERIFY_EMAIL, { email: sentTo, next })}
           >
             Send a new link
           </Link>
@@ -72,15 +72,14 @@ export function SignupForm({
       title="Create your account"
       footer={
         <>
-          Already have an account?{' '}
-          <Link href={`/login?next=${encodeURIComponent(next)}`}>Sign in</Link>
+          Already have an account? <Link href={withQuery(ROUTES.LOGIN, { next })}>Sign in</Link>
         </>
       }
     >
       <SocialSignIn
         providers={providers}
         next={next}
-        errorPath={`/login?next=${encodeURIComponent(next)}`}
+        errorPath={withQuery(ROUTES.LOGIN, { next })}
       />
       <form onSubmit={(e) => void onSubmit(e)} className="space-y-4">
         <div className="space-y-2">

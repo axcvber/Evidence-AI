@@ -1,3 +1,4 @@
+import { ROUTES, withQuery } from '@evidence/shared';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { AuthCard } from '@/features/auth/auth-card';
@@ -10,7 +11,7 @@ export const metadata = { title: 'Create a workspace' };
 
 export default async function OnboardingPage() {
   const session = await getServerSession();
-  if (!session) redirect('/login?next=/onboarding');
+  if (!session) redirect(withQuery(ROUTES.LOGIN, { next: ROUTES.ONBOARDING }));
 
   return (
     <AuthCard
@@ -18,7 +19,7 @@ export default async function OnboardingPage() {
       description="A workspace holds your team's documents. You'll be its owner."
       footer={
         session.activeWorkspace && (
-          <Link href={`/w/${session.activeWorkspace.slug}/ask`}>
+          <Link href={ROUTES.WORKSPACE(session.activeWorkspace.slug).ASK}>
             Back to {session.activeWorkspace.name}
           </Link>
         )

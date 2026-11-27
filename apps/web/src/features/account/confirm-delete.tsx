@@ -1,5 +1,6 @@
 'use client';
 
+import { ROUTES } from '@evidence/shared';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -36,7 +37,7 @@ export function ConfirmDelete({ token, email }: { token: string; email: string }
         </CardHeader>
         <CardContent>
           <Button asChild variant="outline">
-            <Link href="/signup">Create a new account</Link>
+            <Link href={ROUTES.SIGNUP}>Create a new account</Link>
           </Button>
         </CardContent>
       </Card>
@@ -58,7 +59,7 @@ export function ConfirmDelete({ token, email }: { token: string; email: string }
             Delete my account
           </Button>
           <Button asChild variant="outline">
-            <Link href="/account/security">Keep my account</Link>
+            <Link href={ROUTES.ACCOUNT.SECURITY}>Keep my account</Link>
           </Button>
         </div>
       </CardContent>

@@ -1,5 +1,6 @@
 'use client';
 
+import { ROUTES } from '@evidence/shared';
 import { useRouter } from 'next/navigation';
 import { useState, type SubmitEvent } from 'react';
 import { Button } from '@/components/ui/button';
@@ -35,7 +36,7 @@ export function CreateWorkspaceForm() {
       setError(error.message ?? 'Could not create the workspace');
       return;
     }
-    router.push(`/w/${data.slug}/ask`);
+    router.push(ROUTES.WORKSPACE(data.slug).ASK);
     router.refresh();
   }
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { ROUTES } from '@evidence/shared';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -29,7 +30,7 @@ export function ActivateWorkspace({ slug }: { slug: string }) {
           <AlertTitle>Workspace not available</AlertTitle>
           <AlertDescription>
             It doesn&apos;t exist or you aren&apos;t a member.{' '}
-            <Link href="/">Go to your workspaces</Link>.
+            <Link href={ROUTES.HOME}>Go to your workspaces</Link>.
           </AlertDescription>
         </Alert>
       </main>

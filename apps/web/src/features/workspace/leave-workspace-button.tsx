@@ -1,5 +1,6 @@
 'use client';
 
+import { ROUTES } from '@evidence/shared';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { ConfirmButton } from '@/components/confirm-button';
@@ -17,7 +18,7 @@ export function LeaveWorkspaceButton() {
       toast.error(error.message ?? 'Could not leave the workspace');
       return false;
     }
-    router.push('/');
+    router.push(ROUTES.HOME);
     router.refresh();
     return true;
   }

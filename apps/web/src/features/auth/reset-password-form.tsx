@@ -1,6 +1,6 @@
 'use client';
 
-import { MIN_PASSWORD_LENGTH } from '@evidence/shared';
+import { MIN_PASSWORD_LENGTH, ROUTES } from '@evidence/shared';
 import Link from 'next/link';
 import { useState, type SubmitEvent } from 'react';
 import { Button } from '@/components/ui/button';
@@ -15,10 +15,10 @@ function InvalidLink() {
     <AuthCard
       title="This link no longer works"
       description="Reset links work once and expire after an hour."
-      footer={<Link href="/login">Back to sign in</Link>}
+      footer={<Link href={ROUTES.LOGIN}>Back to sign in</Link>}
     >
       <Button asChild className="w-full">
-        <Link href="/forgot-password">Send a new link</Link>
+        <Link href={ROUTES.FORGOT_PASSWORD}>Send a new link</Link>
       </Button>
     </AuthCard>
   );
@@ -56,7 +56,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
         description="You were signed out on every device. Sign in with your new password."
       >
         <Button asChild className="w-full">
-          <Link href="/login">Sign in</Link>
+          <Link href={ROUTES.LOGIN}>Sign in</Link>
         </Button>
       </AuthCard>
     );

@@ -1,5 +1,6 @@
 'use client';
 
+import { ROUTES } from '@evidence/shared';
 import type { SocialProviderId } from '@evidence/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -31,8 +32,8 @@ export function ConnectedAccountsCard({
     setBusy(provider);
     const { error } = await authClient.linkSocial({
       provider,
-      callbackURL: '/account/security',
-      errorCallbackURL: '/account/security',
+      callbackURL: ROUTES.ACCOUNT.SECURITY,
+      errorCallbackURL: ROUTES.ACCOUNT.SECURITY,
     });
     if (error) {
       setBusy(null);

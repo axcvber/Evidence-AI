@@ -1,5 +1,6 @@
 'use client';
 
+import { ROUTES } from '@evidence/shared';
 import type { SocialProviderId } from '@evidence/shared';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -50,7 +51,7 @@ export function SocialSignIn({
     const { error } = await authClient.signIn.social({
       provider,
       callbackURL: next,
-      newUserCallbackURL: '/onboarding',
+      newUserCallbackURL: ROUTES.ONBOARDING,
       errorCallbackURL: errorPath,
     });
     if (error) {

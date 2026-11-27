@@ -1,0 +1,50 @@
+/**
+ * Paths of the web app's pages, used by the web app (links, redirects, Better Auth callback
+ * URLs) and by the API (links in emails). Paths with parameters are functions; add query
+ * strings with `withQuery`. Keep in sync with apps/web/src/app, and with the `matcher` in
+ * apps/web/src/proxy.ts, which Next.js requires to be literal strings.
+ */
+export const ROUTES = {
+  HOME: '/',
+  LOGIN: '/login',
+  SIGNUP: '/signup',
+  FORGOT_PASSWORD: '/forgot-password',
+  RESET_PASSWORD: '/reset-password',
+  VERIFY_EMAIL: '/verify-email',
+  ONBOARDING: '/onboarding',
+  INVITATIONS: '/invitations',
+  INVITE: (invitationId: string) => `/invite/${encodeURIComponent(invitationId)}`,
+  ACCOUNT: {
+    ROOT: '/account',
+    PROFILE: '/account/profile',
+    SECURITY: '/account/security',
+    SESSIONS: '/account/sessions',
+    DELETE: '/account/delete',
+  },
+  WORKSPACE: (slug: string) => {
+    const root = `/w/${encodeURIComponent(slug)}`;
+    return {
+      ROOT: root,
+      ASK: `${root}/ask`,
+      SEARCH: `${root}/search`,
+      DOCUMENTS: `${root}/documents`,
+      EVALS: `${root}/evals`,
+      SETTINGS: {
+        WORKSPACE: `${root}/settings/workspace`,
+        MEMBERS: `${root}/settings/members`,
+        GROUPS: `${root}/settings/groups`,
+        ACCESS: `${root}/settings/access`,
+      },
+    };
+  },
+} as const;
+
+export type WorkspaceRoutes = ReturnType<typeof ROUTES.WORKSPACE>;
+
+/** `path` with a query string; undefined values are left out and values are encoded. */
+export function withQuery(path: string, query: Record<string, string | undefined>): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) if (value !== undefined) params.set(key, value);
+  const search = params.toString();
+  return search ? `${path}?${search}` : path;
+}

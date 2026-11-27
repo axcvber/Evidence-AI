@@ -1,3 +1,4 @@
+import { ROUTES, withQuery } from '@evidence/shared';
 import { redirect } from 'next/navigation';
 import { ConfirmDelete } from '@/features/account/confirm-delete';
 import { getServerSession } from '@/lib/session';
@@ -10,8 +11,9 @@ export default async function DeleteAccountPage({
   searchParams: Promise<{ token?: string }>;
 }) {
   const { token } = await searchParams;
-  if (!token) redirect('/account/security');
+  if (!token) redirect(ROUTES.ACCOUNT.SECURITY);
   const session = await getServerSession();
-  if (!session) redirect(`/login?next=${encodeURIComponent(`/account/delete?token=${token}`)}`);
+  if (!session)
+    redirect(withQuery(ROUTES.LOGIN, { next: withQuery(ROUTES.ACCOUNT.DELETE, { token }) }));
   return <ConfirmDelete token={token} email={session.user.email} />;
 }

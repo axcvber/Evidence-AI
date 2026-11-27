@@ -1,5 +1,5 @@
 import { createDb, memberships, tenants, users } from '@evidence/db';
-import { MIN_PASSWORD_LENGTH, type WorkspaceRole } from '@evidence/shared';
+import { MIN_PASSWORD_LENGTH, ROUTES, type WorkspaceRole } from '@evidence/shared';
 import { and, eq } from 'drizzle-orm';
 import { createAuth } from '../auth/auth.js';
 import { loadApiEnv } from '../env.js';
@@ -117,7 +117,7 @@ async function main(): Promise<void> {
     }
 
     console.log(
-      `\nDev seed ready. Sign in at ${env.BETTER_AUTH_URL}/login with password:`,
+      `\nDev seed ready. Sign in at ${env.BETTER_AUTH_URL}${ROUTES.LOGIN} with password:`,
       PASSWORD,
     );
     console.table([

@@ -1,5 +1,6 @@
 'use client';
 
+import { ROUTES } from '@evidence/shared';
 import { Check, ChevronsUpDown, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -27,7 +28,7 @@ export function WorkspaceSwitcher() {
       toast.error(error.message ?? 'Could not switch workspace');
       return;
     }
-    router.push(`/w/${slug}/ask`);
+    router.push(ROUTES.WORKSPACE(slug).ASK);
     router.refresh();
   }
 
@@ -59,7 +60,7 @@ export function WorkspaceSwitcher() {
             ))}
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
-              <Link href="/onboarding">
+              <Link href={ROUTES.ONBOARDING}>
                 <Plus /> Create workspace
               </Link>
             </DropdownMenuItem>

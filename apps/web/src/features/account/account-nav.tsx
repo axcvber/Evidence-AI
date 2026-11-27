@@ -1,13 +1,14 @@
 'use client';
 
+import { ROUTES } from '@evidence/shared';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 
 const links = [
-  { href: '/account/profile', label: 'Profile' },
-  { href: '/account/security', label: 'Security' },
-  { href: '/account/sessions', label: 'Sessions' },
+  { href: ROUTES.ACCOUNT.PROFILE, label: 'Profile' },
+  { href: ROUTES.ACCOUNT.SECURITY, label: 'Security' },
+  { href: ROUTES.ACCOUNT.SESSIONS, label: 'Sessions' },
 ];
 
 export function AccountNav() {

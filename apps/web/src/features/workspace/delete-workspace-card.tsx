@@ -1,5 +1,6 @@
 'use client';
 
+import { ROUTES } from '@evidence/shared';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -26,9 +27,9 @@ async function leaveDeletedWorkspace(router: ReturnType<typeof useRouter>) {
   const next = remaining?.[0];
   if (next) {
     await authClient.organization.setActive({ organizationId: next.id });
-    router.push(`/w/${next.slug}/ask`);
+    router.push(ROUTES.WORKSPACE(next.slug).ASK);
   } else {
-    router.push('/onboarding');
+    router.push(ROUTES.ONBOARDING);
   }
   router.refresh();
 }

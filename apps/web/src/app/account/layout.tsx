@@ -1,3 +1,4 @@
+import { ROUTES, withQuery } from '@evidence/shared';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
@@ -7,19 +8,19 @@ import { getServerSession } from '@/lib/session';
 
 export default async function AccountLayout({ children }: { children: ReactNode }) {
   const session = await getServerSession();
-  if (!session) redirect('/login?next=/account/profile');
+  if (!session) redirect(withQuery(ROUTES.LOGIN, { next: ROUTES.ACCOUNT.PROFILE }));
   const back = session.activeWorkspace
     ? {
-        href: `/w/${session.activeWorkspace.slug}/ask`,
+        href: ROUTES.WORKSPACE(session.activeWorkspace.slug).ASK,
         label: `Back to ${session.activeWorkspace.name}`,
       }
-    : { href: '/onboarding', label: 'Create a workspace' };
+    : { href: ROUTES.ONBOARDING, label: 'Create a workspace' };
 
   return (
     <div className="min-h-screen bg-muted/40">
       <SessionHydrator session={session} />
       <header className="flex h-12 items-center justify-between border-b bg-background px-4">
-        <Link href="/" className="font-semibold tracking-tight">
+        <Link href={ROUTES.HOME} className="font-semibold tracking-tight">
           Evidence AI
         </Link>
         <Link href={back.href} className="text-sm text-muted-foreground hover:text-foreground">

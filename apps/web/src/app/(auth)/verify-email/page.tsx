@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { ResendVerificationForm } from '@/features/auth/resend-verification-form';
-import { safeRedirectPath } from '@/lib/safe-redirect';
+import { safeRedirectPath } from '@/lib/redirect';
 import { getServerSession } from '@/lib/session';
 
 export const metadata = { title: 'Confirm your email' };

@@ -1,5 +1,6 @@
 'use client';
 
+import { ROUTES, withQuery } from '@evidence/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -29,7 +30,7 @@ function SignInAgain() {
   const router = useRouter();
   async function signInAgain() {
     await authClient.signOut();
-    router.push('/login?next=/account/sessions');
+    router.push(withQuery(ROUTES.LOGIN, { next: ROUTES.ACCOUNT.SESSIONS }));
   }
   return (
     <Alert>

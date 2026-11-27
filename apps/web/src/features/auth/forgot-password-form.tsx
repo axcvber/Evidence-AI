@@ -1,5 +1,6 @@
 'use client';
 
+import { ROUTES } from '@evidence/shared';
 import Link from 'next/link';
 import { useState, type SubmitEvent } from 'react';
 import { Button } from '@/components/ui/button';
@@ -21,7 +22,7 @@ export function ForgotPasswordForm() {
     setError('');
     const { error } = await authClient.requestPasswordReset({
       email,
-      redirectTo: '/reset-password',
+      redirectTo: ROUTES.RESET_PASSWORD,
     });
     setPending(false);
     if (error) {
@@ -43,7 +44,7 @@ export function ForgotPasswordForm() {
             The link works once, within an hour.
           </>
         }
-        footer={<Link href="/login">Back to sign in</Link>}
+        footer={<Link href={ROUTES.LOGIN}>Back to sign in</Link>}
       >
         {null}
       </AuthCard>
@@ -54,7 +55,7 @@ export function ForgotPasswordForm() {
     <AuthCard
       title="Forgot your password?"
       description="Enter your email and we'll send you a link to choose a new one."
-      footer={<Link href="/login">Back to sign in</Link>}
+      footer={<Link href={ROUTES.LOGIN}>Back to sign in</Link>}
     >
       <form onSubmit={(e) => void onSubmit(e)} className="space-y-4">
         <div className="space-y-2">

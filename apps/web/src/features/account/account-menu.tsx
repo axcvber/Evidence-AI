@@ -1,5 +1,6 @@
 'use client';
 
+import { ROUTES } from '@evidence/shared';
 import {
   ChevronsUpDown,
   LogOut,
@@ -38,7 +39,7 @@ export function AccountMenu() {
 
   async function signOut() {
     await authClient.signOut();
-    router.push('/login');
+    router.push(ROUTES.LOGIN);
     router.refresh();
   }
 
@@ -65,22 +66,22 @@ export function AccountMenu() {
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
-              <Link href="/account/profile">
+              <Link href={ROUTES.ACCOUNT.PROFILE}>
                 <UserRound /> Profile
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link href="/account/security">
+              <Link href={ROUTES.ACCOUNT.SECURITY}>
                 <ShieldCheck /> Security
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link href="/account/sessions">
+              <Link href={ROUTES.ACCOUNT.SESSIONS}>
                 <MonitorSmartphone /> Sessions
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link href="/invitations">
+              <Link href={ROUTES.INVITATIONS}>
                 <Mail /> Invitations
               </Link>
             </DropdownMenuItem>

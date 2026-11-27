@@ -1,6 +1,6 @@
 'use client';
 
-import { MIN_PASSWORD_LENGTH } from '@evidence/shared';
+import { MIN_PASSWORD_LENGTH, ROUTES } from '@evidence/shared';
 import { useState, type SubmitEvent } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -103,7 +103,7 @@ function SetPasswordByEmail({ email }: { email: string }) {
     setPending(true);
     const { error } = await authClient.requestPasswordReset({
       email,
-      redirectTo: '/reset-password',
+      redirectTo: ROUTES.RESET_PASSWORD,
     });
     setPending(false);
     if (error) toast.error(error.message ?? 'Could not send the link');

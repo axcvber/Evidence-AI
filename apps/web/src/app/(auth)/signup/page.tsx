@@ -1,6 +1,6 @@
 import { SignupForm } from '@/features/auth/signup-form';
 import { getSocialProviders } from '@/lib/auth-providers';
-import { safeRedirectPath } from '@/lib/safe-redirect';
+import { redirectIfSignedIn, safeRedirectPath } from '@/lib/redirect';
 
 export const metadata = { title: 'Create account' };
 
@@ -9,6 +9,7 @@ export default async function SignupPage({
 }: {
   searchParams: Promise<{ next?: string }>;
 }) {
-  const { next } = await searchParams;
-  return <SignupForm next={safeRedirectPath(next)} providers={await getSocialProviders()} />;
+  const next = safeRedirectPath((await searchParams).next);
+  await redirectIfSignedIn(next);
+  return <SignupForm next={next} providers={await getSocialProviders()} />;
 }

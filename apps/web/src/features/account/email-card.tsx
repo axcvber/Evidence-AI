@@ -1,5 +1,6 @@
 'use client';
 
+import { ROUTES, withQuery } from '@evidence/shared';
 import { useState, type SubmitEvent } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -25,7 +26,7 @@ export function EmailCard({ email, outcome }: { email: string; outcome: EmailCha
     setError('');
     const { error } = await authClient.changeEmail({
       newEmail,
-      callbackURL: '/account/security?email-change=continued',
+      callbackURL: withQuery(ROUTES.ACCOUNT.SECURITY, { 'email-change': 'continued' }),
     });
     setPending(false);
     if (error) {

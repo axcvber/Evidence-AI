@@ -1,5 +1,6 @@
 'use client';
 
+import { ROUTES } from '@evidence/shared';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -21,7 +22,7 @@ export function AcceptInvitation({ invitationId }: { invitationId: string }) {
       return;
     }
     await authClient.organization.setActive({ organizationId: data.member.organizationId });
-    router.push('/');
+    router.push(ROUTES.HOME);
     router.refresh();
   }
 
@@ -34,7 +35,7 @@ export function AcceptInvitation({ invitationId }: { invitationId: string }) {
       setError(error.message ?? 'This invitation cannot be declined');
       return;
     }
-    router.push('/');
+    router.push(ROUTES.HOME);
     router.refresh();
   }
 

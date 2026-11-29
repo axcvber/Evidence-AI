@@ -31,7 +31,7 @@ Each step is sized for one Claude Code session. Tick steps as they are done.
 
 **Goal:** documents go from upload to searchable chunks reliably.
 
-- [ ] **2.1 Schema.** `collections`, `documents`, `document_versions`, `document_acl`, `chunks` (text, `embedding vector`, `tsv tsvector`, page, heading_path, char offsets, `allowed_principals text[]`). Indexes: HNSW on embedding, GIN on tsv, GIN on allowed_principals. RLS on all.
+- [x] **2.1 Schema.** `collections`, `documents`, `document_versions`, `document_acl`, `chunks` (text, `embedding vector`, `tsv tsvector`, page, heading_path, char offsets, `allowed_principals text[]`). Indexes: HNSW on embedding, GIN on tsv, GIN on allowed_principals. RLS on all.
 - [ ] **2.2 Upload.** Presigned S3 upload from the web app; API creates the document with status `queued` and enqueues an ingestion job. Supported: PDF, DOCX, MD, TXT; size and type limits.
 - [ ] **2.3 Parsing.** Worker extracts text with structure (pages, headings) using unpdf and mammoth. Clear errors for empty or scanned PDFs.
 - [ ] **2.4 Chunking.** Structure-aware chunker (split by heading/paragraph, ~400–800 tokens, small overlap), keeping page, heading path and offsets. Unit tests with fixture documents. Chunk size configurable for later experiments.
@@ -84,7 +84,7 @@ Each step is sized for one Claude Code session. Tick steps as they are done.
 
 **Goal:** a product a recruiter can try in one click, and a story you can tell.
 
-- [ ] **5.1 AWS baseline and deploy.** Terraform: VPC, ECR, ECS Fargate cluster and services (web, api, worker), RDS Postgres with pgvector, ElastiCache Redis, S3, ALB, CloudFront (routing `/api/*` to the API), Secrets Manager, Resend sending domain. Bootstrap of the database roles (`evidence_owner`, `evidence_app`, `evidence_auth`) on RDS. GitHub OIDC role. Deploy workflow on push to `main` with migrations as a release step.
+- [ ] **5.1 AWS baseline and deploy.** Terraform: VPC, ECR, ECS Fargate cluster and services (web, api, worker), RDS Postgres with pgvector, ElastiCache Redis, S3, ALB, CloudFront (routing `/api/*` to the API), Secrets Manager, Resend sending domain. Bootstrap of the database roles (`evidence_owner`, `evidence_app`, `evidence_auth`) and the `vector` extension on RDS (migrations run as `evidence_owner`, which cannot create extensions). GitHub OIDC role. Deploy workflow on push to `main` with migrations as a release step.
 - [ ] **5.2 Observability.** Sentry in web/API/worker, OpenTelemetry traces, Langfuse dashboards; structured logs.
 - [ ] **5.3 Usage page.** Questions, tokens, cost, p95 latency, top unanswered questions per workspace; cost limit setting and a warning at 80% of the limit.
 - [ ] **5.4 Hardening.** Security headers, CSRF, input limits, file scanning limits, backup and restore check for RDS, load test of the chat endpoint (record p50/p95).

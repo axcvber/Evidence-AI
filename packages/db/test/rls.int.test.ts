@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { appPool, asApp, authPool, ownerPool, PG } from './helpers.js';
+import { appPool, asApp, authPool, documentFixtureSql, ownerPool, PG } from './helpers.js';
 
 // Fixed ids keep failures readable.
 const tenantA = '00000000-0000-4000-8000-00000000000a';
@@ -9,6 +9,12 @@ const bob = '00000000-0000-4000-8000-000000000b0b'; // owner of B
 const carol = '00000000-0000-4000-8000-0000000ca201'; // member of A and B
 const groupA = '00000000-0000-4000-8000-0000000064a0';
 const groupB = '00000000-0000-4000-8000-0000000064b0';
+const collectionA = '00000000-0000-4000-8000-0000000c01a0';
+const collectionB = '00000000-0000-4000-8000-0000000c01b0';
+const documentA = '00000000-0000-4000-8000-0000000d0ca0';
+const documentB = '00000000-0000-4000-8000-0000000d0cb0';
+const versionA = '00000000-0000-4000-8000-0000000e00a0';
+const versionB = '00000000-0000-4000-8000-0000000e00b0';
 
 const tenantTables = [
   'memberships',
@@ -16,7 +22,14 @@ const tenantTables = [
   'group_members',
   'audit_log',
   'invitations',
+  'collections',
+  'documents',
+  'document_versions',
+  'document_acl',
+  'chunks',
 ] as const;
+
+const documentTables = tenantTables.slice(-5);
 
 beforeAll(async () => {
   // Other packages' suites share evidence_test, so only this file's fixtures are reset.
@@ -48,6 +61,16 @@ beforeAll(async () => {
     insert into invitations (tenant_id, email, role, inviter_id, expires_at) values
       ('${tenantA}', 'new-a@a.test', 'viewer', '${alice}', now() + interval '7 days'),
       ('${tenantB}', 'new-b@b.test', 'editor', '${bob}', now() + interval '7 days');
+    insert into collections (id, tenant_id, name) values
+      ('${collectionA}', '${tenantA}', 'Policies'),
+      ('${collectionB}', '${tenantB}', 'Policies');
+  `);
+  await ownerPool.query(`
+    ${documentFixtureSql({ tenantId: tenantA, collectionId: collectionA, documentId: documentA, versionId: versionA, principals: ['workspace'] })}
+    ${documentFixtureSql({ tenantId: tenantB, collectionId: collectionB, documentId: documentB, versionId: versionB, principals: ['workspace'] })}
+    insert into document_acl (tenant_id, document_id, principal_type) values
+      ('${tenantA}', '${documentA}', 'workspace'),
+      ('${tenantB}', '${documentB}', 'workspace');
   `);
 });
 
@@ -296,11 +319,14 @@ describe('auth secrets are closed to the app role', () => {
 });
 
 describe('the auth role (Better Auth) only reaches auth tables', () => {
-  it.each(['groups', 'group_members', 'audit_log'])('denies reading %s', async (table) => {
-    await expect(authPool.query(`select * from ${table}`)).rejects.toMatchObject({
-      code: PG.insufficientPrivilege,
-    });
-  });
+  it.each(['groups', 'group_members', 'audit_log', ...documentTables])(
+    'denies reading %s',
+    async (table) => {
+      await expect(authPool.query(`select * from ${table}`)).rejects.toMatchObject({
+        code: PG.insufficientPrivilege,
+      });
+    },
+  );
 
   it('denies writing tenant data', async () => {
     await expect(

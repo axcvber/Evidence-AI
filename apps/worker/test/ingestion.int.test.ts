@@ -128,7 +128,13 @@ describe('processIngestJob', () => {
 
     const outcome = await processIngestJob(deps, payload(version));
 
-    expect(outcome).toEqual({ status: 'parsed', characters: 21, pages: null, headings: 1 });
+    expect(outcome).toEqual({
+      status: 'chunked',
+      characters: 21,
+      pages: null,
+      headings: 1,
+      chunks: 1,
+    });
     expect(await versionState(version.versionId)).toEqual({ status: 'parsing', error: null });
   });
 
@@ -203,7 +209,7 @@ describe('the ingestion worker', () => {
       });
       const result: unknown = await job.waitUntilFinished(events, 30_000);
 
-      expect(result).toMatchObject({ status: 'parsed', pages: 1, headings: 1 });
+      expect(result).toMatchObject({ status: 'chunked', pages: 1, headings: 1, chunks: 1 });
       expect((await versionState(version.versionId))?.status).toBe('parsing');
     } finally {
       await worker.close();

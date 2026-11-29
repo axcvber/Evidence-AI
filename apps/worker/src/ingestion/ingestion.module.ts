@@ -40,7 +40,15 @@ class IngestionRunner implements OnApplicationBootstrap, OnApplicationShutdown {
     // BullMQ workers block on Redis, so they require maxRetriesPerRequest: null.
     this.connection = new Redis(env.REDIS_URL, { maxRetriesPerRequest: null });
     this.worker = createIngestionWorker(
-      { db: this.database.db, reader: this.reader },
+      {
+        db: this.database.db,
+        reader: this.reader,
+        chunking: {
+          minTokens: env.CHUNK_MIN_TOKENS,
+          maxTokens: env.CHUNK_MAX_TOKENS,
+          overlapTokens: env.CHUNK_OVERLAP_TOKENS,
+        },
+      },
       {
         connection: this.connection,
         prefix: env.QUEUE_PREFIX,

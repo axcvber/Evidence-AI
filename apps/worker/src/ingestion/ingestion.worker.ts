@@ -26,8 +26,8 @@ export function createIngestionWorker(
         logger.log(`Job ${job.id ?? '?'} skipped: ${outcome.reason}`);
       } else {
         logger.log(
-          `Job ${job.id ?? '?'} parsed: ${outcome.characters} characters, ` +
-            `${outcome.pages ?? 'no'} pages, ${outcome.headings} headings`,
+          `Job ${job.id ?? '?'}: ${outcome.characters} characters, ` +
+            `${outcome.pages ?? 'no'} pages, ${outcome.headings} headings, ${outcome.chunks} chunks`,
         );
       }
       return outcome;

@@ -4,27 +4,22 @@ import { NestFactory } from '@nestjs/core';
 import { loadWorkerEnv } from './env.js';
 import { WorkerModule } from './worker.module.js';
 
-// Until BullMQ workers hold open Redis connections, nothing keeps the event loop alive,
-// so the process waits explicitly for a shutdown signal.
 function waitForShutdownSignal(): Promise<NodeJS.Signals> {
   return new Promise((resolve) => {
-    const keepAlive = setInterval(() => undefined, 60_000);
-    const stop = (signal: NodeJS.Signals): void => {
-      clearInterval(keepAlive);
-      resolve(signal);
-    };
-    process.once('SIGINT', stop);
-    process.once('SIGTERM', stop);
+    process.once('SIGINT', resolve);
+    process.once('SIGTERM', resolve);
   });
 }
 
 async function bootstrap(): Promise<void> {
-  loadWorkerEnv();
+  // Validate before anything else so a misconfigured deploy fails at startup, not on first job.
+  const env = loadWorkerEnv();
 
-  const app = await NestFactory.createApplicationContext(WorkerModule);
+  const app = await NestFactory.createApplicationContext(WorkerModule.register(env));
   const logger = new Logger('Worker');
-  logger.log('Worker ready');
+  logger.log(`Worker ready (ingestion concurrency ${env.INGESTION_CONCURRENCY})`);
 
+  // The BullMQ worker's Redis connection keeps the process alive until a signal arrives.
   const signal = await waitForShutdownSignal();
   logger.log(`Received ${signal}, shutting down`);
   await app.close();

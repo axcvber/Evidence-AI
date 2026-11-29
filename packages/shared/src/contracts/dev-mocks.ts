@@ -41,14 +41,6 @@ export const devMocks = {
     query: cursorQuerySchema,
     response: cursorPageSchema(mockDocument),
   }),
-  uploadDocument: defineEndpoint({
-    method: 'POST',
-    path: '/dev-mocks/documents',
-    summary: '[mock] Upload a document',
-    body: z.object({ title: z.string().trim().min(1).max(200) }),
-    response: mockDocument,
-    status: 201,
-  }),
   deleteDocument: defineEndpoint({
     method: 'DELETE',
     path: '/dev-mocks/documents/:documentId',
@@ -122,7 +114,6 @@ export type DevMockName = keyof typeof devMocks;
 /** Which capability each mock endpoint exercises (and so which minimum role it requires). */
 export const devMockCapabilities: Record<DevMockName, Capability> = {
   listDocuments: 'documents.read',
-  uploadDocument: 'documents.upload',
   deleteDocument: 'documents.delete',
   ask: 'ask',
   search: 'search',

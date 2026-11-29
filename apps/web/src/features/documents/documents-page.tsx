@@ -1,22 +1,11 @@
 'use client';
 
-import { Trash2, Upload } from 'lucide-react';
-import { useState } from 'react';
+import { Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ApiErrorAlert } from '@/components/api-error-alert';
 import { MockNotice, PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -26,53 +15,9 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import {
-  useDeleteMockDocument,
-  useMockDocuments,
-  useUploadMockDocument,
-} from '@/features/dev-mocks/queries';
+import { useDeleteMockDocument, useMockDocuments } from '@/features/dev-mocks/queries';
+import { UploadDialog } from '@/features/documents/upload-dialog';
 import { Can, useCan } from '@/features/workspace/workspace-context';
-
-function UploadDialog() {
-  const [open, setOpen] = useState(false);
-  const [title, setTitle] = useState('');
-  const upload = useUploadMockDocument();
-
-  function submit() {
-    upload.mutate(title, {
-      onSuccess: (doc) => {
-        toast.success(`"${doc.title}" uploaded (mock)`);
-        setOpen(false);
-        setTitle('');
-      },
-    });
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button>
-          <Upload /> Upload
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Upload a document</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-2">
-          <Label htmlFor="title">Title</Label>
-          <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} />
-        </div>
-        {upload.error && <ApiErrorAlert error={upload.error} capability="documents.upload" />}
-        <DialogFooter>
-          <Button onClick={submit} disabled={!title.trim() || upload.isPending}>
-            Upload
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 export function DocumentsPage() {
   const documents = useMockDocuments();

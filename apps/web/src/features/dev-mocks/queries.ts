@@ -18,12 +18,6 @@ export function useMockDocuments() {
   });
 }
 
-export function useUploadMockDocument() {
-  return useMutation({
-    mutationFn: (title: string) => browserApi(devMocks.uploadDocument, { body: { title } }),
-  });
-}
-
 export function useDeleteMockDocument() {
   return useMutation({
     mutationFn: (documentId: string) =>

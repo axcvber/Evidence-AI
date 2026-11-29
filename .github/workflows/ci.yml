@@ -41,13 +41,14 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       # The same Compose file as local development: pgvector Postgres with its init script
-      # (roles evidence_owner/app/auth, databases evidence and evidence_test) and Redis.
-      - name: Start Postgres and Redis
-        run: docker compose up -d --wait postgres redis
+      # (roles evidence_owner/app/auth, databases evidence and evidence_test), Redis, and MinIO
+      # for document uploads.
+      - name: Start Postgres, Redis and MinIO
+        run: docker compose up -d --wait postgres redis minio
       - run: pnpm test
       - name: Database and Redis logs
         if: failure()
-        run: docker compose logs postgres redis
+        run: docker compose logs postgres redis minio
 
   e2e:
     name: End-to-end tests
@@ -58,8 +59,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - name: Start Postgres and Redis
-        run: docker compose up -d --wait postgres redis
+      - name: Start Postgres, Redis and MinIO
+        run: docker compose up -d --wait postgres redis minio
 
       - name: Playwright version
         id: playwright
@@ -92,4 +93,4 @@ jobs:
           retention-days: 7
       - name: Database and Redis logs
         if: failure()
-        run: docker compose logs postgres redis
+        run: docker compose logs postgres redis minio

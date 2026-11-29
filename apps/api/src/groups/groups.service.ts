@@ -3,6 +3,7 @@ import type { Group, GroupMember } from '@evidence/shared';
 import { Injectable } from '@nestjs/common';
 import { and, asc, eq, gt, sql } from 'drizzle-orm';
 import { decodeCursor, toPage } from '../common/cursor.js';
+import { PG_UNIQUE_VIOLATION, pgErrorCode } from '../common/pg-error.js';
 import { TenantDb } from '../tenancy/tenant-db.js';
 import {
   GroupMemberNotFoundError,
@@ -10,17 +11,6 @@ import {
   GroupNotFoundError,
   NotWorkspaceMemberError,
 } from './group.errors.js';
-
-const UNIQUE_VIOLATION = '23505';
-
-/** Drizzle wraps driver errors; the Postgres code is on the error or its cause. */
-function pgErrorCode(error: unknown): string | undefined {
-  for (let e: unknown = error; e && typeof e === 'object'; e = (e as { cause?: unknown }).cause) {
-    const code = (e as { code?: unknown }).code;
-    if (typeof code === 'string') return code;
-  }
-  return undefined;
-}
 
 const groupColumns = {
   id: groups.id,
@@ -174,7 +164,7 @@ export class GroupsService {
     try {
       return await query();
     } catch (error) {
-      if (pgErrorCode(error) === UNIQUE_VIOLATION) throw new GroupNameTakenError();
+      if (pgErrorCode(error) === PG_UNIQUE_VIOLATION) throw new GroupNameTakenError();
       throw error;
     }
   }

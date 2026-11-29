@@ -1,3 +1,4 @@
+import { documentStatuses } from '@evidence/shared';
 import { sql } from 'drizzle-orm';
 import {
   AnyPgColumn,
@@ -29,13 +30,7 @@ import { users } from './users.js';
 /** text-embedding-3-small. Another model with other dimensions needs its own column. */
 export const EMBEDDING_DIMENSIONS = 1536;
 
-export const documentStatus = pgEnum('document_status', [
-  'queued',
-  'parsing',
-  'embedding',
-  'ready',
-  'failed',
-]);
+export const documentStatus = pgEnum('document_status', documentStatuses);
 
 export const aclPrincipalType = pgEnum('acl_principal_type', ['workspace', 'group', 'user']);
 
@@ -251,7 +246,6 @@ export const chunks = pgTable(
   ],
 );
 
-export type DocumentStatus = (typeof documentStatus.enumValues)[number];
 export type Collection = typeof collections.$inferSelect;
 export type NewCollection = typeof collections.$inferInsert;
 export type Document = typeof documents.$inferSelect;

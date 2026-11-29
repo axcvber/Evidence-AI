@@ -28,7 +28,6 @@ const samples: Partial<Record<Capability, { mock: DevMockName; input: object }>>
   'documents.read': { mock: 'listDocuments', input: { query: {} } },
   ask: { mock: 'ask', input: { body: { question: 'What is our leave policy?' } } },
   search: { mock: 'search', input: { query: { q: 'leave' } } },
-  'documents.upload': { mock: 'uploadDocument', input: { body: { title: 'Q3 report' } } },
   'documents.delete': {
     mock: 'deleteDocument',
     input: { params: { documentId: '00000000-0000-4000-8000-00000000d0c0' } },

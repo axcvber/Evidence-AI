@@ -31,7 +31,7 @@ for (const role of roles) {
     await expect(page.getByRole('link', { name: 'Documents' })).toBeVisible();
 
     await page.goto('/w/acme-dev/settings/access');
-    await expect(await tryIt(page, 'Upload documents')).toHaveText(
+    await expect(await tryIt(page, 'Delete documents')).toHaveText(
       atLeast(role, 'editor') ? 'API: 200 allowed' : 'API: 403 INSUFFICIENT_ROLE',
     );
     await expect(await tryIt(page, 'Run evaluations')).toHaveText(

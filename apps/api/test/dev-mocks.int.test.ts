@@ -12,7 +12,6 @@ const validInput: Record<
   { path?: Record<string, string>; query?: object; body?: object }
 > = {
   listDocuments: {},
-  uploadDocument: { body: { title: 'Q3 report' } },
   deleteDocument: { path: { documentId: '00000000-0000-4000-8000-00000000d0c0' } },
   ask: { body: { question: 'How many vacation days do we get?' } },
   search: { query: { q: 'vacation' } },

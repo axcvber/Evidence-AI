@@ -14,8 +14,11 @@ import {
   socialProviderCredentials,
 } from './env.js';
 import { GroupsModule } from './groups/groups.module.js';
+import { DocumentsModule } from './documents/documents.module.js';
 import { HealthModule } from './health/health.module.js';
+import { QueueModule } from './queue/queue.module.js';
 import { RedisModule } from './redis/redis.module.js';
+import { StorageModule } from './storage/storage.module.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
 
 export interface AppModuleOptions {
@@ -32,6 +35,15 @@ export class AppModule {
       imports: [
         DatabaseModule.forRoot({ url: env.DATABASE_URL }),
         RedisModule.forRoot({ url: env.REDIS_URL }),
+        QueueModule.forRoot({ redisUrl: env.REDIS_URL, prefix: env.QUEUE_PREFIX }),
+        StorageModule.forRoot({
+          endpoint: env.S3_ENDPOINT,
+          region: env.S3_REGION,
+          bucket: env.S3_BUCKET,
+          accessKeyId: env.S3_ACCESS_KEY_ID,
+          secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+          forcePathStyle: env.S3_FORCE_PATH_STYLE,
+        }),
         EmailModule.forRoot({
           transport: emailTransport(env),
           resendApiKey: env.RESEND_API_KEY,
@@ -57,6 +69,7 @@ export class AppModule {
         TenancyModule,
         HealthModule,
         GroupsModule,
+        DocumentsModule,
         ...(devMocksEnabled(env) ? [DevMocksModule] : []),
       ],
     };

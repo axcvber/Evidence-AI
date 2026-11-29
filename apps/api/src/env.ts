@@ -24,6 +24,8 @@ export const apiEnvSchema = serverEnvSchema
     // Public origin the browser uses. The web app proxies /api/* to this API, so it is the web origin.
     BETTER_AUTH_URL: httpUrl,
 
+    // BullMQ queues live in Redis under this prefix; the worker must use the same one.
+    QUEUE_PREFIX: z.string().min(1).default('evidence:queue'),
     // Sessions and auth rate limits live in Redis under this prefix.
     AUTH_REDIS_KEY_PREFIX: z.string().min(1).default('evidence:auth:'),
     // Rate limiting of /api/auth/* is on everywhere except tests, and cannot be turned off in production.

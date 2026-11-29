@@ -56,20 +56,6 @@ export class DevMocksController {
     return { items: documents.slice(0, query.limit), nextCursor: null };
   }
 
-  @Endpoint(devMocks.uploadDocument)
-  @Roles(minRole('uploadDocument'))
-  uploadDocument(
-    @Input() { body }: ValidatedInput<typeof devMocks.uploadDocument>,
-  ): Response<'uploadDocument'> {
-    return {
-      id: crypto.randomUUID(),
-      title: body.title,
-      type: 'pdf',
-      status: 'processing',
-      updatedAt: new Date().toISOString(),
-    };
-  }
-
   @Endpoint(devMocks.deleteDocument)
   @Roles(minRole('deleteDocument'))
   deleteDocument(): Response<'deleteDocument'> {

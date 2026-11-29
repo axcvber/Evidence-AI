@@ -17,13 +17,20 @@ export const testEnv = parseEnv(
     TEST_DATABASE_OWNER_URL: postgresUrl,
     TEST_AUTH_DATABASE_URL: postgresUrl,
     TEST_REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+    // Uploads go to the real MinIO started by `pnpm infra:up` (the same bucket as dev; keys
+    // start with the test workspace's id).
+    S3_ENDPOINT: z.url(),
+    S3_REGION: z.string().min(1),
+    S3_BUCKET: z.string().min(1),
+    S3_ACCESS_KEY_ID: z.string().min(1),
+    S3_SECRET_ACCESS_KEY: z.string().min(1),
   }),
   process.env,
 );
 
 export const TEST_WEB_ORIGIN = 'http://localhost:3000';
 
-/** A complete API env for tests: real test databases, placeholders for services not used yet. */
+/** A complete API env for tests: real test databases, Redis and MinIO; placeholders for the rest. */
 export function testApiEnv(overrides: Partial<Record<string, string>> = {}): ApiEnv {
   return parseEnv(apiEnvSchema, {
     NODE_ENV: 'test',
@@ -32,10 +39,13 @@ export function testApiEnv(overrides: Partial<Record<string, string>> = {}): Api
     REDIS_URL: testEnv.TEST_REDIS_URL,
     // Each test app gets its own key space so test files never see each other's sessions.
     AUTH_REDIS_KEY_PREFIX: `evidence:test:${randomUUID()}:`,
-    S3_REGION: 'us-east-1',
-    S3_BUCKET: 'test',
-    S3_ACCESS_KEY_ID: 'test',
-    S3_SECRET_ACCESS_KEY: 'test',
+    QUEUE_PREFIX: `evidence:test:${randomUUID()}:queue`,
+    S3_ENDPOINT: testEnv.S3_ENDPOINT,
+    S3_REGION: testEnv.S3_REGION,
+    S3_BUCKET: testEnv.S3_BUCKET,
+    S3_ACCESS_KEY_ID: testEnv.S3_ACCESS_KEY_ID,
+    S3_SECRET_ACCESS_KEY: testEnv.S3_SECRET_ACCESS_KEY,
+    S3_FORCE_PATH_STYLE: 'true',
     LANGFUSE_BASE_URL: 'http://localhost:3100',
     LANGFUSE_PUBLIC_KEY: 'pk-lf-test',
     LANGFUSE_SECRET_KEY: 'sk-lf-test',

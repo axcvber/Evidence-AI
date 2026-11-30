@@ -11,6 +11,7 @@ import {
   DocumentSharing,
   DocumentSummary,
   INGEST_DOCUMENT_JOB,
+  INGEST_JOB_OPTIONS,
   IngestDocumentJob,
   MAX_UPLOAD_BYTES,
   titleFromFileName,
@@ -19,17 +20,20 @@ import {
 } from '@evidence/shared';
 import { Inject, Injectable } from '@nestjs/common';
 import { Queue } from 'bullmq';
-import { and, eq, inArray, ne } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne } from 'drizzle-orm';
 import { PG_UNIQUE_VIOLATION, pgErrorCode } from '../common/pg-error.js';
 import { INGESTION } from '../queue/queue.module.js';
 import { ObjectStorage } from '../storage/object-storage.js';
 import { TenantDb } from '../tenancy/tenant-db.js';
 import type { Actor } from './actor.js';
 import { CollectionsService } from './collections.service.js';
+import { DocumentQueriesService } from './document-queries.service.js';
 import {
+  DocumentNotFoundError,
   DuplicateDocumentError,
   FileTooLargeError,
   InvalidGroupError,
+  NotRetryableError,
   UnsupportedFileTypeError,
   UploadAlreadyUsedError,
   UploadNotFoundError,
@@ -57,6 +61,7 @@ export class DocumentsService {
     private readonly tenantDb: TenantDb,
     private readonly storage: ObjectStorage,
     private readonly collections: CollectionsService,
+    private readonly queries: DocumentQueriesService,
     @Inject(INGESTION) private readonly ingestion: Queue,
   ) {}
 
@@ -179,10 +184,76 @@ export class DocumentsService {
       title: document.title,
       collectionId: document.collectionId,
       status: version.status,
+      error: null,
+      progress: null,
       fileName: version.fileName,
       sizeBytes: version.sizeBytes,
       createdAt: document.createdAt.toISOString(),
     };
+  }
+
+  /**
+   * Queues a document's failed latest version again. The file is still in storage, so the
+   * worker starts over from it. The old job (kept a while after failing) is removed first,
+   * because BullMQ ignores a job whose id (= version id) already exists.
+   */
+  async retry(actor: Actor, documentId: string): Promise<DocumentSummary> {
+    await this.queries.assertReadable(actor, documentId);
+    const tx = this.tenantDb.tx;
+    const [latest] = await tx
+      .select({ id: documentVersions.id, status: documentVersions.status })
+      .from(documentVersions)
+      .where(eq(documentVersions.documentId, documentId))
+      .orderBy(desc(documentVersions.version))
+      .limit(1)
+      .for('update');
+    if (latest?.status !== 'failed') throw new NotRetryableError();
+
+    await tx
+      .update(documentVersions)
+      .set({ status: 'queued', error: null })
+      .where(eq(documentVersions.id, latest.id));
+    const job: IngestDocumentJob = {
+      tenantId: actor.tenantId,
+      actorUserId: actor.userId,
+      documentId,
+      versionId: latest.id,
+    };
+    this.tenantDb.afterCommit(async () => {
+      await (await this.ingestion.getJob(latest.id))?.remove();
+      await this.ingestion.add(INGEST_DOCUMENT_JOB, job, {
+        ...INGEST_JOB_OPTIONS,
+        jobId: latest.id,
+      });
+    });
+    return this.queries.summary(actor, documentId);
+  }
+
+  /**
+   * Deletes a document the caller can read: its versions, sharing and chunks go with it (FK
+   * cascade). Its files and queued jobs are removed after the commit; a job already running
+   * finds the version gone and stops.
+   */
+  async delete(actor: Actor, documentId: string): Promise<void> {
+    await this.queries.assertReadable(actor, documentId);
+    const tx = this.tenantDb.tx;
+    const versions = await tx
+      .select({ id: documentVersions.id, s3Key: documentVersions.s3Key })
+      .from(documentVersions)
+      .where(eq(documentVersions.documentId, documentId));
+    const deleted = await tx
+      .delete(documents)
+      .where(eq(documents.id, documentId))
+      .returning({ id: documents.id });
+    if (deleted.length === 0) throw new DocumentNotFoundError();
+
+    this.tenantDb.afterCommit(async () => {
+      await this.storage.delete(versions.map((version) => version.s3Key));
+      for (const version of versions) {
+        // A running job is locked and can't be removed; it stops on its own.
+        await (await this.ingestion.getJob(version.id))?.remove().catch(() => undefined);
+      }
+    });
   }
 
   /**

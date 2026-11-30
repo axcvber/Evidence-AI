@@ -28,6 +28,7 @@ export const ROUTES = {
       ASK: `${root}/ask`,
       SEARCH: `${root}/search`,
       DOCUMENTS: `${root}/documents`,
+      DOCUMENT: (documentId: string) => `${root}/documents/${encodeURIComponent(documentId)}`,
       EVALS: `${root}/evals`,
       SETTINGS: {
         WORKSPACE: `${root}/settings/workspace`,

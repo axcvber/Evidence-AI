@@ -11,8 +11,6 @@ const validInput: Record<
   DevMockName,
   { path?: Record<string, string>; query?: object; body?: object }
 > = {
-  listDocuments: {},
-  deleteDocument: { path: { documentId: '00000000-0000-4000-8000-00000000d0c0' } },
   ask: { body: { question: 'How many vacation days do we get?' } },
   search: { query: { q: 'vacation' } },
   inviteMember: { body: { email: 'new.person@example.test' } },
@@ -84,7 +82,7 @@ describe('dev mocks enforce the capability matrix', () => {
   });
 
   it('requires a session', async () => {
-    await request(t.server).get('/api/dev-mocks/documents').expect(401);
+    await request(t.server).get('/api/dev-mocks/usage').expect(401);
   });
 });
 
@@ -94,7 +92,7 @@ describe('dev mocks outside development', () => {
     try {
       const owner = await signUpVerified(off.server, off.emails, uniqueEmail('off'));
       await createWorkspace(owner, 'No mocks', uniqueSlug('nomocks'));
-      await owner.get('/api/dev-mocks/documents').expect(404);
+      await owner.get('/api/dev-mocks/usage').expect(404);
     } finally {
       await off.app.close();
     }

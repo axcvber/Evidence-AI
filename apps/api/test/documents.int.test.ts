@@ -1,7 +1,18 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { DeleteObjectsCommand, ListObjectsV2Command, S3Client } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectsCommand,
+  HeadObjectCommand,
+  ListObjectsV2Command,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { createDb } from '@evidence/db';
-import type { Collection, DocumentSummary, UploadTicket } from '@evidence/shared';
+import type {
+  Collection,
+  DocumentChunk,
+  DocumentDetail,
+  DocumentSummary,
+  UploadTicket,
+} from '@evidence/shared';
 import { INGESTION_QUEUE, MAX_UPLOAD_BYTES } from '@evidence/shared';
 import { Queue } from 'bullmq';
 import { sql } from 'drizzle-orm';
@@ -426,5 +437,285 @@ describe('ingestion jobs', () => {
       attempts: 5,
       backoff: { type: 'exponential', delay: 10_000 },
     });
+  });
+});
+
+/** Uploads a small unique file and creates its document. */
+async function newDocument(agent: Agent, overrides: object = {}): Promise<DocumentSummary> {
+  const { ticket } = await upload(agent);
+  return (await createDocument(agent, ticket.uploadId, overrides).expect(201))
+    .body as DocumentSummary;
+}
+
+async function latestVersion(documentId: string) {
+  const { rows } = await owner.db.execute<{ id: string; s3_key: string }>(
+    sql`select id, s3_key from document_versions where document_id = ${documentId}
+        order by version desc limit 1`,
+  );
+  const [row] = rows;
+  if (!row) throw new Error(`No version for ${documentId}`);
+  return row;
+}
+
+interface Page<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
+describe('reading documents', () => {
+  let shared: DocumentSummary;
+  let restricted: DocumentSummary;
+  let library: Collection;
+
+  beforeAll(async () => {
+    library = (
+      await editor.agent
+        .post('/api/collections')
+        .send({ name: `Library ${randomUUID()}` })
+        .expect(201)
+    ).body as Collection;
+    shared = await newDocument(editor.agent, {
+      title: 'Shared handbook',
+      collectionId: library.id,
+    });
+    // Shared only with a group neither the editor nor the viewer is in.
+    const secret = (
+      (
+        await ownerAgent
+          .post('/api/groups')
+          .send({ name: `Board ${randomUUID()}` })
+          .expect(201)
+      ).body as { id: string }
+    ).id;
+    restricted = await newDocument(ownerAgent, {
+      title: 'Board minutes',
+      collectionId: library.id,
+      sharing: { type: 'groups', groupIds: [secret] },
+    });
+  });
+
+  it('lists only documents the caller can read, newest first', async () => {
+    const res = await viewer.agent
+      .get('/api/documents')
+      .query({ collectionId: library.id })
+      .expect(200);
+    expect((res.body as Page<DocumentSummary>).items.map((d) => d.title)).toEqual([
+      'Shared handbook',
+    ]);
+
+    const asOwnerOfSecret = await ownerAgent
+      .get('/api/documents')
+      .query({ collectionId: library.id })
+      .expect(200);
+    // The owner uploaded it but isn't in the group either: sharing, not role, decides.
+    expect((asOwnerOfSecret.body as Page<DocumentSummary>).items.map((d) => d.title)).toEqual([
+      'Shared handbook',
+    ]);
+  });
+
+  it.each([
+    ['get', (id: string) => editor.agent.get(`/api/documents/${id}`)],
+    ['chunks', (id: string) => editor.agent.get(`/api/documents/${id}/chunks`)],
+    ['retry', (id: string) => editor.agent.post(`/api/documents/${id}/retry`)],
+    ['delete', (id: string) => editor.agent.delete(`/api/documents/${id}`)],
+  ])("hides a document the caller can't read: %s is 404", async (_, call) => {
+    const res = await call(restricted.id).expect(404);
+    expect(res.body).toMatchObject({ code: 'DOCUMENT_NOT_FOUND' });
+  });
+
+  it("doesn't find another workspace's document", async () => {
+    const documentId = randomUUID();
+    await owner.db.execute(sql`
+      insert into documents (id, tenant_id, collection_id, title)
+      values (${documentId}, ${otherTenantId}, ${otherCollectionId}, 'Theirs')`);
+    await editor.agent.get(`/api/documents/${documentId}`).expect(404);
+    await editor.agent.delete(`/api/documents/${documentId}`).expect(404);
+  });
+
+  it('filters by status and pages with a cursor', async () => {
+    const failed = await newDocument(editor.agent, { collectionId: library.id });
+    await owner.db.execute(
+      sql`update document_versions set status = 'failed', error = 'Bad file'
+          where document_id = ${failed.id}`,
+    );
+
+    const byStatus = await editor.agent
+      .get('/api/documents')
+      .query({ collectionId: library.id, status: 'failed' })
+      .expect(200);
+    expect((byStatus.body as Page<DocumentSummary>).items).toEqual([
+      expect.objectContaining({ id: failed.id, status: 'failed', error: 'Bad file' }),
+    ]);
+
+    const first = await editor.agent
+      .get('/api/documents')
+      .query({ collectionId: library.id, limit: 1 })
+      .expect(200);
+    const second = await editor.agent
+      .get('/api/documents')
+      .query({
+        collectionId: library.id,
+        limit: 1,
+        cursor: (first.body as Page<unknown>).nextCursor,
+      })
+      .expect(200);
+    expect((first.body as Page<DocumentSummary>).items[0]?.id).toBe(failed.id);
+    expect((second.body as Page<DocumentSummary>).items[0]?.id).toBe(shared.id);
+  });
+
+  it("reports the worker's progress while a document is being indexed", async () => {
+    const doc = await newDocument(editor.agent, { collectionId: library.id });
+    const version = await latestVersion(doc.id);
+    await (await queue.getJob(version.id))?.updateProgress({ stage: 'embedding', percent: 40 });
+
+    const res = await editor.agent.get(`/api/documents/${doc.id}`).expect(200);
+    expect((res.body as DocumentDetail).progress).toEqual({ stage: 'embedding', percent: 40 });
+  });
+
+  it('shows the versions and who the document is shared with', async () => {
+    const res = await editor.agent.get(`/api/documents/${shared.id}`).expect(200);
+    const detail = res.body as DocumentDetail;
+
+    expect(detail).toMatchObject({
+      title: 'Shared handbook',
+      collectionName: library.name,
+      sharing: { type: 'workspace' },
+      currentVersionId: null,
+    });
+    expect(detail.versions).toEqual([
+      expect.objectContaining({ version: 1, status: 'queued', fileName: 'handbook.md' }),
+    ]);
+
+    // Shared with a group the editor is in: the detail names the group.
+    const name = `Readers ${randomUUID()}`;
+    const readers = (
+      (await ownerAgent.post('/api/groups').send({ name }).expect(201)).body as { id: string }
+    ).id;
+    await ownerAgent.put(`/api/groups/${readers}/members/${editor.userId}`).expect(200);
+    const grouped = await newDocument(editor.agent, {
+      sharing: { type: 'groups', groupIds: [readers] },
+    });
+    const groupedDetail = await editor.agent.get(`/api/documents/${grouped.id}`).expect(200);
+    expect((groupedDetail.body as DocumentDetail).sharing).toEqual({
+      type: 'groups',
+      groups: [{ id: readers, name }],
+    });
+  });
+
+  it("pages through the current version's chunks in order", async () => {
+    const version = await latestVersion(shared.id);
+    await owner.db.execute(sql`
+      insert into chunks (tenant_id, document_id, version_id, chunk_index, text, text_hash,
+                          token_count, char_start, char_end, embedding, embedding_model,
+                          allowed_principals, heading_path, page_start, page_end)
+      select ${tenantId}, ${shared.id}, ${version.id}, i, 'Chunk ' || i, repeat('a', 64), 2,
+             i * 10, i * 10 + 5, array_fill(0.1::real, array[1536])::vector, 'test',
+             array['workspace'], array['Handbook'], null, null
+      from generate_series(0, 2) as i`);
+    await owner.db.execute(
+      sql`update documents set current_version_id = ${version.id} where id = ${shared.id}`,
+    );
+
+    const first = await viewer.agent
+      .get(`/api/documents/${shared.id}/chunks`)
+      .query({ limit: 2 })
+      .expect(200);
+    const rest = await viewer.agent
+      .get(`/api/documents/${shared.id}/chunks`)
+      .query({ limit: 2, cursor: (first.body as Page<unknown>).nextCursor })
+      .expect(200);
+
+    expect((first.body as Page<DocumentChunk>).items.map((c) => c.text)).toEqual([
+      'Chunk 0',
+      'Chunk 1',
+    ]);
+    expect(rest.body as Page<DocumentChunk>).toEqual({
+      items: [expect.objectContaining({ index: 2, text: 'Chunk 2', headingPath: ['Handbook'] })],
+      nextCursor: null,
+    });
+  });
+});
+
+describe('retrying a failed document', () => {
+  it('queues the failed version again, once', async () => {
+    const doc = await newDocument(editor.agent);
+    const version = await latestVersion(doc.id);
+    await owner.db.execute(
+      sql`update document_versions set status = 'failed', error = 'Nope' where id = ${version.id}`,
+    );
+
+    const res = await editor.agent.post(`/api/documents/${doc.id}/retry`).expect(200);
+
+    expect(res.body).toMatchObject({ status: 'queued', error: null });
+    const job = await queue.getJob(version.id);
+    expect(job?.opts.attempts).toBe(5);
+    const again = await editor.agent.post(`/api/documents/${doc.id}/retry`).expect(409);
+    expect(again.body).toMatchObject({ code: 'NOT_RETRYABLE' });
+  });
+
+  it('is for editors and above', async () => {
+    const doc = await newDocument(editor.agent);
+    await viewer.agent.post(`/api/documents/${doc.id}/retry`).expect(403);
+  });
+});
+
+describe('deleting a document', () => {
+  it('removes its rows and its file', async () => {
+    const doc = await newDocument(editor.agent);
+    const version = await latestVersion(doc.id);
+
+    await editor.agent.delete(`/api/documents/${doc.id}`).expect(200);
+
+    const { rows } = await owner.db.execute<{ n: number }>(
+      sql`select count(*)::int as n from document_versions where document_id = ${doc.id}`,
+    );
+    expect(rows[0]?.n).toBe(0);
+    await expect(
+      s3.send(new HeadObjectCommand({ Bucket: testEnv.S3_BUCKET, Key: version.s3_key })),
+    ).rejects.toMatchObject({ name: 'NotFound' });
+    expect(await queue.getJob(version.id)).toBeUndefined();
+    await editor.agent.get(`/api/documents/${doc.id}`).expect(404);
+  });
+
+  it('is for editors and above', async () => {
+    const doc = await newDocument(editor.agent);
+    await viewer.agent.delete(`/api/documents/${doc.id}`).expect(403);
+  });
+});
+
+describe('managing collections', () => {
+  it('renames a collection, refusing a name already used', async () => {
+    const created = (
+      await editor.agent
+        .post('/api/collections')
+        .send({ name: `Old ${randomUUID()}` })
+        .expect(201)
+    ).body as Collection;
+
+    const renamed = await editor.agent
+      .patch(`/api/collections/${created.id}`)
+      .send({ name: `New ${created.id}` })
+      .expect(200);
+    expect(renamed.body).toMatchObject({ name: `New ${created.id}` });
+
+    const taken = await editor.agent
+      .patch(`/api/collections/${created.id}`)
+      .send({ name: collection.name })
+      .expect(409);
+    expect(taken.body).toMatchObject({ code: 'COLLECTION_NAME_TAKEN' });
+    await viewer.agent.patch(`/api/collections/${created.id}`).send({ name: 'x' }).expect(403);
+  });
+
+  it('deletes only an empty collection', async () => {
+    const empty = (
+      await editor.agent
+        .post('/api/collections')
+        .send({ name: `Empty ${randomUUID()}` })
+        .expect(201)
+    ).body as Collection;
+    await editor.agent.delete(`/api/collections/${empty.id}`).expect(200);
+
+    const used = await editor.agent.delete(`/api/collections/${collection.id}`).expect(409);
+    expect(used.body).toMatchObject({ code: 'COLLECTION_NOT_EMPTY' });
   });
 });

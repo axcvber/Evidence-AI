@@ -25,13 +25,8 @@ import { callEndpoint } from '@/lib/api/call-endpoint';
  * that are real features already (member management, renaming) are tried on their own pages.
  */
 const samples: Partial<Record<Capability, { mock: DevMockName; input: object }>> = {
-  'documents.read': { mock: 'listDocuments', input: { query: {} } },
   ask: { mock: 'ask', input: { body: { question: 'What is our leave policy?' } } },
   search: { mock: 'search', input: { query: { q: 'leave' } } },
-  'documents.delete': {
-    mock: 'deleteDocument',
-    input: { params: { documentId: '00000000-0000-4000-8000-00000000d0c0' } },
-  },
   'members.invite': { mock: 'inviteMember', input: { body: { email: 'someone@example.test' } } },
   'groups.manage': { mock: 'createGroup', input: { body: { name: 'HR' } } },
   'evals.run': { mock: 'startEvalRun', input: {} },

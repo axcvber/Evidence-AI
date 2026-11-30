@@ -73,7 +73,8 @@ export function createIngestionWorker(
     };
     void Promise.all([
       options.deadLetter.add(job.name, letter, {
-        ...(job.id && { jobId: job.id }),
+        // Unique per failure: a version retried and failing again is recorded again.
+        jobId: `${job.id ?? 'job'}_${Date.now()}`,
         removeOnComplete: false,
         removeOnFail: false,
       }),

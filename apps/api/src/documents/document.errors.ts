@@ -88,3 +88,34 @@ export class DuplicateDocumentError extends DomainError {
     super(`This file is already in the workspace as "${details.title}".`);
   }
 }
+
+/** Also returned for documents the caller can't read: RLS or sharing hides them. */
+export class DocumentNotFoundError extends DomainError {
+  override readonly name = 'DocumentNotFoundError';
+  readonly status = HttpStatus.NOT_FOUND;
+  readonly code = 'DOCUMENT_NOT_FOUND';
+
+  constructor() {
+    super('Document not found');
+  }
+}
+
+export class NotRetryableError extends DomainError {
+  override readonly name = 'NotRetryableError';
+  readonly status = HttpStatus.CONFLICT;
+  readonly code = 'NOT_RETRYABLE';
+
+  constructor() {
+    super('Only a document that failed to index can be retried');
+  }
+}
+
+export class CollectionNotEmptyError extends DomainError {
+  override readonly name = 'CollectionNotEmptyError';
+  readonly status = HttpStatus.CONFLICT;
+  readonly code = 'COLLECTION_NOT_EMPTY';
+
+  constructor() {
+    super('This collection still has documents. Move or delete them first.');
+  }
+}

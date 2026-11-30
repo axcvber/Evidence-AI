@@ -3,17 +3,9 @@ import { Capability } from '../capabilities.js';
 import { cursorPageSchema, cursorQuerySchema } from './common.js';
 import { defineEndpoint, EndpointDefinition } from './define.js';
 
-// Stand-ins for features that arrive in later phases (documents, chat, search, evals, usage),
+// Stand-ins for features that arrive in later phases (chat, search, evals, usage),
 // so every role's pages can be exercised now. The API only registers them outside production,
 // and each one is protected by the real @Roles for its capability. Responses are canned.
-
-const mockDocument = z.object({
-  id: z.uuid(),
-  title: z.string(),
-  type: z.enum(['pdf', 'docx', 'md', 'txt']),
-  status: z.enum(['ready', 'processing']),
-  updatedAt: z.iso.datetime(),
-});
 
 const mockCitation = z.object({
   number: z.number().int().min(1),
@@ -30,24 +22,9 @@ const mockEvalRun = z.object({
   startedAt: z.iso.datetime(),
 });
 
-export type MockDocument = z.output<typeof mockDocument>;
 export type MockEvalRun = z.output<typeof mockEvalRun>;
 
 export const devMocks = {
-  listDocuments: defineEndpoint({
-    method: 'GET',
-    path: '/dev-mocks/documents',
-    summary: '[mock] List documents',
-    query: cursorQuerySchema,
-    response: cursorPageSchema(mockDocument),
-  }),
-  deleteDocument: defineEndpoint({
-    method: 'DELETE',
-    path: '/dev-mocks/documents/:documentId',
-    summary: '[mock] Delete a document',
-    params: z.object({ documentId: z.uuid() }),
-    response: z.object({ deleted: z.literal(true) }),
-  }),
   ask: defineEndpoint({
     method: 'POST',
     path: '/dev-mocks/ask',
@@ -113,8 +90,6 @@ export type DevMockName = keyof typeof devMocks;
 
 /** Which capability each mock endpoint exercises (and so which minimum role it requires). */
 export const devMockCapabilities: Record<DevMockName, Capability> = {
-  listDocuments: 'documents.read',
-  deleteDocument: 'documents.delete',
   ask: 'ask',
   search: 'search',
   inviteMember: 'members.invite',

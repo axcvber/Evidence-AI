@@ -1,4 +1,5 @@
 import {
+  DeleteObjectsCommand,
   HeadObjectCommand,
   NotFound,
   PutObjectCommand,
@@ -96,6 +97,19 @@ export class ObjectStorage {
       if (error instanceof S3ServiceException && error.$metadata.httpStatusCode === 404)
         return null;
       throw error;
+    }
+  }
+
+  /** Deletes objects; keys that don't exist are ignored. */
+  async delete(keys: string[]): Promise<void> {
+    // S3 takes at most 1,000 keys per request.
+    for (let i = 0; i < keys.length; i += 1000) {
+      await this.client.send(
+        new DeleteObjectsCommand({
+          Bucket: this.bucket,
+          Delete: { Objects: keys.slice(i, i + 1000).map((Key) => ({ Key })), Quiet: true },
+        }),
+      );
     }
   }
 

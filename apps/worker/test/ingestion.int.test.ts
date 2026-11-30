@@ -422,6 +422,12 @@ async function withWorker(
   }
 }
 
+/** The dead-letter entry of a version, if any (entry ids are `<versionId>_<time>`; BullMQ ids may not contain a colon). */
+async function deadLetterFor(deadLetter: Queue<DeadLetter>, versionId: string) {
+  const jobs = await deadLetter.getJobs(['waiting']);
+  return jobs.find((job) => job.id?.startsWith(`${versionId}_`))?.data;
+}
+
 const fastRetries = (attempts: number) => ({ attempts, backoff: { type: 'fixed', delay: 50 } });
 
 async function eventually<T>(read: () => Promise<T | undefined>, timeoutMs = 10_000): Promise<T> {
@@ -494,7 +500,7 @@ describe('the ingestion worker (BullMQ)', () => {
       await expect(job.waitUntilFinished(events, 30_000)).rejects.toThrow('provider unavailable');
 
       const letter = await eventually(
-        async () => (await deadLetter.getJob(version.versionId))?.data,
+        async () => await deadLetterFor(deadLetter, version.versionId),
       );
       expect(letter).toMatchObject({
         queue: INGESTION_QUEUE,
@@ -521,7 +527,7 @@ describe('the ingestion worker (BullMQ)', () => {
       await expect(job.waitUntilFinished(events, 30_000)).rejects.toThrow(/SCANNED_PDF/);
 
       const letter = await eventually(
-        async () => (await deadLetter.getJob(version.versionId))?.data,
+        async () => await deadLetterFor(deadLetter, version.versionId),
       );
       expect(letter).toMatchObject({ attempts: 1 });
       expect((await versionState(version.versionId))?.error).toMatch(/looks scanned/);

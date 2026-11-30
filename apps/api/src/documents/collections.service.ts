@@ -1,11 +1,15 @@
-import { collections } from '@evidence/db';
+import { collections, documents } from '@evidence/db';
 import type { Collection } from '@evidence/shared';
 import { Injectable } from '@nestjs/common';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { decodeCursor, toPage } from '../common/cursor.js';
 import { PG_UNIQUE_VIOLATION, pgErrorCode } from '../common/pg-error.js';
 import { TenantDb } from '../tenancy/tenant-db.js';
-import { CollectionNameTakenError, CollectionNotFoundError } from './document.errors.js';
+import {
+  CollectionNameTakenError,
+  CollectionNotEmptyError,
+  CollectionNotFoundError,
+} from './document.errors.js';
 
 const collectionColumns = {
   id: collections.id,
@@ -66,6 +70,36 @@ export class CollectionsService {
       if (pgErrorCode(error) === PG_UNIQUE_VIOLATION) throw new CollectionNameTakenError();
       throw error;
     }
+  }
+
+  async rename(collectionId: string, name: string): Promise<Collection> {
+    try {
+      const [row] = await this.tenantDb.tx
+        .update(collections)
+        .set({ name, updatedAt: new Date() })
+        .where(eq(collections.id, collectionId))
+        .returning(collectionColumns);
+      if (!row) throw new CollectionNotFoundError();
+      return toCollection(row);
+    } catch (error) {
+      if (pgErrorCode(error) === PG_UNIQUE_VIOLATION) throw new CollectionNameTakenError();
+      throw error;
+    }
+  }
+
+  /** Only an empty collection can be deleted (the documents' foreign key also refuses it). */
+  async delete(collectionId: string): Promise<void> {
+    const [used] = await this.tenantDb.tx
+      .select({ id: documents.id })
+      .from(documents)
+      .where(eq(documents.collectionId, collectionId))
+      .limit(1);
+    if (used) throw new CollectionNotEmptyError();
+    const deleted = await this.tenantDb.tx
+      .delete(collections)
+      .where(eq(collections.id, collectionId))
+      .returning({ id: collections.id });
+    if (deleted.length === 0) throw new CollectionNotFoundError();
   }
 
   /** Throws unless the collection exists in the active workspace. */

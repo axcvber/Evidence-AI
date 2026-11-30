@@ -1,12 +1,17 @@
 'use client';
 
-import { ROUTES, titleFromFileName, UPLOAD_ACCEPT } from '@evidence/shared';
-import { Copy, Upload } from 'lucide-react';
+import {
+  MAX_UPLOAD_BYTES,
+  ROUTES,
+  UPLOAD_ACCEPT,
+  uploadFileType,
+  uploadMimeType,
+} from '@evidence/shared';
+import { CheckCircle2, Copy, FileUp, Loader2, Upload, XCircle } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { toast } from 'sonner';
 import { ApiErrorAlert } from '@/components/api-error-alert';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -26,7 +31,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { useCollections, useCreateCollection } from '@/features/documents/queries';
+import {
+  useCollections,
+  useCreateCollection,
+  useInvalidateDocuments,
+} from '@/features/documents/queries';
 import { UploadStep, useUploadDocument } from '@/features/documents/use-upload-document';
 import { useGroups } from '@/features/groups/queries';
 import { useWorkspace } from '@/features/workspace/workspace-context';
@@ -34,31 +43,47 @@ import { isApiError } from '@/lib/api/api-error';
 
 const NEW_COLLECTION = '__new__';
 
-/** The same file is already a document the user can read: point to it instead of failing. */
-function UploadError({ error }: { error: unknown }) {
-  const { workspace } = useWorkspace();
-  if (!isApiError(error, 'DUPLICATE_DOCUMENT')) {
-    return <ApiErrorAlert error={error} capability="documents.upload" />;
-  }
-  return (
-    <Alert>
-      <Copy />
-      <AlertTitle>Already uploaded</AlertTitle>
-      <AlertDescription>
-        {error.message} {/* Links to the list until documents get their own page (step 2.7). */}
-        <Link className="underline" href={ROUTES.WORKSPACE(workspace.slug).DOCUMENTS}>
-          Go to documents
-        </Link>
-      </AlertDescription>
-    </Alert>
-  );
+const stepLabels: Record<UploadStep, string> = {
+  hashing: 'Checking…',
+  uploading: 'Uploading…',
+  creating: 'Adding…',
+};
+
+type ItemState =
+  | { state: 'waiting' }
+  | { state: 'invalid'; message: string }
+  | { state: 'working' }
+  | { state: 'done'; documentId: string }
+  | { state: 'duplicate'; message: string; documentId: string }
+  | { state: 'failed'; message: string };
+
+interface Item {
+  key: string;
+  file: File;
+  status: ItemState;
 }
 
-const stepLabels: Record<UploadStep, string> = {
-  hashing: 'Checking the file…',
-  uploading: 'Uploading…',
-  creating: 'Adding the document…',
-};
+/** Checked before anything is sent, with the same rules the API applies. */
+function precheck(file: File): ItemState {
+  if (!uploadFileType(file.name, uploadMimeType(file.name, file.type))) {
+    return { state: 'invalid', message: `Not supported (${UPLOAD_ACCEPT.replaceAll(',', ', ')})` };
+  }
+  if (file.size === 0) return { state: 'invalid', message: 'The file is empty' };
+  if (file.size > MAX_UPLOAD_BYTES) {
+    return { state: 'invalid', message: `Larger than ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB` };
+  }
+  return { state: 'waiting' };
+}
+
+/** A failed upload as a row state: a duplicate links to the copy the user can already read. */
+function failure(error: unknown): ItemState {
+  const message = error instanceof Error ? error.message : 'Upload failed';
+  if (isApiError(error, 'DUPLICATE_DOCUMENT')) {
+    const { documentId } = error.details as { documentId: string };
+    return { state: 'duplicate', message, documentId };
+  }
+  return { state: 'failed', message };
+}
 
 function GroupPicker({
   selected,
@@ -99,6 +124,59 @@ function GroupPicker({
   );
 }
 
+function ItemRow({
+  item,
+  step,
+  progress,
+}: {
+  item: Item;
+  step: UploadStep | null;
+  progress: number;
+}) {
+  const { workspace } = useWorkspace();
+  const routes = ROUTES.WORKSPACE(workspace.slug);
+  const { status } = item;
+  return (
+    <li className="flex items-start gap-2 text-sm">
+      {status.state === 'done' && <CheckCircle2 className="mt-0.5 size-4 text-green-600" />}
+      {status.state === 'working' && <Loader2 className="mt-0.5 size-4 animate-spin" />}
+      {status.state === 'duplicate' && <Copy className="mt-0.5 size-4 text-muted-foreground" />}
+      {(status.state === 'failed' || status.state === 'invalid') && (
+        <XCircle className="mt-0.5 size-4 text-destructive" />
+      )}
+      {status.state === 'waiting' && <FileUp className="mt-0.5 size-4 text-muted-foreground" />}
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-medium">{item.file.name}</p>
+        {status.state === 'working' && step && (
+          <p className="text-muted-foreground">
+            {stepLabels[step]}
+            {step === 'uploading' && ` ${Math.round(progress * 100)}%`}
+          </p>
+        )}
+        {status.state === 'done' && (
+          <p className="text-muted-foreground">
+            Queued for indexing ·{' '}
+            <Link className="underline" href={routes.DOCUMENT(status.documentId)}>
+              Open
+            </Link>
+          </p>
+        )}
+        {status.state === 'duplicate' && (
+          <p className="text-muted-foreground">
+            {status.message}{' '}
+            <Link className="underline" href={routes.DOCUMENT(status.documentId)}>
+              Open it
+            </Link>
+          </p>
+        )}
+        {(status.state === 'failed' || status.state === 'invalid') && (
+          <p className="text-destructive">{status.message}</p>
+        )}
+      </div>
+    </li>
+  );
+}
+
 /** Mounted only while the dialog is open: fresh collections and groups, fresh state. */
 function UploadForm({
   onBusyChange,
@@ -107,79 +185,147 @@ function UploadForm({
   onBusyChange: (busy: boolean) => void;
   onDone: () => void;
 }) {
-  const [file, setFile] = useState<File | null>(null);
-  const [title, setTitle] = useState('');
+  const [items, setItems] = useState<Item[]>([]);
+  const [dragging, setDragging] = useState(false);
   const [collectionId, setCollectionId] = useState('');
   const [newCollection, setNewCollection] = useState('');
   const [shareWith, setShareWith] = useState<'workspace' | 'groups'>('workspace');
   const [groupIds, setGroupIds] = useState<string[]>([]);
+  const [running, setRunning] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
 
   const collections = useCollections();
   const createCollection = useCreateCollection();
   const upload = useUploadDocument();
+  const invalidate = useInvalidateDocuments();
 
   const collectionItems = collections.data?.items ?? [];
   // With no collections yet, the only choice is to create one.
   const creating = collectionId === NEW_COLLECTION || collectionItems.length === 0;
-  const busy = upload.isPending || createCollection.isPending;
+  const waiting = items.filter((item) => item.status.state === 'waiting');
+  const finished = items.length > 0 && waiting.length === 0 && !running;
   const ready =
-    file !== null &&
+    waiting.length > 0 &&
     (creating ? newCollection.trim() !== '' : collectionId !== '') &&
     (shareWith === 'workspace' || groupIds.length > 0);
 
   useEffect(() => {
-    onBusyChange(busy);
-  }, [busy, onBusyChange]);
+    onBusyChange(running);
+  }, [running, onBusyChange]);
+
+  function addFiles(files: FileList | null) {
+    if (!files) return;
+    const added = Array.from(files).map((file) => ({
+      key: `${file.name}-${String(file.size)}-${String(file.lastModified)}-${crypto.randomUUID()}`,
+      file,
+      status: precheck(file),
+    }));
+    setItems((current) => [...current, ...added]);
+  }
+
+  function setStatus(key: string, status: ItemState) {
+    setItems((current) => current.map((item) => (item.key === key ? { ...item, status } : item)));
+  }
 
   async function submit() {
-    if (!file) return;
-    const targetId = creating
-      ? (await createCollection.mutateAsync(newCollection.trim())).id
-      : collectionId;
-    setCollectionId(targetId);
-    const document = await upload.mutateAsync({
-      file,
-      collectionId: targetId,
-      title,
-      sharing: shareWith === 'workspace' ? { type: 'workspace' } : { type: 'groups', groupIds },
-    });
-    toast.success(`"${document.title}" uploaded and queued for indexing`);
-    onDone();
+    setRunning(true);
+    try {
+      const targetId = creating
+        ? (await createCollection.mutateAsync(newCollection.trim())).id
+        : collectionId;
+      setCollectionId(targetId);
+      let uploaded = 0;
+      // One at a time, so each file's progress is clear and the browser isn't saturated.
+      for (const item of waiting) {
+        setStatus(item.key, { state: 'working' });
+        try {
+          const document = await upload.mutateAsync({
+            file: item.file,
+            collectionId: targetId,
+            sharing:
+              shareWith === 'workspace' ? { type: 'workspace' } : { type: 'groups', groupIds },
+          });
+          setStatus(item.key, { state: 'done', documentId: document.id });
+          uploaded++;
+        } catch (error) {
+          setStatus(item.key, failure(error));
+        }
+      }
+      await invalidate();
+      if (uploaded > 0) {
+        toast.success(
+          uploaded === 1
+            ? 'Uploaded and queued for indexing'
+            : `${String(uploaded)} files uploaded and queued for indexing`,
+        );
+      }
+      if (uploaded === waiting.length) onDone();
+    } catch {
+      // A failed collection is shown by the alert below.
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  function onDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setDragging(false);
+    if (!running) addFiles(event.dataTransfer.files);
   }
 
   return (
     <>
       <div className="space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor="upload-file">File</Label>
-          <Input
-            id="upload-file"
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label="Choose files to upload"
+          onClick={() => input.current?.click()}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') input.current?.click();
+          }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={onDrop}
+          className={`flex cursor-pointer flex-col items-center gap-1 rounded-md border-2 border-dashed p-6 text-center text-sm ${
+            dragging ? 'border-primary bg-muted' : 'border-muted-foreground/25'
+          }`}
+        >
+          <FileUp className="size-6 text-muted-foreground" />
+          <p className="font-medium">Drop files here or click to choose</p>
+          <p className="text-muted-foreground">
+            PDF, Word (.docx), Markdown or text, up to 50 MB each
+          </p>
+          <input
+            ref={input}
             type="file"
+            multiple
+            hidden
+            aria-label="Files"
             accept={UPLOAD_ACCEPT}
-            disabled={busy}
+            disabled={running}
             onChange={(e) => {
-              const chosen = e.target.files?.[0] ?? null;
-              setFile(chosen);
-              if (chosen && !title) setTitle(titleFromFileName(chosen.name));
+              addFiles(e.target.files);
+              e.target.value = '';
             }}
           />
         </div>
 
-        <div className="space-y-2">
-          <Label htmlFor="upload-title">Title</Label>
-          <Input
-            id="upload-title"
-            value={title}
-            maxLength={200}
-            disabled={busy}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-        </div>
+        {items.length > 0 && (
+          <ul className="max-h-48 space-y-2 overflow-y-auto">
+            {items.map((item) => (
+              <ItemRow key={item.key} item={item} step={upload.step} progress={upload.progress} />
+            ))}
+          </ul>
+        )}
 
         <div className="space-y-2">
           <Label htmlFor="upload-collection">Collection</Label>
           {collectionItems.length > 0 && (
-            <Select value={collectionId} disabled={busy} onValueChange={setCollectionId}>
+            <Select value={collectionId} disabled={running} onValueChange={setCollectionId}>
               <SelectTrigger id="upload-collection" className="w-full">
                 <SelectValue placeholder="Choose a collection" />
               </SelectTrigger>
@@ -200,20 +346,20 @@ function UploadForm({
               placeholder="New collection name"
               value={newCollection}
               maxLength={80}
-              disabled={busy}
+              disabled={running}
               onChange={(e) => setNewCollection(e.target.value)}
             />
           )}
         </div>
 
         <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">Who can see it</legend>
+          <legend className="text-sm font-medium">Who can see them</legend>
           <label className="flex items-center gap-2 text-sm">
             <input
               type="radio"
               name="share-with"
               checked={shareWith === 'workspace'}
-              disabled={busy}
+              disabled={running}
               onChange={() => setShareWith('workspace')}
             />
             Everyone in the workspace
@@ -223,7 +369,7 @@ function UploadForm({
               type="radio"
               name="share-with"
               checked={shareWith === 'groups'}
-              disabled={busy}
+              disabled={running}
               onChange={() => setShareWith('groups')}
             />
             Only selected groups
@@ -231,35 +377,25 @@ function UploadForm({
           {shareWith === 'groups' && <GroupPicker selected={groupIds} onChange={setGroupIds} />}
         </fieldset>
 
-        {upload.step && (
-          <div className="space-y-1" role="status">
-            <p className="text-sm text-muted-foreground">{stepLabels[upload.step]}</p>
-            {upload.step === 'uploading' && (
-              <div className="h-2 overflow-hidden rounded bg-muted">
-                <div
-                  className="h-full bg-primary transition-all"
-                  style={{ width: `${Math.round(upload.progress * 100)}%` }}
-                />
-              </div>
-            )}
-          </div>
-        )}
-
         {createCollection.error && (
           <ApiErrorAlert error={createCollection.error} capability="documents.upload" />
         )}
-        {upload.error && <UploadError error={upload.error} />}
       </div>
 
       <DialogFooter>
-        <Button
-          onClick={() => {
-            submit().catch(() => undefined); // errors are shown by the alerts above
-          }}
-          disabled={!ready || busy}
-        >
-          Upload
-        </Button>
+        {finished ? (
+          <Button variant="outline" onClick={onDone}>
+            Close
+          </Button>
+        ) : (
+          <Button onClick={() => void submit()} disabled={!ready || running}>
+            {running
+              ? 'Uploading…'
+              : waiting.length > 1
+                ? `Upload ${String(waiting.length)} files`
+                : 'Upload'}
+          </Button>
+        )}
       </DialogFooter>
     </>
   );
@@ -283,8 +419,10 @@ export function UploadDialog() {
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Upload a document</DialogTitle>
-          <DialogDescription>PDF, Word (.docx), Markdown or text, up to 50 MB.</DialogDescription>
+          <DialogTitle>Upload documents</DialogTitle>
+          <DialogDescription>
+            Files are indexed in the background; you can close this once they&apos;re uploaded.
+          </DialogDescription>
         </DialogHeader>
         {open && <UploadForm onBusyChange={setBusy} onDone={() => setOpen(false)} />}
       </DialogContent>

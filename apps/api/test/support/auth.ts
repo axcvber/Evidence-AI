@@ -104,7 +104,7 @@ export async function expectSignedOut(client: Client): Promise<void> {
 export async function expectNoWorkspaceAccess(get: Getter): Promise<void> {
   const session = await expectSignedIn(get);
   if (session.activeWorkspace !== null) throw new Error('Expected no active workspace');
-  const res = await get('/api/dev-mocks/documents').expect(403);
+  const res = await get('/api/groups').expect(403);
   if ((res.body as { code?: string }).code !== 'NO_ACTIVE_WORKSPACE') {
     throw new Error(`Expected NO_ACTIVE_WORKSPACE, got ${JSON.stringify(res.body)}`);
   }

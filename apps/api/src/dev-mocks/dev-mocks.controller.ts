@@ -12,21 +12,8 @@ const minRole = (name: DevMockName): WorkspaceRole =>
 
 type Response<N extends DevMockName> = EndpointResponse<(typeof devMocks)[N]>;
 
-const documentSeeds: [string, Response<'listDocuments'>['items'][number]['type']][] = [
-  ['Employee handbook 2026', 'pdf'],
-  ['Salary bands 2026', 'docx'],
-  ['Security policy', 'md'],
-  ['Onboarding checklist', 'txt'],
-  ['Travel and expenses policy', 'pdf'],
-];
-
-const documents: Response<'listDocuments'>['items'] = documentSeeds.map(([title, type], i) => ({
-  id: `00000000-0000-4000-8000-00000000d0c${i}`,
-  title,
-  type,
-  status: i === 4 ? 'processing' : 'ready',
-  updatedAt: new Date(Date.UTC(2026, 9, 1 + i)).toISOString(),
-}));
+// Titles for canned search results until search is real (Phase 3).
+const searchTitles = ['Employee handbook 2026', 'Security policy', 'Travel and expenses policy'];
 
 const evalRuns: Response<'listEvalRuns'>['items'] = [
   { name: 'Baseline: vector only', recallAt10: 0.71 },
@@ -48,20 +35,6 @@ const evalRuns: Response<'listEvalRuns'>['items'] = [
 @ApiCookieAuth()
 @Controller()
 export class DevMocksController {
-  @Endpoint(devMocks.listDocuments)
-  @Roles(minRole('listDocuments'))
-  listDocuments(
-    @Input() { query }: ValidatedInput<typeof devMocks.listDocuments>,
-  ): Response<'listDocuments'> {
-    return { items: documents.slice(0, query.limit), nextCursor: null };
-  }
-
-  @Endpoint(devMocks.deleteDocument)
-  @Roles(minRole('deleteDocument'))
-  deleteDocument(): Response<'deleteDocument'> {
-    return { deleted: true };
-  }
-
   @Endpoint(devMocks.ask)
   @Roles(minRole('ask'))
   ask(@Input() { body }: ValidatedInput<typeof devMocks.ask>): Response<'ask'> {
@@ -88,11 +61,11 @@ export class DevMocksController {
   @Roles(minRole('search'))
   search(@Input() { query }: ValidatedInput<typeof devMocks.search>): Response<'search'> {
     return {
-      items: documents.slice(0, 3).map((doc, i) => ({
+      items: searchTitles.map((title, i) => ({
         number: i + 1,
-        documentTitle: doc.title,
+        documentTitle: title,
         page: i + 1,
-        snippet: `…a passage from "${doc.title}" that mentions ${query.q}…`,
+        snippet: `…a passage from "${title}" that mentions ${query.q}…`,
       })),
       nextCursor: null,
     };

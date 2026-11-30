@@ -28,6 +28,19 @@ export class CollectionsController {
     return this.collections.list(query.limit, query.cursor);
   }
 
+  @Endpoint(collectionEndpoints.update)
+  @Roles(capabilities['documents.upload'].minRole)
+  update(@Input() { params, body }: Input<'update'>): Promise<Response<'update'>> {
+    return this.collections.rename(params.collectionId, body.name);
+  }
+
+  @Endpoint(collectionEndpoints.delete)
+  @Roles(capabilities['documents.upload'].minRole)
+  async delete(@Input() { params }: Input<'delete'>): Promise<Response<'delete'>> {
+    await this.collections.delete(params.collectionId);
+    return { deleted: true };
+  }
+
   @Endpoint(collectionEndpoints.create)
   @Roles(capabilities['documents.upload'].minRole)
   create(

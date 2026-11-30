@@ -11,20 +11,6 @@ function useKey(...parts: string[]): string[] {
   return ['workspace', useWorkspace().workspace.id, 'dev-mocks', ...parts];
 }
 
-export function useMockDocuments() {
-  return useQuery({
-    queryKey: useKey('documents'),
-    queryFn: () => browserApi(devMocks.listDocuments, { query: {} }),
-  });
-}
-
-export function useDeleteMockDocument() {
-  return useMutation({
-    mutationFn: (documentId: string) =>
-      browserApi(devMocks.deleteDocument, { params: { documentId } }),
-  });
-}
-
 export function useMockAsk() {
   return useMutation({
     mutationFn: (question: string) => browserApi(devMocks.ask, { body: { question } }),

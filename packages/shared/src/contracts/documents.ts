@@ -24,11 +24,27 @@ export const collectionSchema = z.object({
 
 export type Collection = z.output<typeof collectionSchema>;
 
+/** The statuses of a document still being indexed; the UI polls while any is shown. */
+export const inProgressStatuses: readonly DocumentStatus[] = ['queued', 'parsing', 'embedding'];
+
+/** Where the worker is with a version, while it is being indexed. */
+export const ingestProgressSchema = z.object({
+  stage: z.enum(['parsing', 'chunking', 'embedding', 'writing']),
+  percent: z.number().int().min(0).max(100),
+});
+
+export type IngestProgressInfo = z.output<typeof ingestProgressSchema>;
+
+/** A document with its latest version's file and indexing status. */
 export const documentSchema = z.object({
   id: z.uuid(),
   title: z.string(),
   collectionId: z.uuid(),
   status: documentStatusSchema,
+  /** Why the latest version failed, safe to show; null otherwise. */
+  error: z.string().nullable(),
+  /** Only while the latest version is being indexed. */
+  progress: ingestProgressSchema.nullable(),
   fileName: z.string(),
   sizeBytes: z.number().int().min(0),
   createdAt: z.iso.datetime(),
@@ -47,6 +63,54 @@ export const documentSharingSchema = z.discriminatedUnion('type', [
 
 export type DocumentSharing = z.output<typeof documentSharingSchema>;
 
+export const documentVersionSchema = z.object({
+  id: z.uuid(),
+  version: z.number().int().min(1),
+  fileName: z.string(),
+  mimeType: z.string(),
+  sizeBytes: z.number().int().min(0),
+  status: documentStatusSchema,
+  error: z.string().nullable(),
+  uploadedBy: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+  indexedAt: z.iso.datetime().nullable(),
+});
+
+export type DocumentVersion = z.output<typeof documentVersionSchema>;
+
+export const documentDetailSchema = documentSchema.extend({
+  collectionName: z.string(),
+  /** Who can see it, with group names for display. */
+  sharing: z.discriminatedUnion('type', [
+    z.object({ type: z.literal('workspace') }),
+    z.object({
+      type: z.literal('groups'),
+      groups: z.array(z.object({ id: z.uuid(), name: z.string() })),
+    }),
+  ]),
+  /** The version search uses; null until one is ready. */
+  currentVersionId: z.uuid().nullable(),
+  /** Newest first. */
+  versions: z.array(documentVersionSchema),
+});
+
+export type DocumentDetail = z.output<typeof documentDetailSchema>;
+
+export const documentChunkSchema = z.object({
+  id: z.uuid(),
+  index: z.number().int().min(0),
+  text: z.string(),
+  headingPath: z.array(z.string()),
+  pageStart: z.number().int().nullable(),
+  pageEnd: z.number().int().nullable(),
+  tokenCount: z.number().int(),
+});
+
+export type DocumentChunk = z.output<typeof documentChunkSchema>;
+
+const documentParams = z.object({ documentId: z.uuid() });
+const collectionParams = z.object({ collectionId: z.uuid() });
+
 export const uploadTicketSchema = z.object({
   uploadId: z.uuid(),
   /** Presigned URL: PUT the file here with exactly `headers`. */
@@ -58,6 +122,45 @@ export const uploadTicketSchema = z.object({
 export type UploadTicket = z.output<typeof uploadTicketSchema>;
 
 export const documentEndpoints = {
+  list: defineEndpoint({
+    method: 'GET',
+    path: '/documents',
+    summary: 'List the documents you can read in the active workspace, newest first',
+    query: cursorQuerySchema.extend({
+      collectionId: z.uuid().optional(),
+      status: documentStatusSchema.optional(),
+    }),
+    response: cursorPageSchema(documentSchema),
+  }),
+  get: defineEndpoint({
+    method: 'GET',
+    path: '/documents/:documentId',
+    summary: 'Get a document with its versions and sharing',
+    params: documentParams,
+    response: documentDetailSchema,
+  }),
+  listChunks: defineEndpoint({
+    method: 'GET',
+    path: '/documents/:documentId/chunks',
+    summary: "List the searchable chunks of a document's current version, in order",
+    params: documentParams,
+    query: cursorQuerySchema,
+    response: cursorPageSchema(documentChunkSchema),
+  }),
+  retry: defineEndpoint({
+    method: 'POST',
+    path: '/documents/:documentId/retry',
+    summary: "Index a document's failed latest version again",
+    params: documentParams,
+    response: documentSchema,
+  }),
+  delete: defineEndpoint({
+    method: 'DELETE',
+    path: '/documents/:documentId',
+    summary: 'Delete a document, its versions, chunks and files',
+    params: documentParams,
+    response: z.object({ deleted: z.literal(true) }),
+  }),
   initiateUpload: defineEndpoint({
     method: 'POST',
     path: '/documents/uploads',
@@ -94,6 +197,21 @@ export const collectionEndpoints = {
     summary: 'List the collections in the active workspace, by name',
     query: cursorQuerySchema,
     response: cursorPageSchema(collectionSchema),
+  }),
+  update: defineEndpoint({
+    method: 'PATCH',
+    path: '/collections/:collectionId',
+    summary: 'Rename a collection',
+    params: collectionParams,
+    body: z.object({ name: collectionName }),
+    response: collectionSchema,
+  }),
+  delete: defineEndpoint({
+    method: 'DELETE',
+    path: '/collections/:collectionId',
+    summary: 'Delete an empty collection',
+    params: collectionParams,
+    response: z.object({ deleted: z.literal(true) }),
   }),
   create: defineEndpoint({
     method: 'POST',

@@ -7,13 +7,25 @@ import {
 } from '@aws-sdk/client-s3';
 import { createFakeEmbedder, Embedder } from '@evidence/ai';
 import { chunks, createDb, searchableChunks, withTenantContext } from '@evidence/db';
-import { groupPrincipal, INGEST_DOCUMENT_JOB, INGESTION_QUEUE } from '@evidence/shared';
+import {
+  groupPrincipal,
+  INGEST_DOCUMENT_JOB,
+  INGEST_JOB_OPTIONS,
+  INGESTION_DEAD_LETTER_QUEUE,
+  INGESTION_QUEUE,
+} from '@evidence/shared';
 import { Queue, QueueEvents, UnrecoverableError } from 'bullmq';
 import { sql } from 'drizzle-orm';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { IngestionDeps, processIngestJob } from '../src/ingestion/ingestion.processor.js';
-import { createIngestionWorker } from '../src/ingestion/ingestion.worker.js';
+import {
+  EXHAUSTED_MESSAGE,
+  IngestionDeps,
+  IngestProgress,
+  processIngestJob,
+} from '../src/ingestion/ingestion.processor.js';
+import { createIngestionWorker, DeadLetter } from '../src/ingestion/ingestion.worker.js';
+import { sweepStaleVersions } from '../src/maintenance/sweep-stale-versions.js';
 import { ObjectReader } from '../src/storage/object-reader.js';
 import { pdfWith, scannedPdf } from './support/fixtures.js';
 import { testEnv } from './support/env.js';
@@ -196,6 +208,8 @@ describe('indexing a document', () => {
       pages: null,
       headings: 1,
       chunks: 1,
+      embedded: 1,
+      reused: 0,
     });
     expect(await versionState(version.versionId)).toEqual({
       status: 'ready',
@@ -367,19 +381,62 @@ describe('which jobs are processed', () => {
   });
 });
 
-describe('the ingestion worker', () => {
+interface Harness {
+  queue: Queue;
+  deadLetter: Queue<DeadLetter>;
+  events: QueueEvents;
+}
+
+/** A real BullMQ setup with its own prefix: the queue, the worker under test and the DLQ. */
+async function withWorker(
+  workerDeps: IngestionDeps,
+  run: (harness: Harness) => Promise<void>,
+): Promise<void> {
+  const prefix = `evidence:test:${randomUUID()}:queue`;
+  const redis = () => new Redis(testEnv.TEST_REDIS_URL, { maxRetriesPerRequest: null });
+  const connections = [redis(), redis(), redis(), redis()] as const;
+  const [producer, consumer, eventsConnection, deadLetterConnection] = connections;
+  const events = new QueueEvents(INGESTION_QUEUE, { connection: eventsConnection, prefix });
+  const queue = new Queue(INGESTION_QUEUE, { connection: producer, prefix });
+  const deadLetter = new Queue<DeadLetter>(INGESTION_DEAD_LETTER_QUEUE, {
+    connection: deadLetterConnection,
+    prefix,
+  });
+  const worker = createIngestionWorker(workerDeps, {
+    connection: consumer,
+    prefix,
+    concurrency: 1,
+    deadLetter,
+  });
+  try {
+    await events.waitUntilReady();
+    await run({ queue, deadLetter, events });
+  } finally {
+    await worker.close();
+    for (const q of [queue, deadLetter]) {
+      await q.obliterate({ force: true });
+      await q.close();
+    }
+    await events.close();
+    await Promise.all(connections.map((c) => c.quit()));
+  }
+}
+
+const fastRetries = (attempts: number) => ({ attempts, backoff: { type: 'fixed', delay: 50 } });
+
+async function eventually<T>(read: () => Promise<T | undefined>, timeoutMs = 10_000): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = await read();
+    if (value !== undefined) return value;
+    if (Date.now() > deadline) throw new Error('Timed out waiting');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+describe('the ingestion worker (BullMQ)', () => {
   it('indexes a job added to the queue the way the API adds it', async () => {
-    const prefix = `evidence:test:${randomUUID()}:queue`;
-    const producer = new Redis(testEnv.TEST_REDIS_URL);
-    const consumer = new Redis(testEnv.TEST_REDIS_URL, { maxRetriesPerRequest: null });
-    const events = new QueueEvents(INGESTION_QUEUE, {
-      connection: new Redis(testEnv.TEST_REDIS_URL, { maxRetriesPerRequest: null }),
-      prefix,
-    });
-    const queue = new Queue(INGESTION_QUEUE, { connection: producer, prefix });
-    const worker = createIngestionWorker(deps, { connection: consumer, prefix, concurrency: 1 });
-    try {
-      await events.waitUntilReady();
+    await withWorker(deps, async ({ queue, events }) => {
       const bytes = await pdfWith([
         [{ text: 'Leave policy', size: 20 }, { text: 'Everyone gets 25 days of leave per year.' }],
       ]);
@@ -387,20 +444,180 @@ describe('the ingestion worker', () => {
         { fileName: 'policy.pdf', mimeType: 'application/pdf' },
         bytes,
       );
-
       const job = await queue.add(INGEST_DOCUMENT_JOB, payload(version), {
+        ...INGEST_JOB_OPTIONS,
         jobId: version.versionId,
       });
+
       const result: unknown = await job.waitUntilFinished(events, 30_000);
 
       expect(result).toMatchObject({ status: 'ready', pages: 1, headings: 1, chunks: 1 });
       expect((await versionState(version.versionId))?.status).toBe('ready');
+    });
+  });
+
+  it('retries a provider failure and succeeds on a later attempt', async () => {
+    let calls = 0;
+    const flaky: Embedder = {
+      ...embedder,
+      embed: (texts) => {
+        calls++;
+        return calls === 1 ? Promise.reject(new Error('rate limited')) : embedder.embed(texts);
+      },
+    };
+    await withWorker({ ...deps, embedder: flaky }, async ({ queue, events }) => {
+      const version = await queuedVersion(MD, markdown(HANDBOOK));
+      const job = await queue.add(INGEST_DOCUMENT_JOB, payload(version), {
+        ...fastRetries(3),
+        jobId: version.versionId,
+      });
+
+      await job.waitUntilFinished(events, 30_000);
+
+      expect(calls).toBe(2);
+      expect((await versionState(version.versionId))?.status).toBe('ready');
+    });
+  });
+
+  it('dead-letters a job that fails every attempt and marks its version failed', async () => {
+    const down: Embedder = {
+      ...embedder,
+      embed: () => Promise.reject(new Error('provider unavailable')),
+    };
+    await withWorker({ ...deps, embedder: down }, async ({ queue, deadLetter, events }) => {
+      const version = await queuedVersion(MD, markdown(HANDBOOK));
+      const job = await queue.add(INGEST_DOCUMENT_JOB, payload(version), {
+        ...fastRetries(2),
+        jobId: version.versionId,
+      });
+
+      await expect(job.waitUntilFinished(events, 30_000)).rejects.toThrow('provider unavailable');
+
+      const letter = await eventually(
+        async () => (await deadLetter.getJob(version.versionId))?.data,
+      );
+      expect(letter).toMatchObject({
+        queue: INGESTION_QUEUE,
+        payload: payload(version),
+        error: 'provider unavailable',
+        attempts: 2,
+      });
+      const state = await eventually(async () => {
+        const current = await versionState(version.versionId);
+        return current?.status === 'failed' ? current : undefined;
+      });
+      expect(state.error).toBe(EXHAUSTED_MESSAGE);
+    });
+  });
+
+  it('dead-letters an unreadable file after one attempt, keeping its own message', async () => {
+    await withWorker(deps, async ({ queue, deadLetter, events }) => {
+      const version = await queuedVersion(PDF, await scannedPdf());
+      const job = await queue.add(INGEST_DOCUMENT_JOB, payload(version), {
+        ...fastRetries(5),
+        jobId: version.versionId,
+      });
+
+      await expect(job.waitUntilFinished(events, 30_000)).rejects.toThrow(/SCANNED_PDF/);
+
+      const letter = await eventually(
+        async () => (await deadLetter.getJob(version.versionId))?.data,
+      );
+      expect(letter).toMatchObject({ attempts: 1 });
+      expect((await versionState(version.versionId))?.error).toMatch(/looks scanned/);
+    });
+  });
+});
+
+describe('progress', () => {
+  it('reports each stage in order', async () => {
+    const version = await queuedVersion(MD, markdown(HANDBOOK));
+    const reported: IngestProgress[] = [];
+
+    await processIngestJob({ ...deps, onProgress: (p) => void reported.push(p) }, payload(version));
+
+    expect(reported).toEqual([
+      { stage: 'parsing', percent: 5 },
+      { stage: 'chunking', percent: 15 },
+      { stage: 'embedding', percent: 20 },
+      { stage: 'embedding', percent: 90 },
+      { stage: 'writing', percent: 95 },
+    ]);
+  });
+});
+
+describe('a new version of a document', () => {
+  it('embeds only the chunks that changed and reuses the rest', async () => {
+    const sections = (changed: string) =>
+      [
+        `# Leave\n\n${'Everyone gets 25 days of leave per year. '.repeat(40)}`,
+        `# Expenses\n\n${'Keep every receipt for travel and meals. '.repeat(40)}`,
+        `# Security\n\n${changed}`,
+      ].join('\n\n');
+    const v1 = await queuedVersion(MD, markdown(sections('Lock your screen.')));
+    const first = await processIngestJob(deps, payload(v1));
+    expect(first).toMatchObject({ chunks: 3, embedded: 3, reused: 0 });
+
+    // Version 2 of the same document, with only the last section changed.
+    const v2 = randomUUID();
+    const s3Key = `tenants/${tenantA}/uploads/test/${v2}`;
+    await s3.send(
+      new PutObjectCommand({
+        Bucket: testEnv.S3_BUCKET,
+        Key: s3Key,
+        Body: markdown(sections('Lock your screen and badge out.')),
+      }),
+    );
+    await owner.db.execute(sql`
+      insert into document_versions
+          (id, tenant_id, document_id, version, s3_key, file_name, mime_type, size_bytes, content_hash)
+        values (${v2}, ${tenantA}, ${v1.documentId}, 2, ${s3Key}, 'handbook.md', 'text/markdown',
+                1, ${'1'.repeat(64)})
+    `);
+    embedder.calls.length = 0;
+
+    const second = await processIngestJob(deps, { ...payload(v1), versionId: v2 });
+
+    expect(second).toMatchObject({ status: 'ready', chunks: 3, embedded: 1, reused: 2 });
+    expect(embedder.calls).toEqual([['Security\n\n# Security\n\nLock your screen and badge out.']]);
+    expect((await usageFor(v2))?.n).toBe(1);
+    const { rows } = await owner.db.execute<{ same: boolean }>(sql`
+      select a.embedding = b.embedding as same
+      from chunks a join chunks b on a.text_hash = b.text_hash
+      where a.version_id = ${v1.versionId} and b.version_id = ${v2} and a.chunk_index = 0
+    `);
+    expect(rows).toEqual([{ same: true }]);
+    expect((await versionState(v2))?.current).toBe(true);
+  });
+});
+
+describe('the stale-version sweep', () => {
+  it('re-queues a version stuck in queued once, and leaves a queued job alone', async () => {
+    const prefix = `evidence:test:${randomUUID()}:queue`;
+    const connection = new Redis(testEnv.TEST_REDIS_URL);
+    const queue = new Queue(INGESTION_QUEUE, { connection, prefix });
+    try {
+      const version = await queuedVersion(MD, markdown(HANDBOOK));
+      await owner.db.execute(sql`
+        update document_versions set created_at = now() - interval '1 hour'
+        where id = ${version.versionId}`);
+
+      // Other tests' stuck versions may be swept too; only this one is checked.
+      await sweepStaleVersions(app.db, queue, { olderThanMinutes: 10, maxVersions: 1000 });
+      const job = await queue.getJob(version.versionId);
+      expect(job?.data).toEqual(payload(version));
+      expect(job?.opts.attempts).toBe(INGEST_JOB_OPTIONS.attempts);
+
+      await sweepStaleVersions(app.db, queue, { olderThanMinutes: 10, maxVersions: 1000 });
+      expect(await queue.getJobCountByTypes('waiting', 'delayed')).toBeGreaterThanOrEqual(1);
+      const again = (await queue.getJobs(['waiting', 'delayed'])).filter(
+        (j) => j.id === version.versionId,
+      );
+      expect(again).toHaveLength(1);
     } finally {
-      await worker.close();
       await queue.obliterate({ force: true });
       await queue.close();
-      await events.close();
-      await Promise.all([producer.quit(), consumer.quit()]);
+      await connection.quit();
     }
   });
 });

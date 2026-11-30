@@ -137,6 +137,10 @@ export const documentVersions = pgTable(
     check('document_versions_size_non_negative', sql`${t.sizeBytes} >= 0`),
     check('document_versions_content_hash_format', sha256Hex(t.contentHash)),
     index('document_versions_tenant_content_hash_idx').on(t.tenantId, t.contentHash),
+    // For the sweep that re-queues versions stuck in `queued` (stale_queued_versions, 0007).
+    index('document_versions_queued_created_idx')
+      .on(t.createdAt)
+      .where(sql`${t.status} = 'queued'`),
     tenantIsolationPolicy(t.tenantId),
   ],
 );

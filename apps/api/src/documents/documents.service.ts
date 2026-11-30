@@ -1,5 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { documentAcl, documents, documentVersions, groups } from '@evidence/db';
+import {
+  documentAcl,
+  documents,
+  documentVersions,
+  groups,
+  loadUserPrincipals,
+  readableDocuments,
+} from '@evidence/db';
 import {
   DocumentSharing,
   DocumentSummary,
@@ -12,7 +19,7 @@ import {
 } from '@evidence/shared';
 import { Inject, Injectable } from '@nestjs/common';
 import { Queue } from 'bullmq';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, ne } from 'drizzle-orm';
 import { PG_UNIQUE_VIOLATION, pgErrorCode } from '../common/pg-error.js';
 import { INGESTION } from '../queue/queue.module.js';
 import { ObjectStorage } from '../storage/object-storage.js';
@@ -20,6 +27,7 @@ import { TenantDb } from '../tenancy/tenant-db.js';
 import type { Actor } from './actor.js';
 import { CollectionsService } from './collections.service.js';
 import {
+  DuplicateDocumentError,
   FileTooLargeError,
   InvalidGroupError,
   UnsupportedFileTypeError,
@@ -58,6 +66,8 @@ export class DocumentsService {
     file: { fileName: string; mimeType: string; sizeBytes: number; contentHash: string },
   ): Promise<UploadTicket> {
     assertUploadable(file.fileName, file.mimeType, file.sizeBytes);
+    // Early, from the client's hash, so a duplicate isn't uploaded at all; `create` checks again.
+    await this.assertNotDuplicate(actor, file.contentHash);
     const uploadId = randomUUID();
     const presigned = await this.storage.presignUpload(uploadKey(actor, uploadId), {
       contentType: file.mimeType,
@@ -92,6 +102,14 @@ export class DocumentsService {
     if (!stored?.sha256Base64) throw new UploadNotFoundError();
     const contentType = stored.contentType ?? '';
     assertUploadable(input.fileName, contentType, stored.sizeBytes);
+    // Reusing an upload is its own error, checked before the duplicate check would catch it.
+    const [used] = await this.tenantDb.tx
+      .select({ id: documentVersions.id })
+      .from(documentVersions)
+      .where(eq(documentVersions.s3Key, s3Key));
+    if (used) throw new UploadAlreadyUsedError();
+    const contentHash = base64ToHex(stored.sha256Base64);
+    await this.assertNotDuplicate(actor, contentHash);
 
     await this.collections.assertExists(actor.tenantId, input.collectionId);
     if (input.sharing.type === 'groups') {
@@ -121,7 +139,7 @@ export class DocumentsService {
           fileName: input.fileName,
           mimeType: contentType,
           sizeBytes: stored.sizeBytes,
-          contentHash: base64ToHex(stored.sha256Base64 ?? ''),
+          contentHash,
           uploadedBy: actor.userId,
         })
         .returning(),
@@ -165,6 +183,30 @@ export class DocumentsService {
       sizeBytes: version.sizeBytes,
       createdAt: document.createdAt.toISOString(),
     };
+  }
+
+  /**
+   * Refuses a file that is already a document the caller can read (any version that didn't
+   * fail). A copy they can't read doesn't count: refusing would reveal it exists. Two identical
+   * uploads at the same moment can both pass; that only makes two documents.
+   */
+  private async assertNotDuplicate(actor: Actor, contentHash: string): Promise<void> {
+    const tx = this.tenantDb.tx;
+    const principals = await loadUserPrincipals(tx, actor.userId);
+    const [existing] = await tx
+      .select({ documentId: documents.id, title: documents.title })
+      .from(documentVersions)
+      .innerJoin(documents, eq(documents.id, documentVersions.documentId))
+      .where(
+        and(
+          eq(documentVersions.tenantId, actor.tenantId),
+          eq(documentVersions.contentHash, contentHash),
+          ne(documentVersions.status, 'failed'),
+          readableDocuments(principals),
+        ),
+      )
+      .limit(1);
+    if (existing) throw new DuplicateDocumentError(existing);
   }
 
   private async assertGroupsExist(tenantId: string, groupIds: string[]): Promise<void> {

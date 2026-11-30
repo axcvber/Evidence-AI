@@ -1,14 +1,31 @@
 import { INGEST_DOCUMENT_JOB, INGESTION_QUEUE } from '@evidence/shared';
 import { Logger } from '@nestjs/common';
-import { Worker } from 'bullmq';
+import { Job, Queue, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
-import { IngestionDeps, processIngestJob } from './ingestion.processor.js';
+import { IngestionDeps, markExhausted, processIngestJob } from './ingestion.processor.js';
 
 export interface IngestionWorkerOptions {
   connection: Redis;
   /** Must match the API's QUEUE_PREFIX. */
   prefix: string;
   concurrency: number;
+  /** Receives every job that failed for good. */
+  deadLetter: Queue<DeadLetter>;
+}
+
+/** What the dead-letter queue keeps about a job that failed for good. */
+export interface DeadLetter {
+  queue: string;
+  jobName: string;
+  payload: unknown;
+  error: string;
+  attempts: number;
+  failedAt: string;
+}
+
+/** Unrecoverable errors stop at once; anything else after its last attempt. */
+function isFinalFailure(job: Job, error: Error): boolean {
+  return error.name === 'UnrecoverableError' || job.attemptsMade >= (job.opts.attempts ?? 1);
 }
 
 /** Consumes the ingestion queue the API fills (see DocumentsService.create). */
@@ -21,21 +38,51 @@ export function createIngestionWorker(
     INGESTION_QUEUE,
     async (job) => {
       if (job.name !== INGEST_DOCUMENT_JOB) throw new Error(`Unknown job ${job.name}`);
-      const outcome = await processIngestJob(deps, job.data);
+      const outcome = await processIngestJob(
+        { ...deps, onProgress: (progress) => job.updateProgress(progress) },
+        job.data,
+      );
       if (outcome.status === 'skipped') {
         logger.log(`Job ${job.id ?? '?'} skipped: ${outcome.reason}`);
       } else {
         logger.log(
           `Job ${job.id ?? '?'} ready: ${outcome.characters} characters, ` +
-            `${outcome.pages ?? 'no'} pages, ${outcome.headings} headings, ${outcome.chunks} chunks`,
+            `${outcome.pages ?? 'no'} pages, ${outcome.headings} headings, ` +
+            `${outcome.chunks} chunks (${outcome.embedded} embedded, ${outcome.reused} reused)`,
         );
       }
       return outcome;
     },
     { connection: options.connection, prefix: options.prefix, concurrency: options.concurrency },
   );
+
   worker.on('failed', (job, error) => {
-    logger.warn(`Job ${job?.id ?? '?'} failed: ${error.message}`);
+    if (!job) return;
+    const final = isFinalFailure(job, error);
+    logger.warn(
+      `Job ${job.id ?? '?'} failed (attempt ${job.attemptsMade}${final ? ', final' : ''}): ${error.message}`,
+    );
+    if (!final) return;
+    const letter: DeadLetter = {
+      queue: INGESTION_QUEUE,
+      jobName: job.name,
+      payload: job.data,
+      error: error.message,
+      attempts: job.attemptsMade,
+      failedAt: new Date().toISOString(),
+    };
+    void Promise.all([
+      options.deadLetter.add(job.name, letter, {
+        ...(job.id && { jobId: job.id }),
+        removeOnComplete: false,
+        removeOnFail: false,
+      }),
+      markExhausted(deps.db, job.data),
+    ]).catch((cause: unknown) => {
+      logger.error(
+        `Could not dead-letter job ${job.id ?? '?'}: ${cause instanceof Error ? cause.message : String(cause)}`,
+      );
+    });
   });
   return worker;
 }

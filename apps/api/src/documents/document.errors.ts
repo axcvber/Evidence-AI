@@ -74,3 +74,17 @@ export class InvalidGroupError extends DomainError {
     super('Share with groups of this workspace only');
   }
 }
+
+/**
+ * The same file is already a document the caller can read. Only readable documents count, so
+ * this never reveals that a restricted document with the same content exists.
+ */
+export class DuplicateDocumentError extends DomainError {
+  override readonly name = 'DuplicateDocumentError';
+  readonly status = HttpStatus.CONFLICT;
+  readonly code = 'DUPLICATE_DOCUMENT';
+
+  constructor(override readonly details: { documentId: string; title: string }) {
+    super(`This file is already in the workspace as "${details.title}".`);
+  }
+}

@@ -1,4 +1,4 @@
-import { INGESTION_QUEUE } from '@evidence/shared';
+import { INGEST_JOB_OPTIONS, INGESTION_QUEUE } from '@evidence/shared';
 import {
   DynamicModule,
   Global,
@@ -49,7 +49,11 @@ export class QueueModule {
           provide: INGESTION,
           inject: [QUEUE_CONNECTION],
           useFactory: (connection: Redis) =>
-            new Queue(INGESTION_QUEUE, { connection, prefix: options.prefix }),
+            new Queue(INGESTION_QUEUE, {
+              connection,
+              prefix: options.prefix,
+              defaultJobOptions: INGEST_JOB_OPTIONS,
+            }),
         },
         QueueShutdown,
       ],

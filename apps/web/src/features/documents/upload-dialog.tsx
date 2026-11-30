@@ -1,10 +1,12 @@
 'use client';
 
-import { titleFromFileName, UPLOAD_ACCEPT } from '@evidence/shared';
-import { Upload } from 'lucide-react';
+import { ROUTES, titleFromFileName, UPLOAD_ACCEPT } from '@evidence/shared';
+import { Copy, Upload } from 'lucide-react';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { ApiErrorAlert } from '@/components/api-error-alert';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -27,8 +29,30 @@ import {
 import { useCollections, useCreateCollection } from '@/features/documents/queries';
 import { UploadStep, useUploadDocument } from '@/features/documents/use-upload-document';
 import { useGroups } from '@/features/groups/queries';
+import { useWorkspace } from '@/features/workspace/workspace-context';
+import { isApiError } from '@/lib/api/api-error';
 
 const NEW_COLLECTION = '__new__';
+
+/** The same file is already a document the user can read: point to it instead of failing. */
+function UploadError({ error }: { error: unknown }) {
+  const { workspace } = useWorkspace();
+  if (!isApiError(error, 'DUPLICATE_DOCUMENT')) {
+    return <ApiErrorAlert error={error} capability="documents.upload" />;
+  }
+  return (
+    <Alert>
+      <Copy />
+      <AlertTitle>Already uploaded</AlertTitle>
+      <AlertDescription>
+        {error.message} {/* Links to the list until documents get their own page (step 2.7). */}
+        <Link className="underline" href={ROUTES.WORKSPACE(workspace.slug).DOCUMENTS}>
+          Go to documents
+        </Link>
+      </AlertDescription>
+    </Alert>
+  );
+}
 
 const stepLabels: Record<UploadStep, string> = {
   hashing: 'Checking the file…',
@@ -224,7 +248,7 @@ function UploadForm({
         {createCollection.error && (
           <ApiErrorAlert error={createCollection.error} capability="documents.upload" />
         )}
-        {upload.error && <ApiErrorAlert error={upload.error} capability="documents.upload" />}
+        {upload.error && <UploadError error={upload.error} />}
       </div>
 
       <DialogFooter>

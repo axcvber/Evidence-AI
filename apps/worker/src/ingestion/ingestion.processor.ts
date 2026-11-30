@@ -15,7 +15,7 @@ import {
   ingestDocumentJobSchema,
 } from '@evidence/shared';
 import { UnrecoverableError } from 'bullmq';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import type { ObjectReader } from '../storage/object-reader.js';
 import { runTenantJob } from '../tenancy/run-tenant-job.js';
 import {
@@ -34,6 +34,14 @@ export interface IngestionDeps {
   /** Null when no provider is configured (no OPENAI_API_KEY outside production). */
   embedder: Embedder | null;
   chunking?: ChunkingOptions;
+  /** Progress for the UI's status cards (the BullMQ worker passes job.updateProgress). */
+  onProgress?: (progress: IngestProgress) => Promise<void> | void;
+}
+
+export interface IngestProgress {
+  stage: 'parsing' | 'chunking' | 'embedding' | 'writing';
+  /** 0–100. */
+  percent: number;
 }
 
 export type IngestOutcome =
@@ -43,6 +51,9 @@ export type IngestOutcome =
       pages: number | null;
       headings: number;
       chunks: number;
+      /** Chunks sent to the embedding provider; the rest reused an earlier version's vector. */
+      embedded: number;
+      reused: number;
     }
   | { status: 'skipped'; reason: string };
 
@@ -123,6 +134,39 @@ function embeddingInput(chunk: DocumentChunk): string {
     : chunk.text;
 }
 
+/** Same passage, same context, same model: the vector is the same, so it can be reused. */
+function reuseKey(textHash: string, headingPath: string[]): string {
+  return `${textHash}\u0000${headingPath.join('\u001f')}`;
+}
+
+/**
+ * Vectors already computed for this document's other versions by the same model, so a new
+ * version only pays for the chunks that changed.
+ */
+async function reusableVectors(
+  db: Database,
+  job: IngestDocumentJob,
+  model: string,
+): Promise<Map<string, number[]>> {
+  const rows = await inTenant(db, job, (tx) =>
+    tx
+      .select({
+        textHash: chunksTable.textHash,
+        headingPath: chunksTable.headingPath,
+        embedding: chunksTable.embedding,
+      })
+      .from(chunksTable)
+      .where(
+        and(
+          eq(chunksTable.documentId, job.documentId),
+          ne(chunksTable.versionId, job.versionId),
+          eq(chunksTable.embeddingModel, model),
+        ),
+      ),
+  );
+  return new Map(rows.map((row) => [reuseKey(row.textHash, row.headingPath), row.embedding]));
+}
+
 /**
  * Writes the chunks with their embeddings and the document's sharing, then marks the version
  * ready, all in one transaction: search sees either the whole version or none of it. Chunks
@@ -198,6 +242,26 @@ async function writeChunks(
   });
 }
 
+export const EXHAUSTED_MESSAGE = 'Indexing failed after several attempts. Try again later.';
+
+/**
+ * Marks a version failed after its job used up every attempt. Versions that already failed
+ * with their own message, or finished, are left as they are.
+ */
+export async function markExhausted(db: Database, rawPayload: unknown): Promise<void> {
+  await runTenantJob(db, ingestDocumentJobSchema, rawPayload, (tx, job) =>
+    tx
+      .update(documentVersions)
+      .set({ status: 'failed', error: EXHAUSTED_MESSAGE })
+      .where(
+        and(
+          eq(documentVersions.id, job.versionId),
+          sql`${documentVersions.status} in ('queued', 'parsing', 'embedding')`,
+        ),
+      ),
+  );
+}
+
 /**
  * One `ingest-document` job: claim the version, read and parse the file, chunk it, embed the
  * chunks (metered, within the workspace's cost limit) and write them. Problems retrying can't
@@ -218,6 +282,11 @@ export async function processIngestJob(
     throw new UnrecoverableError(`${code}: ${message}`);
   };
 
+  const progress = async (stage: IngestProgress['stage'], percent: number) => {
+    await deps.onProgress?.({ stage, percent: Math.round(percent) });
+  };
+
+  await progress('parsing', 5);
   const bytes = await deps.reader.read(version.s3Key);
   let parsed: Awaited<ReturnType<typeof parseFile>>;
   try {
@@ -226,14 +295,22 @@ export async function processIngestJob(
     if (!(error instanceof ParseError)) throw error;
     return fail(error.code, error.message);
   }
+  await progress('chunking', 15);
   const chunks = chunkDocument(parsed, deps.chunking ?? DEFAULT_CHUNKING);
 
   const embedder = deps.embedder;
   if (!embedder) return fail('NOT_CONFIGURED', NOT_CONFIGURED);
   await setStatus(deps.db, job, 'embedding');
+  await progress('embedding', 20);
+
+  const reusable = await reusableVectors(deps.db, job, embedder.model);
+  const vectors: (number[] | undefined)[] = chunks.map((chunk) =>
+    reusable.get(reuseKey(chunk.textHash, chunk.headingPath)),
+  );
+  const missing = chunks.filter((_, i) => vectors[i] === undefined);
 
   try {
-    const vectors = await embedForTenant(
+    const embedded = await embedForTenant(
       deps.db,
       embedder,
       {
@@ -241,13 +318,21 @@ export async function processIngestJob(
         userId: job.actorUserId,
         operation: 'ingest.embed',
         metadata: { documentId: job.documentId, versionId: job.versionId },
+        onBatch: (done, total) => progress('embedding', 20 + (70 * done) / total),
       },
-      chunks.map((chunk) => {
+      missing.map((chunk) => {
         const text = embeddingInput(chunk);
         return { text, tokens: countTokens(text) };
       }),
     );
-    const written = await writeChunks(deps.db, job, embedder.model, chunks, vectors);
+    if (embedded.length !== missing.length) {
+      throw new Error(`Expected ${missing.length} embeddings, got ${embedded.length}`);
+    }
+    let next = 0;
+    const allVectors = vectors.map((vector) => vector ?? embedded[next++] ?? []);
+
+    await progress('writing', 95);
+    const written = await writeChunks(deps.db, job, embedder.model, chunks, allVectors);
     if (written === 'gone') return { status: 'skipped', reason: 'version was deleted' };
   } catch (error) {
     if (error instanceof CostLimitExceededError) return fail('COST_LIMIT', error.message);
@@ -261,5 +346,7 @@ export async function processIngestJob(
     pages: parsed.pages?.length ?? null,
     headings: parsed.headings.length,
     chunks: chunks.length,
+    embedded: missing.length,
+    reused: chunks.length - missing.length,
   };
 }

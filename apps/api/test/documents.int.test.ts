@@ -349,3 +349,82 @@ describe('collections', () => {
     expect(res.body).toMatchObject({ code: 'COLLECTION_NAME_TAKEN' });
   });
 });
+
+describe('duplicate uploads', () => {
+  it('refuses a file that is already a document, with a link to it, before uploading', async () => {
+    const file = markdown(`# Duplicate ${randomUUID()}`);
+    const { ticket } = await upload(editor.agent, file);
+    const created = (
+      await createDocument(editor.agent, ticket.uploadId, { title: 'Original copy' }).expect(201)
+    ).body as DocumentSummary;
+
+    const res = await initiate(editor.agent, file).expect(409);
+
+    expect(res.body).toMatchObject({
+      code: 'DUPLICATE_DOCUMENT',
+      message: 'This file is already in the workspace as "Original copy".',
+      details: { documentId: created.id, title: 'Original copy' },
+    });
+  });
+
+  it('checks again with the hash S3 verified when the document is created', async () => {
+    const file = markdown(`# Twice ${randomUUID()}`);
+    // Both uploads pass the early check, because neither document exists yet.
+    const first = await upload(editor.agent, file);
+    const second = await upload(editor.agent, file);
+    await createDocument(editor.agent, first.ticket.uploadId).expect(201);
+
+    const res = await createDocument(editor.agent, second.ticket.uploadId).expect(409);
+    expect(res.body).toMatchObject({ code: 'DUPLICATE_DOCUMENT' });
+  });
+
+  it("allows the same file when the existing copy is one the uploader can't read", async () => {
+    // A group the editor is not in; the owner shares a document only with it.
+    const secret = (
+      (
+        await ownerAgent
+          .post('/api/groups')
+          .send({ name: `Secret ${randomUUID()}` })
+          .expect(201)
+      ).body as { id: string }
+    ).id;
+    const file = markdown(`# Salary bands ${randomUUID()}`);
+    const restricted = await upload(ownerAgent, file);
+    await createDocument(ownerAgent, restricted.ticket.uploadId, {
+      sharing: { type: 'groups', groupIds: [secret] },
+    }).expect(201);
+
+    // Revealing the duplicate would tell the editor that a restricted copy exists.
+    const mine = await upload(editor.agent, file);
+    await createDocument(editor.agent, mine.ticket.uploadId).expect(201);
+  });
+
+  it('allows uploading again after an earlier copy failed to index', async () => {
+    const file = markdown(`# Retry ${randomUUID()}`);
+    const { ticket } = await upload(editor.agent, file);
+    const created = (await createDocument(editor.agent, ticket.uploadId).expect(201))
+      .body as DocumentSummary;
+    await owner.db.execute(
+      sql`update document_versions set status = 'failed' where document_id = ${created.id}`,
+    );
+
+    await initiate(editor.agent, file).expect(201);
+  });
+});
+
+describe('ingestion jobs', () => {
+  it('are queued with retries and backoff', async () => {
+    const { ticket } = await upload(editor.agent);
+    const created = (await createDocument(editor.agent, ticket.uploadId).expect(201))
+      .body as DocumentSummary;
+    const { rows } = await owner.db.execute<{ id: string }>(
+      sql`select id from document_versions where document_id = ${created.id}`,
+    );
+
+    const job = await queue.getJob(rows[0]?.id ?? '');
+    expect(job?.opts).toMatchObject({
+      attempts: 5,
+      backoff: { type: 'exponential', delay: 10_000 },
+    });
+  });
+});

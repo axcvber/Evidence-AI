@@ -15,6 +15,8 @@ export interface EmbedForTenantContext {
   userId?: string | null | undefined;
   operation: string;
   metadata?: Record<string, unknown>;
+  /** Called after each batch with the inputs embedded so far, e.g. to report progress. */
+  onBatch?: (done: number, total: number) => Promise<void> | void;
 }
 
 /**
@@ -28,17 +30,18 @@ export async function embedForTenant(
   context: EmbedForTenantContext,
   inputs: EmbeddingInput[],
 ): Promise<number[][]> {
+  const { onBatch, ...callContext } = context;
   const vectors: number[][] = [];
   for (const batch of toBatches(inputs, (input) => input.tokens)) {
     const tokens = batch.reduce((sum, input) => sum + input.tokens, 0);
     const embeddings = await meteredCall(
       db,
       {
-        ...context,
+        ...callContext,
         provider: embedder.provider,
         model: embedder.model,
         estimatedCostUsd: inputCostUsd(embedder.provider, embedder.model, tokens),
-        metadata: { ...context.metadata, inputs: batch.length },
+        metadata: { ...callContext.metadata, inputs: batch.length },
       },
       async () => {
         const result = await embedder.embed(batch.map((input) => input.text));
@@ -46,6 +49,7 @@ export async function embedForTenant(
       },
     );
     vectors.push(...embeddings);
+    await onBatch?.(vectors.length, inputs.length);
   }
   return vectors;
 }

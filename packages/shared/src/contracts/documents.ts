@@ -47,6 +47,10 @@ export const documentSchema = z.object({
   progress: ingestProgressSchema.nullable(),
   fileName: z.string(),
   sizeBytes: z.number().int().min(0),
+  /** The latest version's number. */
+  version: z.number().int().min(1),
+  /** The number of the version search uses; null until one is ready. */
+  currentVersion: z.number().int().min(1).nullable(),
   createdAt: z.iso.datetime(),
 });
 
@@ -142,9 +146,12 @@ export const documentEndpoints = {
   listChunks: defineEndpoint({
     method: 'GET',
     path: '/documents/:documentId/chunks',
-    summary: "List the searchable chunks of a document's current version, in order",
+    summary: "List the chunks of a document's current version (or of `versionId`), in order",
     params: documentParams,
-    query: cursorQuerySchema,
+    query: cursorQuerySchema.extend({
+      /** Any version of the document, e.g. an older one kept for audit. Default: the current. */
+      versionId: z.uuid().optional(),
+    }),
     response: cursorPageSchema(documentChunkSchema),
   }),
   retry: defineEndpoint({
@@ -170,6 +177,8 @@ export const documentEndpoints = {
       mimeType: z.string().trim().min(1).max(255),
       sizeBytes: z.number().int().min(1, 'The file is empty').max(MAX_UPLOAD_BYTES),
       contentHash: sha256HexSchema,
+      /** Set when the file will be a new version of this document. */
+      documentId: z.uuid().optional(),
     }),
     response: uploadTicketSchema,
     status: 201,
@@ -185,6 +194,15 @@ export const documentEndpoints = {
       title: z.string().trim().min(1).max(200).optional(),
       sharing: documentSharingSchema,
     }),
+    response: documentSchema,
+    status: 201,
+  }),
+  createVersion: defineEndpoint({
+    method: 'POST',
+    path: '/documents/:documentId/versions',
+    summary: 'Add an uploaded file as the next version of a document and queue it for indexing',
+    params: documentParams,
+    body: z.object({ uploadId: z.uuid(), fileName }),
     response: documentSchema,
     status: 201,
   }),

@@ -20,7 +20,8 @@ const UPLOAD = capabilities['documents.upload'].minRole;
 const DELETE = capabilities['documents.delete'].minRole;
 
 /**
- * Members read documents shared with them; editors and above upload, retry and delete
+ * Members read documents shared with them; editors and above upload (documents and new
+ * versions), retry and delete
  * (`documents.upload`, `documents.delete`). A document the caller can't read is a 404.
  */
 @ApiTags('documents')
@@ -73,6 +74,15 @@ export class DocumentsController {
     @Input() { body }: Input<'create'>,
   ): Promise<Response<'create'>> {
     return this.documents.create(actorOf(request), body);
+  }
+
+  @Endpoint(documentEndpoints.createVersion)
+  @Roles(UPLOAD)
+  createVersion(
+    @Req() request: AuthenticatedRequest,
+    @Input() { params, body }: Input<'createVersion'>,
+  ): Promise<Response<'createVersion'>> {
+    return this.documents.createVersion(actorOf(request), params.documentId, body);
   }
 
   @Endpoint(documentEndpoints.retry)

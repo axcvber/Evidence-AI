@@ -9,7 +9,9 @@ import {
 } from '@evidence/db';
 import {
   DocumentSharing,
+  DocumentStatus,
   DocumentSummary,
+  inProgressStatuses,
   INGEST_DOCUMENT_JOB,
   INGEST_JOB_OPTIONS,
   IngestDocumentJob,
@@ -37,6 +39,8 @@ import {
   UnsupportedFileTypeError,
   UploadAlreadyUsedError,
   UploadNotFoundError,
+  VersionInProgressError,
+  VersionUnchangedError,
 } from './document.errors.js';
 
 /**
@@ -55,6 +59,31 @@ function assertUploadable(fileName: string, contentType: string, sizeBytes: numb
   if (sizeBytes > MAX_UPLOAD_BYTES) throw new FileTooLargeError();
 }
 
+interface StoredUpload {
+  s3Key: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  contentHash: string;
+}
+
+interface LatestVersion {
+  version: number;
+  status: DocumentStatus;
+  contentHash: string;
+}
+
+/**
+ * One version indexes at a time (otherwise an obsolete one would be embedded and paid for),
+ * and a new version must differ from the latest. A failed latest can be replaced by anything.
+ */
+function assertNewVersionAllowed(latest: LatestVersion, contentHash: string): void {
+  if (inProgressStatuses.includes(latest.status)) throw new VersionInProgressError();
+  if (latest.status !== 'failed' && latest.contentHash === contentHash) {
+    throw new VersionUnchangedError(latest.version);
+  }
+}
+
 @Injectable()
 export class DocumentsService {
   constructor(
@@ -68,11 +97,22 @@ export class DocumentsService {
   /** A presigned URL for one file. Nothing is stored until `create`. */
   async initiateUpload(
     actor: Actor,
-    file: { fileName: string; mimeType: string; sizeBytes: number; contentHash: string },
+    file: {
+      fileName: string;
+      mimeType: string;
+      sizeBytes: number;
+      contentHash: string;
+      documentId?: string | undefined;
+    },
   ): Promise<UploadTicket> {
     assertUploadable(file.fileName, file.mimeType, file.sizeBytes);
-    // Early, from the client's hash, so a duplicate isn't uploaded at all; `create` checks again.
-    await this.assertNotDuplicate(actor, file.contentHash);
+    // Early, from the client's hash, so a pointless upload isn't made at all; `create` and
+    // `createVersion` check again from S3's hash.
+    if (file.documentId) {
+      await this.queries.assertReadable(actor, file.documentId);
+      assertNewVersionAllowed(await this.latestVersion(file.documentId), file.contentHash);
+    }
+    await this.assertNotDuplicate(actor, file.contentHash, file.documentId);
     const uploadId = randomUUID();
     const presigned = await this.storage.presignUpload(uploadKey(actor, uploadId), {
       contentType: file.mimeType,
@@ -101,20 +141,8 @@ export class DocumentsService {
       sharing: DocumentSharing;
     },
   ): Promise<DocumentSummary> {
-    const s3Key = uploadKey(actor, input.uploadId);
-    // S3's record of the file, not the client's claims: the type, size and hash it verified.
-    const stored = await this.storage.head(s3Key);
-    if (!stored?.sha256Base64) throw new UploadNotFoundError();
-    const contentType = stored.contentType ?? '';
-    assertUploadable(input.fileName, contentType, stored.sizeBytes);
-    // Reusing an upload is its own error, checked before the duplicate check would catch it.
-    const [used] = await this.tenantDb.tx
-      .select({ id: documentVersions.id })
-      .from(documentVersions)
-      .where(eq(documentVersions.s3Key, s3Key));
-    if (used) throw new UploadAlreadyUsedError();
-    const contentHash = base64ToHex(stored.sha256Base64);
-    await this.assertNotDuplicate(actor, contentHash);
+    const upload = await this.storedUpload(actor, input.uploadId, input.fileName);
+    await this.assertNotDuplicate(actor, upload.contentHash);
 
     await this.collections.assertExists(actor.tenantId, input.collectionId);
     if (input.sharing.type === 'groups') {
@@ -133,23 +161,7 @@ export class DocumentsService {
       .returning();
     if (!document) throw new UploadNotFoundError();
 
-    const [version] = await this.uniqueUpload(() =>
-      tx
-        .insert(documentVersions)
-        .values({
-          tenantId: actor.tenantId,
-          documentId: document.id,
-          version: 1,
-          s3Key,
-          fileName: input.fileName,
-          mimeType: contentType,
-          sizeBytes: stored.sizeBytes,
-          contentHash,
-          uploadedBy: actor.userId,
-        })
-        .returning(),
-    );
-    if (!version) throw new UploadNotFoundError();
+    const version = await this.insertVersion(actor, document.id, 1, upload);
 
     await tx.insert(documentAcl).values(
       input.sharing.type === 'workspace'
@@ -168,16 +180,7 @@ export class DocumentsService {
           })),
     );
 
-    const job: IngestDocumentJob = {
-      tenantId: actor.tenantId,
-      actorUserId: actor.userId,
-      documentId: document.id,
-      versionId: version.id,
-    };
-    // The job id is the version id, so adding it twice queues it once.
-    this.tenantDb.afterCommit(() =>
-      this.ingestion.add(INGEST_DOCUMENT_JOB, job, { jobId: version.id }),
-    );
+    this.enqueue(actor, document.id, version.id);
 
     return {
       id: document.id,
@@ -188,8 +191,37 @@ export class DocumentsService {
       progress: null,
       fileName: version.fileName,
       sizeBytes: version.sizeBytes,
+      version: version.version,
+      currentVersion: null,
       createdAt: document.createdAt.toISOString(),
     };
+  }
+
+  /**
+   * Adds an uploaded file as the document's next version. It keeps the document's title,
+   * collection and sharing; the current version stays searchable until the new one is ready
+   * (and if it fails). The document row is locked so two uploads can't take the same number.
+   */
+  async createVersion(
+    actor: Actor,
+    documentId: string,
+    input: { uploadId: string; fileName: string },
+  ): Promise<DocumentSummary> {
+    await this.queries.assertReadable(actor, documentId);
+    const upload = await this.storedUpload(actor, input.uploadId, input.fileName);
+    await this.tenantDb.tx
+      .select({ id: documents.id })
+      .from(documents)
+      .where(eq(documents.id, documentId))
+      .for('update');
+    const latest = await this.latestVersion(documentId);
+    assertNewVersionAllowed(latest, upload.contentHash);
+    // The document's own older versions don't count: uploading one again is a revert.
+    await this.assertNotDuplicate(actor, upload.contentHash, documentId);
+
+    const version = await this.insertVersion(actor, documentId, latest.version + 1, upload);
+    this.enqueue(actor, documentId, version.id);
+    return this.queries.summary(actor, documentId);
   }
 
   /**
@@ -261,7 +293,11 @@ export class DocumentsService {
    * fail). A copy they can't read doesn't count: refusing would reveal it exists. Two identical
    * uploads at the same moment can both pass; that only makes two documents.
    */
-  private async assertNotDuplicate(actor: Actor, contentHash: string): Promise<void> {
+  private async assertNotDuplicate(
+    actor: Actor,
+    contentHash: string,
+    exceptDocumentId?: string,
+  ): Promise<void> {
     const tx = this.tenantDb.tx;
     const principals = await loadUserPrincipals(tx, actor.userId);
     const [existing] = await tx
@@ -273,11 +309,91 @@ export class DocumentsService {
           eq(documentVersions.tenantId, actor.tenantId),
           eq(documentVersions.contentHash, contentHash),
           ne(documentVersions.status, 'failed'),
+          exceptDocumentId ? ne(documents.id, exceptDocumentId) : undefined,
           readableDocuments(principals),
         ),
       )
       .limit(1);
     if (existing) throw new DuplicateDocumentError(existing);
+  }
+
+  /**
+   * The uploaded file as S3 recorded it (the type, size and hash it verified), not as the
+   * client describes it. Refuses an upload that is missing, not allowed, or already used.
+   */
+  private async storedUpload(
+    actor: Actor,
+    uploadId: string,
+    fileName: string,
+  ): Promise<StoredUpload> {
+    const s3Key = uploadKey(actor, uploadId);
+    const stored = await this.storage.head(s3Key);
+    if (!stored?.sha256Base64) throw new UploadNotFoundError();
+    const mimeType = stored.contentType ?? '';
+    assertUploadable(fileName, mimeType, stored.sizeBytes);
+    // Reusing an upload is its own error, checked before the duplicate check would catch it.
+    const [used] = await this.tenantDb.tx
+      .select({ id: documentVersions.id })
+      .from(documentVersions)
+      .where(eq(documentVersions.s3Key, s3Key));
+    if (used) throw new UploadAlreadyUsedError();
+    return {
+      s3Key,
+      fileName,
+      mimeType,
+      sizeBytes: stored.sizeBytes,
+      contentHash: base64ToHex(stored.sha256Base64),
+    };
+  }
+
+  private async insertVersion(
+    actor: Actor,
+    documentId: string,
+    number: number,
+    upload: StoredUpload,
+  ) {
+    const [version] = await this.uniqueUpload(() =>
+      this.tenantDb.tx
+        .insert(documentVersions)
+        .values({
+          tenantId: actor.tenantId,
+          documentId,
+          version: number,
+          ...upload,
+          uploadedBy: actor.userId,
+        })
+        .returning(),
+    );
+    if (!version) throw new UploadNotFoundError();
+    return version;
+  }
+
+  private async latestVersion(documentId: string): Promise<LatestVersion> {
+    const [latest] = await this.tenantDb.tx
+      .select({
+        version: documentVersions.version,
+        status: documentVersions.status,
+        contentHash: documentVersions.contentHash,
+      })
+      .from(documentVersions)
+      .where(eq(documentVersions.documentId, documentId))
+      .orderBy(desc(documentVersions.version))
+      .limit(1);
+    if (!latest) throw new DocumentNotFoundError();
+    return latest;
+  }
+
+  /** Queues a version once the transaction commits; job id = version id, so it queues once. */
+  private enqueue(actor: Actor, documentId: string, versionId: string): void {
+    const job: IngestDocumentJob = {
+      tenantId: actor.tenantId,
+      actorUserId: actor.userId,
+      documentId,
+      versionId,
+    };
+    this.tenantDb.afterCommit(() =>
+      this.ingestion.add(INGEST_DOCUMENT_JOB, job, { jobId: versionId }),
+    );
   }
 
   private async assertGroupsExist(tenantId: string, groupIds: string[]): Promise<void> {

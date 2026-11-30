@@ -25,7 +25,9 @@ import {
   IndexingProgress,
   RetryButton,
   StatusBadge,
+  VersionNote,
 } from '@/features/documents/document-status';
+import { NewVersionDialog } from '@/features/documents/new-version-dialog';
 import { useDocument, useDocumentChunks } from '@/features/documents/queries';
 import { useWorkspace } from '@/features/workspace/workspace-context';
 import { isApiError } from '@/lib/api/api-error';
@@ -70,19 +72,27 @@ function ChunkItem({ chunk }: { chunk: DocumentChunk }) {
   );
 }
 
-function Chunks({ document }: { document: DocumentDetail }) {
-  const chunks = useDocumentChunks(document.id, document.currentVersionId !== null);
+function Chunks({ document, versionId }: { document: DocumentDetail; versionId: string | null }) {
+  const shown = document.versions.find((version) => version.id === versionId);
+  const isCurrent = versionId !== null && versionId === document.currentVersionId;
+  const chunks = useDocumentChunks(
+    document.id,
+    isCurrent ? undefined : (versionId ?? undefined),
+    shown?.status === 'ready',
+  );
   const items = chunks.data?.pages.flatMap((page) => page.items) ?? [];
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Passages</CardTitle>
+        <CardTitle>Passages{shown ? ` · v${String(shown.version)}` : ''}</CardTitle>
         <CardDescription>
-          What search and answers use: the current version, split into passages.
+          {!shown || isCurrent
+            ? 'What search and answers use: the current version, split into passages.'
+            : "An earlier version, kept for the record. Search and answers don't use it."}
         </CardDescription>
       </CardHeader>
       <CardContent>
-        {document.currentVersionId === null ? (
+        {shown?.status !== 'ready' ? (
           <p className="text-sm text-muted-foreground">
             No version is ready yet. Passages appear once indexing finishes.
           </p>
@@ -113,11 +123,22 @@ function Chunks({ document }: { document: DocumentDetail }) {
   );
 }
 
-function Versions({ document }: { document: DocumentDetail }) {
+function Versions({
+  document,
+  shownId,
+  onShow,
+}: {
+  document: DocumentDetail;
+  shownId: string | null;
+  onShow: (versionId: string) => void;
+}) {
   return (
     <Card>
       <CardHeader>
         <CardTitle>Versions</CardTitle>
+        <CardDescription>
+          Search uses the current version. Earlier ones are kept with their passages.
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <Table>
@@ -127,6 +148,9 @@ function Versions({ document }: { document: DocumentDetail }) {
               <TableHead>File</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Uploaded</TableHead>
+              <TableHead>
+                <span className="sr-only">Passages</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -151,6 +175,19 @@ function Versions({ document }: { document: DocumentDetail }) {
                   {formatDate(version.createdAt)}
                   {version.uploadedBy && ` · ${version.uploadedBy}`}
                 </TableCell>
+                <TableCell className="text-right">
+                  {version.status === 'ready' && (
+                    <Button
+                      size="sm"
+                      variant={version.id === shownId ? 'secondary' : 'ghost'}
+                      aria-pressed={version.id === shownId}
+                      aria-label={`Show passages of v${String(version.version)}`}
+                      onClick={() => onShow(version.id)}
+                    >
+                      Passages
+                    </Button>
+                  )}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -165,6 +202,8 @@ export function DocumentDetailPage({ documentId }: { documentId: string }) {
   const router = useRouter();
   const routes = ROUTES.WORKSPACE(workspace.slug);
   const document = useDocument(documentId);
+  // The version whose passages are shown; null means the current one.
+  const [shownVersionId, setShownVersionId] = useState<string | null>(null);
 
   const back = (
     <Link href={routes.DOCUMENTS} className="inline-flex items-center gap-1 text-sm underline">
@@ -189,6 +228,7 @@ export function DocumentDetailPage({ documentId }: { documentId: string }) {
   }
 
   const doc = document.data;
+  const shownId = shownVersionId ?? doc.currentVersionId;
   const sharing =
     doc.sharing.type === 'workspace'
       ? 'Everyone in the workspace'
@@ -204,6 +244,7 @@ export function DocumentDetailPage({ documentId }: { documentId: string }) {
           <div className="flex items-center gap-2">
             <StatusBadge status={doc.status} />
             <RetryButton document={doc} />
+            <NewVersionDialog document={doc} />
             <DeleteDocumentButton document={doc} onDeleted={() => router.push(routes.DOCUMENTS)} />
           </div>
         }
@@ -212,8 +253,9 @@ export function DocumentDetailPage({ documentId }: { documentId: string }) {
       {doc.status === 'failed' && doc.error && (
         <p className="text-sm text-destructive">{doc.error}</p>
       )}
-      <Versions document={doc} />
-      <Chunks document={doc} />
+      <VersionNote document={doc} />
+      <Versions document={doc} shownId={shownId} onShow={setShownVersionId} />
+      <Chunks key={shownId} document={doc} versionId={shownId} />
     </div>
   );
 }

@@ -659,6 +659,223 @@ describe('retrying a failed document', () => {
   });
 });
 
+describe('new versions', () => {
+  const file = () => markdown(`# ${randomUUID()}\n\nBody.`);
+
+  /** Initiates (for this document), PUTs and creates a new version of `documentId`. */
+  async function uploadVersion(documentId: string, version: TestFile = file()) {
+    const ticket = (await initiate(editor.agent, version, { documentId }).expect(201))
+      .body as UploadTicket;
+    expect((await put(ticket, version.body)).status).toBe(200);
+    return createVersion(documentId, ticket.uploadId).expect(201);
+  }
+
+  function createVersion(documentId: string, uploadId: string) {
+    return editor.agent
+      .post(`/api/documents/${documentId}/versions`)
+      .send({ uploadId, fileName: 'handbook-v2.md' });
+  }
+
+  /** Marks the latest version ready and current, as the worker would. */
+  async function markReady(documentId: string) {
+    const version = await latestVersion(documentId);
+    await owner.db.execute(
+      sql`update document_versions set status = 'ready' where id = ${version.id}`,
+    );
+    await owner.db.execute(
+      sql`update documents set current_version_id = ${version.id} where id = ${documentId}`,
+    );
+    return version;
+  }
+
+  async function readyDocument(first: TestFile = file()) {
+    const { ticket } = await upload(editor.agent, first);
+    const doc = (await createDocument(editor.agent, ticket.uploadId).expect(201))
+      .body as DocumentSummary;
+    const version = await markReady(doc.id);
+    return { doc, v1: version, ticket };
+  }
+
+  it('adds the next version with the same sharing and queues it; search keeps using v1', async () => {
+    const { doc, v1 } = await readyDocument();
+
+    const res = await uploadVersion(doc.id);
+
+    expect(res.body).toMatchObject({
+      id: doc.id,
+      title: doc.title,
+      status: 'queued',
+      fileName: 'handbook-v2.md',
+      version: 2,
+      currentVersion: 1,
+    });
+    const { rows } = await owner.db.execute<{ version: number; status: string }>(
+      sql`select version, status from document_versions where document_id = ${doc.id}
+          order by version`,
+    );
+    expect(rows).toEqual([
+      { version: 1, status: 'ready' },
+      { version: 2, status: 'queued' },
+    ]);
+    const acl = await owner.db.execute<{ principal_type: string }>(
+      sql`select principal_type from document_acl where document_id = ${doc.id}`,
+    );
+    expect(acl.rows).toEqual([{ principal_type: 'workspace' }]);
+    const v2 = await latestVersion(doc.id);
+    const job = await queue.getJob(v2.id);
+    expect(job?.data).toEqual({
+      tenantId,
+      actorUserId: editor.userId,
+      documentId: doc.id,
+      versionId: v2.id,
+    });
+    expect(job?.opts.attempts).toBe(5);
+    const detail = (await editor.agent.get(`/api/documents/${doc.id}`).expect(200))
+      .body as DocumentDetail;
+    expect(detail.currentVersionId).toBe(v1.id);
+  });
+
+  it('refuses a new version while the latest is still being indexed', async () => {
+    const doc = await newDocument(editor.agent);
+    const res = await initiate(editor.agent, file(), { documentId: doc.id }).expect(409);
+    expect(res.body).toMatchObject({ code: 'VERSION_IN_PROGRESS' });
+  });
+
+  it('numbers concurrent uploads safely: one wins, the other waits its turn', async () => {
+    const { doc } = await readyDocument();
+    const tickets = await Promise.all(
+      [file(), file()].map(async (version) => {
+        const ticket = (await initiate(editor.agent, version, { documentId: doc.id }).expect(201))
+          .body as UploadTicket;
+        expect((await put(ticket, version.body)).status).toBe(200);
+        return ticket;
+      }),
+    );
+
+    const results = await Promise.all(tickets.map((t) => createVersion(doc.id, t.uploadId)));
+
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(results.find((r) => r.status === 409)?.body).toMatchObject({
+      code: 'VERSION_IN_PROGRESS',
+    });
+  });
+
+  it('refuses the same file as the latest version, before and after uploading', async () => {
+    const same = file();
+    // Two uploads of the file before any document has it, so one is left for a new version.
+    const spare = (await upload(editor.agent, same)).ticket;
+    const { doc } = await readyDocument(same);
+
+    const early = await initiate(editor.agent, same, { documentId: doc.id }).expect(409);
+    expect(early.body).toMatchObject({
+      code: 'VERSION_UNCHANGED',
+      message: 'This file is the same as version 1.',
+    });
+    const late = await createVersion(doc.id, spare.uploadId).expect(409);
+    expect(late.body).toMatchObject({ code: 'VERSION_UNCHANGED' });
+  });
+
+  it("allows going back to an older version's file", async () => {
+    const original = file();
+    const { doc } = await readyDocument(original);
+    await uploadVersion(doc.id);
+    await markReady(doc.id);
+
+    const res = await uploadVersion(doc.id, original);
+    expect(res.body).toMatchObject({ version: 3, currentVersion: 2 });
+  });
+
+  it('replaces a failed latest version, even with the same file', async () => {
+    const { doc } = await readyDocument();
+    const broken = file();
+    await uploadVersion(doc.id, broken);
+    await owner.db.execute(sql`
+      update document_versions set status = 'failed', error = 'Bad file'
+      where id = ${(await latestVersion(doc.id)).id}`);
+
+    const res = await uploadVersion(doc.id, broken);
+    expect(res.body).toMatchObject({ version: 3, currentVersion: 1, status: 'queued' });
+  });
+
+  it('refuses a file that is already another document', async () => {
+    const other = file();
+    await readyDocument(other);
+    const { doc } = await readyDocument();
+
+    const res = await initiate(editor.agent, other, { documentId: doc.id }).expect(409);
+    expect(res.body).toMatchObject({ code: 'DUPLICATE_DOCUMENT' });
+  });
+
+  it('turns an upload into one version only', async () => {
+    const { doc, ticket } = await readyDocument();
+    const res = await createVersion(doc.id, ticket.uploadId).expect(409);
+    expect(res.body).toMatchObject({ code: 'UPLOAD_ALREADY_USED' });
+  });
+
+  it('is for editors and above', async () => {
+    const { doc } = await readyDocument();
+    await initiate(viewer.agent, file(), { documentId: doc.id }).expect(403);
+    await viewer.agent
+      .post(`/api/documents/${doc.id}/versions`)
+      .send({ uploadId: randomUUID(), fileName: 'a.md' })
+      .expect(403);
+  });
+
+  it("refuses a document the caller can't read, or another workspace's", async () => {
+    const secret = (
+      (
+        await ownerAgent
+          .post('/api/groups')
+          .send({ name: `Secret ${randomUUID()}` })
+          .expect(201)
+      ).body as { id: string }
+    ).id;
+    const hidden = await newDocument(ownerAgent, {
+      sharing: { type: 'groups', groupIds: [secret] },
+    });
+    const theirs = randomUUID();
+    await owner.db.execute(sql`
+      insert into documents (id, tenant_id, collection_id, title)
+      values (${theirs}, ${otherTenantId}, ${otherCollectionId}, 'Theirs')`);
+
+    for (const documentId of [hidden.id, theirs]) {
+      const early = await initiate(editor.agent, file(), { documentId }).expect(404);
+      expect(early.body).toMatchObject({ code: 'DOCUMENT_NOT_FOUND' });
+      const { ticket } = await upload(editor.agent);
+      const late = await createVersion(documentId, ticket.uploadId).expect(404);
+      expect(late.body).toMatchObject({ code: 'DOCUMENT_NOT_FOUND' });
+    }
+  });
+
+  it("shows any version's chunks, the current one by default", async () => {
+    const { doc, v1 } = await readyDocument();
+    await owner.db.execute(sql`
+      insert into chunks (tenant_id, document_id, version_id, chunk_index, text, text_hash,
+                          token_count, char_start, char_end, embedding, embedding_model,
+                          allowed_principals)
+      values (${tenantId}, ${doc.id}, ${v1.id}, 0, 'Old text', repeat('a', 64), 2, 0, 8,
+              array_fill(0.1::real, array[1536])::vector, 'test', array['workspace'])`);
+    await uploadVersion(doc.id);
+    await markReady(doc.id);
+
+    const current = await viewer.agent.get(`/api/documents/${doc.id}/chunks`).expect(200);
+    expect((current.body as Page<DocumentChunk>).items).toEqual([]);
+    const old = await viewer.agent
+      .get(`/api/documents/${doc.id}/chunks`)
+      .query({ versionId: v1.id })
+      .expect(200);
+    expect((old.body as Page<DocumentChunk>).items.map((c) => c.text)).toEqual(['Old text']);
+
+    // A version of another document is not found, even one the caller can read.
+    const other = await readyDocument();
+    const res = await viewer.agent
+      .get(`/api/documents/${doc.id}/chunks`)
+      .query({ versionId: other.v1.id })
+      .expect(404);
+    expect(res.body).toMatchObject({ code: 'VERSION_NOT_FOUND' });
+  });
+});
+
 describe('deleting a document', () => {
   it('removes its rows and its file', async () => {
     const doc = await newDocument(editor.agent);

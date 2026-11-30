@@ -119,3 +119,34 @@ export class CollectionNotEmptyError extends DomainError {
     super('This collection still has documents. Move or delete them first.');
   }
 }
+
+/** A new version waits until the latest one finishes, so no obsolete version is embedded. */
+export class VersionInProgressError extends DomainError {
+  override readonly name = 'VersionInProgressError';
+  readonly status = HttpStatus.CONFLICT;
+  readonly code = 'VERSION_IN_PROGRESS';
+
+  constructor() {
+    super('Wait until the current version finishes indexing, then upload the new one.');
+  }
+}
+
+export class VersionUnchangedError extends DomainError {
+  override readonly name = 'VersionUnchangedError';
+  readonly status = HttpStatus.CONFLICT;
+  readonly code = 'VERSION_UNCHANGED';
+
+  constructor(version: number) {
+    super(`This file is the same as version ${String(version)}.`);
+  }
+}
+
+export class VersionNotFoundError extends DomainError {
+  override readonly name = 'VersionNotFoundError';
+  readonly status = HttpStatus.NOT_FOUND;
+  readonly code = 'VERSION_NOT_FOUND';
+
+  constructor() {
+    super('Version not found');
+  }
+}

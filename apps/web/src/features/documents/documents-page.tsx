@@ -34,6 +34,7 @@ import {
   IndexingProgress,
   RetryButton,
   StatusBadge,
+  VersionNote,
 } from '@/features/documents/document-status';
 import {
   useCollections,
@@ -88,6 +89,7 @@ function DocumentCard({
           {document.status === 'failed' && document.error && (
             <p className="text-sm text-destructive">{document.error}</p>
           )}
+          <VersionNote document={document} />
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <RetryButton document={document} />

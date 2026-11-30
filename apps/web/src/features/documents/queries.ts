@@ -59,15 +59,20 @@ export function useDocument(documentId: string) {
   });
 }
 
-export function useDocumentChunks(documentId: string, enabled: boolean) {
+/** A version's chunks; `versionId` undefined means the current version (what search uses). */
+export function useDocumentChunks(
+  documentId: string,
+  versionId: string | undefined,
+  enabled: boolean,
+) {
   const keys = useKeys();
   return useInfiniteQuery({
-    queryKey: [...keys.documents, 'chunks', documentId],
+    queryKey: [...keys.documents, 'chunks', documentId, versionId ?? 'current'],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       browserApi(documentEndpoints.listChunks, {
         params: { documentId },
-        query: { limit: PAGE_SIZE, cursor: pageParam },
+        query: { limit: PAGE_SIZE, cursor: pageParam, versionId },
       }),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     enabled,

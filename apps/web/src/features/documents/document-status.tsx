@@ -50,6 +50,28 @@ export function IndexingProgress({ document }: { document: DocumentSummary }) {
   );
 }
 
+/**
+ * When the latest version isn't the one search uses: a newer one is being indexed, or failed
+ * while an older one is still searchable.
+ */
+export function VersionNote({
+  document,
+}: {
+  document: Pick<DocumentSummary, 'status' | 'version' | 'currentVersion'>;
+}) {
+  const { version, currentVersion } = document;
+  if (currentVersion === null || currentVersion === version || document.status === 'ready') {
+    return null;
+  }
+  const state = document.status === 'failed' ? 'failed' : 'is being indexed';
+  const uses = document.status === 'failed' ? 'still uses' : 'uses';
+  return (
+    <p className="text-xs text-muted-foreground">
+      Version {version} {state} · search {uses} version {currentVersion}
+    </p>
+  );
+}
+
 export function RetryButton({ document }: { document: DocumentSummary }) {
   const retry = useRetryDocument();
   if (document.status !== 'failed') return null;

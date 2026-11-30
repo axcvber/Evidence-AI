@@ -14,12 +14,10 @@ import { browserApi } from '@/lib/api/browser-api';
 
 export type UploadStep = 'hashing' | 'uploading' | 'creating';
 
-export interface UploadDocumentInput {
-  file: File;
-  collectionId: string;
-  title?: string;
-  sharing: DocumentSharing;
-}
+/** A new document, or a new version of an existing one (same sharing, title and collection). */
+export type UploadDocumentInput =
+  | { file: File; collectionId: string; title?: string; sharing: DocumentSharing }
+  | { file: File; newVersionOf: string };
 
 async function sha256Hex(file: File): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
@@ -51,8 +49,9 @@ function putToStorage(
 }
 
 /**
- * Uploads a file straight to storage and creates the document: hash it, get a presigned URL
- * for exactly this file, PUT it, then create the document, which the worker then indexes.
+ * Uploads a file straight to storage and creates the document (or its new version): hash it,
+ * get a presigned URL for exactly this file, PUT it, then create the document or version,
+ * which the worker then indexes.
  */
 export function useUploadDocument() {
   const [step, setStep] = useState<UploadStep | null>(null);
@@ -72,14 +71,27 @@ export function useUploadDocument() {
         setStep('hashing');
         setProgress(0);
         const contentHash = await sha256Hex(file);
+        const versionOf = 'newVersionOf' in input ? input.newVersionOf : undefined;
         const ticket = await browserApi(documentEndpoints.initiateUpload, {
-          body: { fileName: file.name, mimeType, sizeBytes: file.size, contentHash },
+          body: {
+            fileName: file.name,
+            mimeType,
+            sizeBytes: file.size,
+            contentHash,
+            documentId: versionOf,
+          },
         });
 
         setStep('uploading');
         await putToStorage(ticket, file, setProgress);
 
         setStep('creating');
+        if ('newVersionOf' in input) {
+          return await browserApi(documentEndpoints.createVersion, {
+            params: { documentId: input.newVersionOf },
+            body: { uploadId: ticket.uploadId, fileName: file.name },
+          });
+        }
         return await browserApi(documentEndpoints.create, {
           body: {
             uploadId: ticket.uploadId,

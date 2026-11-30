@@ -553,47 +553,90 @@ describe('progress', () => {
 });
 
 describe('a new version of a document', () => {
+  const sections = (changed: string) =>
+    [
+      `# Leave\n\n${'Everyone gets 25 days of leave per year. '.repeat(40)}`,
+      `# Expenses\n\n${'Keep every receipt for travel and meals. '.repeat(40)}`,
+      `# Security\n\n${changed}`,
+    ].join('\n\n');
+
+  /** Version `number` of the same document, with its file in MinIO. */
+  async function nextVersion(first: Version, number: number, body: Uint8Array): Promise<Version> {
+    const versionId = randomUUID();
+    const s3Key = `tenants/${tenantA}/uploads/test/${versionId}`;
+    await s3.send(new PutObjectCommand({ Bucket: testEnv.S3_BUCKET, Key: s3Key, Body: body }));
+    await owner.db.execute(sql`
+      insert into document_versions
+          (id, tenant_id, document_id, version, s3_key, file_name, mime_type, size_bytes, content_hash)
+        values (${versionId}, ${tenantA}, ${first.documentId}, ${number}, ${s3Key}, 'handbook.md',
+                'text/markdown', 1, ${String(number).repeat(64)})
+    `);
+    return { ...first, versionId };
+  }
+
+  /** The versions whose chunks search would return for this document. */
+  const searchedVersions = (documentId: string) =>
+    withTenantContext(app.db, { tenantId: tenantA }, async (tx) => {
+      const rows = await tx
+        .selectDistinct({ versionId: chunks.versionId })
+        .from(chunks)
+        .where(sql`${chunks.documentId} = ${documentId} and ${searchableChunks(['workspace'])}`);
+      return rows.map((row) => row.versionId);
+    });
+
+  const chunkCount = async (versionId: string) => (await storedChunks(versionId)).length;
+
   it('embeds only the chunks that changed and reuses the rest', async () => {
-    const sections = (changed: string) =>
-      [
-        `# Leave\n\n${'Everyone gets 25 days of leave per year. '.repeat(40)}`,
-        `# Expenses\n\n${'Keep every receipt for travel and meals. '.repeat(40)}`,
-        `# Security\n\n${changed}`,
-      ].join('\n\n');
     const v1 = await queuedVersion(MD, markdown(sections('Lock your screen.')));
     const first = await processIngestJob(deps, payload(v1));
     expect(first).toMatchObject({ chunks: 3, embedded: 3, reused: 0 });
 
     // Version 2 of the same document, with only the last section changed.
-    const v2 = randomUUID();
-    const s3Key = `tenants/${tenantA}/uploads/test/${v2}`;
-    await s3.send(
-      new PutObjectCommand({
-        Bucket: testEnv.S3_BUCKET,
-        Key: s3Key,
-        Body: markdown(sections('Lock your screen and badge out.')),
-      }),
-    );
-    await owner.db.execute(sql`
-      insert into document_versions
-          (id, tenant_id, document_id, version, s3_key, file_name, mime_type, size_bytes, content_hash)
-        values (${v2}, ${tenantA}, ${v1.documentId}, 2, ${s3Key}, 'handbook.md', 'text/markdown',
-                1, ${'1'.repeat(64)})
-    `);
+    const v2 = await nextVersion(v1, 2, markdown(sections('Lock your screen and badge out.')));
     embedder.calls.length = 0;
 
-    const second = await processIngestJob(deps, { ...payload(v1), versionId: v2 });
+    const second = await processIngestJob(deps, payload(v2));
 
     expect(second).toMatchObject({ status: 'ready', chunks: 3, embedded: 1, reused: 2 });
     expect(embedder.calls).toEqual([['Security\n\n# Security\n\nLock your screen and badge out.']]);
-    expect((await usageFor(v2))?.n).toBe(1);
+    expect((await usageFor(v2.versionId))?.n).toBe(1);
     const { rows } = await owner.db.execute<{ same: boolean }>(sql`
       select a.embedding = b.embedding as same
       from chunks a join chunks b on a.text_hash = b.text_hash
-      where a.version_id = ${v1.versionId} and b.version_id = ${v2} and a.chunk_index = 0
+      where a.version_id = ${v1.versionId} and b.version_id = ${v2.versionId} and a.chunk_index = 0
     `);
     expect(rows).toEqual([{ same: true }]);
-    expect((await versionState(v2))?.current).toBe(true);
+    expect((await versionState(v2.versionId))?.current).toBe(true);
+  });
+
+  it("keeps the old version's chunks, but search only uses the current version", async () => {
+    const v1 = await queuedVersion(MD, markdown(sections('Lock your screen.')));
+    await processIngestJob(deps, payload(v1));
+    expect(await searchedVersions(v1.documentId)).toEqual([v1.versionId]);
+
+    const v2 = await nextVersion(v1, 2, markdown(sections('Badge out.')));
+    // While v2 is being indexed, search keeps using v1.
+    expect(await searchedVersions(v1.documentId)).toEqual([v1.versionId]);
+    await processIngestJob(deps, payload(v2));
+
+    expect(await searchedVersions(v1.documentId)).toEqual([v2.versionId]);
+    expect(await chunkCount(v1.versionId)).toBe(3);
+    expect((await versionState(v1.versionId))?.status).toBe('ready');
+  });
+
+  it('keeps searching the previous version when the new one fails', async () => {
+    const v1 = await queuedVersion(MD, markdown(sections('Lock your screen.')));
+    await processIngestJob(deps, payload(v1));
+    const v2 = await nextVersion(v1, 2, await scannedPdf());
+    await owner.db.execute(sql`
+      update document_versions set file_name = 'scan.pdf', mime_type = 'application/pdf'
+      where id = ${v2.versionId}`);
+
+    await expect(processIngestJob(deps, payload(v2))).rejects.toBeInstanceOf(UnrecoverableError);
+
+    expect((await versionState(v2.versionId))?.status).toBe('failed');
+    expect((await versionState(v1.versionId))?.current).toBe(true);
+    expect(await searchedVersions(v1.documentId)).toEqual([v1.versionId]);
   });
 });
 

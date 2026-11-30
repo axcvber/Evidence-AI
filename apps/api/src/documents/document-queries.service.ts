@@ -25,7 +25,7 @@ import { decodeCursor, toPage } from '../common/cursor.js';
 import { INGESTION } from '../queue/queue.module.js';
 import { TenantDb } from '../tenancy/tenant-db.js';
 import type { Actor } from './actor.js';
-import { DocumentNotFoundError } from './document.errors.js';
+import { DocumentNotFoundError, VersionNotFoundError } from './document.errors.js';
 
 // Extends Record so it fits execute()'s row constraint.
 interface LatestRow extends Record<string, unknown> {
@@ -36,6 +36,8 @@ interface LatestRow extends Record<string, unknown> {
   /** created_at as Postgres prints it: exact to the microsecond, for the cursor. */
   cursor_at: string;
   version_id: string;
+  version: number;
+  current_version: number | null;
   status: DocumentStatus;
   error: string | null;
   file_name: string;
@@ -155,15 +157,34 @@ export class DocumentQueriesService {
     };
   }
 
-  /** The chunks search uses: those of the current version, in document order. */
+  /**
+   * A version's chunks in document order: by default the current version's (what search
+   * uses), or any version of the document, e.g. an older one kept for audit.
+   */
   async chunks(
     actor: Actor,
     documentId: string,
-    query: { limit: number; cursor?: string | undefined },
+    query: { limit: number; cursor?: string | undefined; versionId?: string | undefined },
   ): Promise<Page<DocumentChunk>> {
     await this.assertReadable(actor, documentId);
+    const tx = this.tenantDb.tx;
+    const versionId = query.versionId ?? (await this.currentVersionId(documentId));
+    if (query.versionId) {
+      const [version] = await tx
+        .select({ id: documentVersions.id })
+        .from(documentVersions)
+        .where(
+          and(
+            eq(documentVersions.id, query.versionId),
+            eq(documentVersions.documentId, documentId),
+          ),
+        );
+      if (!version) throw new VersionNotFoundError();
+    }
+    if (!versionId) return { items: [], nextCursor: null };
+
     const after = query.cursor ? Number(decodeCursor(query.cursor, 1)[0]) : undefined;
-    const rows = await this.tenantDb.tx
+    const rows = await tx
       .select({
         id: chunks.id,
         index: chunks.chunkIndex,
@@ -174,16 +195,24 @@ export class DocumentQueriesService {
         tokenCount: chunks.tokenCount,
       })
       .from(chunks)
-      .innerJoin(documents, eq(documents.currentVersionId, chunks.versionId))
       .where(
         and(
-          eq(documents.id, documentId),
+          eq(chunks.versionId, versionId),
+          eq(chunks.documentId, documentId),
           after === undefined || Number.isNaN(after) ? undefined : gt(chunks.chunkIndex, after),
         ),
       )
       .orderBy(asc(chunks.chunkIndex))
       .limit(query.limit + 1);
     return toPage(rows, query.limit, (row) => [String(row.index)]);
+  }
+
+  private async currentVersionId(documentId: string): Promise<string | null> {
+    const [row] = await this.tenantDb.tx
+      .select({ id: documents.currentVersionId })
+      .from(documents)
+      .where(eq(documents.id, documentId));
+    return row?.id ?? null;
   }
 
   /** Readable documents with their latest version, newest first. */
@@ -195,10 +224,13 @@ export class DocumentQueriesService {
       select ${documents.id} as id, ${documents.title} as title,
              ${documents.collectionId} as collection_id, ${documents.createdAt} as created_at,
              ${documents.createdAt}::text as cursor_at,
-             latest.id as version_id, latest.status, latest.error, latest.file_name, latest.size_bytes
+             latest.id as version_id, latest.version, latest.status, latest.error,
+             latest.file_name, latest.size_bytes,
+             (select c.version from ${documentVersions} c
+               where c.id = ${documents.currentVersionId}) as current_version
       from ${documents}
       join lateral (
-        select v.id, v.status, v.error, v.file_name, v.size_bytes
+        select v.id, v.version, v.status, v.error, v.file_name, v.size_bytes
         from ${documentVersions} v
         where v.document_id = ${documents.id}
         order by v.version desc
@@ -223,6 +255,8 @@ export class DocumentQueriesService {
         : null,
       fileName: row.file_name,
       sizeBytes: Number(row.size_bytes),
+      version: row.version,
+      currentVersion: row.current_version,
       createdAt: row.created_at.toISOString(),
     };
   }

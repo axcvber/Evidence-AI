@@ -1,15 +1,9 @@
 'use client';
 
-import {
-  MAX_UPLOAD_BYTES,
-  ROUTES,
-  UPLOAD_ACCEPT,
-  uploadFileType,
-  uploadMimeType,
-} from '@evidence/shared';
+import { ROUTES } from '@evidence/shared';
 import { CheckCircle2, Copy, FileUp, Loader2, Upload, XCircle } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { ApiErrorAlert } from '@/components/api-error-alert';
 import { Button } from '@/components/ui/button';
@@ -31,6 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Dropzone, precheckFile } from '@/features/documents/dropzone';
 import {
   useCollections,
   useCreateCollection,
@@ -61,18 +56,6 @@ interface Item {
   key: string;
   file: File;
   status: ItemState;
-}
-
-/** Checked before anything is sent, with the same rules the API applies. */
-function precheck(file: File): ItemState {
-  if (!uploadFileType(file.name, uploadMimeType(file.name, file.type))) {
-    return { state: 'invalid', message: `Not supported (${UPLOAD_ACCEPT.replaceAll(',', ', ')})` };
-  }
-  if (file.size === 0) return { state: 'invalid', message: 'The file is empty' };
-  if (file.size > MAX_UPLOAD_BYTES) {
-    return { state: 'invalid', message: `Larger than ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB` };
-  }
-  return { state: 'waiting' };
 }
 
 /** A failed upload as a row state: a duplicate links to the copy the user can already read. */
@@ -146,7 +129,9 @@ function ItemRow({
       )}
       {status.state === 'waiting' && <FileUp className="mt-0.5 size-4 text-muted-foreground" />}
       <div className="min-w-0 flex-1">
-        <p className="truncate font-medium">{item.file.name}</p>
+        <p className="truncate font-medium" title={item.file.name}>
+          {item.file.name}
+        </p>
         {status.state === 'working' && step && (
           <p className="text-muted-foreground">
             {stepLabels[step]}
@@ -186,13 +171,11 @@ function UploadForm({
   onDone: () => void;
 }) {
   const [items, setItems] = useState<Item[]>([]);
-  const [dragging, setDragging] = useState(false);
   const [collectionId, setCollectionId] = useState('');
   const [newCollection, setNewCollection] = useState('');
   const [shareWith, setShareWith] = useState<'workspace' | 'groups'>('workspace');
   const [groupIds, setGroupIds] = useState<string[]>([]);
   const [running, setRunning] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
 
   const collections = useCollections();
   const createCollection = useCreateCollection();
@@ -213,12 +196,11 @@ function UploadForm({
     onBusyChange(running);
   }, [running, onBusyChange]);
 
-  function addFiles(files: FileList | null) {
-    if (!files) return;
-    const added = Array.from(files).map((file) => ({
+  function addFiles(files: File[]) {
+    const added = files.map((file) => ({
       key: `${file.name}-${String(file.size)}-${String(file.lastModified)}-${crypto.randomUUID()}`,
       file,
-      status: precheck(file),
+      status: precheckFile(file) ?? { state: 'waiting' },
     }));
     setItems((current) => [...current, ...added]);
   }
@@ -267,52 +249,10 @@ function UploadForm({
     }
   }
 
-  function onDrop(event: DragEvent<HTMLDivElement>) {
-    event.preventDefault();
-    setDragging(false);
-    if (!running) addFiles(event.dataTransfer.files);
-  }
-
   return (
     <>
-      <div className="space-y-4">
-        <div
-          role="button"
-          tabIndex={0}
-          aria-label="Choose files to upload"
-          onClick={() => input.current?.click()}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') input.current?.click();
-          }}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={onDrop}
-          className={`flex cursor-pointer flex-col items-center gap-1 rounded-md border-2 border-dashed p-6 text-center text-sm ${
-            dragging ? 'border-primary bg-muted' : 'border-muted-foreground/25'
-          }`}
-        >
-          <FileUp className="size-6 text-muted-foreground" />
-          <p className="font-medium">Drop files here or click to choose</p>
-          <p className="text-muted-foreground">
-            PDF, Word (.docx), Markdown or text, up to 50 MB each
-          </p>
-          <input
-            ref={input}
-            type="file"
-            multiple
-            hidden
-            aria-label="Files"
-            accept={UPLOAD_ACCEPT}
-            disabled={running}
-            onChange={(e) => {
-              addFiles(e.target.files);
-              e.target.value = '';
-            }}
-          />
-        </div>
+      <div className="min-w-0 space-y-4">
+        <Dropzone multiple disabled={running} onFiles={addFiles} />
 
         {items.length > 0 && (
           <ul className="max-h-48 space-y-2 overflow-y-auto">

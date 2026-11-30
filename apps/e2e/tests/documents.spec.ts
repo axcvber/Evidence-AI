@@ -76,6 +76,73 @@ test('an editor uploads, retries a failure, opens and deletes a document', async
   expect(rows).toEqual([{ n: 0 }]);
 });
 
+test('an editor uploads a new version; search keeps the old one until it is ready', async ({
+  page,
+  browser,
+}) => {
+  const collection = `E2E ${randomUUID().slice(0, 8)}`;
+  await signIn(page, 'editor@acme.test', SEED_PASSWORD);
+  expect(
+    (await page.request.post('/api/collections', { data: { name: collection } })).status(),
+  ).toBe(201);
+  await page.goto('/w/acme-dev/documents');
+  const name = `policy-${randomUUID().slice(0, 8)}`;
+
+  await page.getByRole('button', { name: 'Upload' }).click();
+  const upload = page.getByRole('dialog');
+  await upload.locator('input[type=file]').setInputFiles({
+    name: `${name}.md`,
+    mimeType: 'text/markdown',
+    buffer: Buffer.from(`# ${name}\n\nVersion one.\n`),
+  });
+  await upload.getByRole('combobox').click();
+  await page.getByRole('option', { name: collection }).click();
+  await upload.getByRole('button', { name: 'Upload', exact: true }).click();
+  await expect(page.getByText('Uploaded and queued for indexing')).toBeVisible();
+
+  // No worker runs during e2e: mark version 1 indexed, as the worker would.
+  await ownerQuery(
+    `with v as (update document_versions set status = 'ready', indexed_at = now()
+                where document_id = (select id from documents where title = $1)
+                returning id, document_id)
+     update documents set current_version_id = v.id from v where documents.id = v.document_id`,
+    [name],
+  );
+  await page.locator('[data-slot="card"]').filter({ hasText: name }).getByRole('link').click();
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+
+  await page.getByRole('button', { name: 'New version' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('input[type=file]').setInputFiles({
+    name: `${name}-v2.md`,
+    mimeType: 'text/markdown',
+    buffer: Buffer.from(`# ${name}\n\nVersion two.\n`),
+  });
+  await dialog.getByRole('button', { name: 'Upload as version 2' }).click();
+  await expect(page.getByText('Version 2 queued for indexing')).toBeVisible();
+
+  const v2 = page.getByRole('row').filter({ hasText: 'v2' });
+  await expect(v2.getByText('Queued')).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: 'v1' }).getByText('Current')).toBeVisible();
+  await expect(page.getByText('Version 2 is being indexed · search uses version 1')).toBeVisible();
+  // Another version waits until this one finishes.
+  await expect(page.getByRole('button', { name: 'New version' })).toBeDisabled();
+
+  // A viewer sees the versions but can't upload one.
+  const viewerContext = await browser.newContext();
+  const viewerPage = await viewerContext.newPage();
+  await signIn(viewerPage, 'viewer@acme.test', SEED_PASSWORD);
+  await viewerPage.goto(page.url());
+  await expect(viewerPage.getByRole('heading', { name })).toBeVisible();
+  await expect(viewerPage.getByRole('cell', { name: /^v2/ })).toBeVisible();
+  await expect(viewerPage.getByRole('button', { name: 'New version' })).toHaveCount(0);
+  await viewerContext.close();
+
+  await page.getByRole('button', { name: `Delete ${name}` }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(page).toHaveURL(/\/w\/acme-dev\/documents$/);
+});
+
 test('a viewer reads documents but cannot upload, retry or delete', async ({ page }) => {
   await openDocuments(page, 'viewer');
   await expect(page.getByRole('button', { name: 'Upload' })).toHaveCount(0);

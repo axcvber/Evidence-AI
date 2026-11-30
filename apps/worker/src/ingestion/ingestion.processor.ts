@@ -1,22 +1,44 @@
-import { Database, documentVersions, withTenantContext } from '@evidence/db';
-import { IngestDocumentJob, ingestDocumentJobSchema } from '@evidence/shared';
+import { CostLimitExceededError, embedForTenant, Embedder } from '@evidence/ai';
+import {
+  chunks as chunksTable,
+  Database,
+  documentAcl,
+  documents,
+  documentVersions,
+  Transaction,
+  withTenantContext,
+} from '@evidence/db';
+import {
+  AclEntry,
+  aclToPrincipals,
+  IngestDocumentJob,
+  ingestDocumentJobSchema,
+} from '@evidence/shared';
 import { UnrecoverableError } from 'bullmq';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { ObjectReader } from '../storage/object-reader.js';
 import { runTenantJob } from '../tenancy/run-tenant-job.js';
-import { chunkDocument, ChunkingOptions, DEFAULT_CHUNKING } from './chunking/chunk-document.js';
+import {
+  chunkDocument,
+  ChunkingOptions,
+  DEFAULT_CHUNKING,
+  DocumentChunk,
+} from './chunking/chunk-document.js';
+import { countTokens } from './chunking/tokens.js';
 import { parseFile } from './parsing/parse.js';
 import { ParseError } from './parsing/parse-error.js';
 
 export interface IngestionDeps {
   db: Database;
   reader: Pick<ObjectReader, 'read'>;
+  /** Null when no provider is configured (no OPENAI_API_KEY outside production). */
+  embedder: Embedder | null;
   chunking?: ChunkingOptions;
 }
 
 export type IngestOutcome =
   | {
-      status: 'chunked';
+      status: 'ready';
       characters: number;
       pages: number | null;
       headings: number;
@@ -32,11 +54,21 @@ interface VersionToIngest {
 
 type Claim = { job: IngestDocumentJob; version: VersionToIngest } | { skip: string };
 
+/** Ingestion can't succeed and retrying won't change that; the message is shown to the user. */
+class IndexingError extends Error {
+  override readonly name = 'IndexingError';
+}
+
+const NOT_CONFIGURED = "Document indexing isn't configured. Ask an administrator to set it up.";
+const NOT_SHARED = "This document isn't shared with anyone, so it can't be indexed.";
+/** Chunks per INSERT, well under Postgres's 65,535 bind parameters. */
+const INSERT_BATCH = 500;
+
 /**
  * Marks the version `parsing` in its own short transaction, so the UI shows progress while the
- * work runs. Only queued versions (or parsing ones, on a retry) are taken: a finished, failed
- * or deleted version means the job has nothing left to do. RLS limits the lookup to the job's
- * tenant, so a job naming another tenant's version finds nothing.
+ * work runs. Only queued versions, or ones a crashed attempt left in `parsing` or `embedding`,
+ * are taken: a finished, failed or deleted version means there is nothing left to do. RLS
+ * limits the lookup to the job's tenant, so a job naming another tenant's version finds nothing.
  */
 function claimVersion(db: Database, rawPayload: unknown): Promise<Claim> {
   return runTenantJob(db, ingestDocumentJobSchema, rawPayload, async (tx, job) => {
@@ -55,7 +87,7 @@ function claimVersion(db: Database, rawPayload: unknown): Promise<Claim> {
         ),
       );
     if (!version) return { skip: 'version not found' };
-    if (version.status !== 'queued' && version.status !== 'parsing') {
+    if (version.status === 'ready' || version.status === 'failed') {
       return { skip: `version is ${version.status}` };
     }
     await tx
@@ -66,20 +98,112 @@ function claimVersion(db: Database, rawPayload: unknown): Promise<Claim> {
   });
 }
 
-async function markFailed(db: Database, job: IngestDocumentJob, message: string): Promise<void> {
-  await withTenantContext(db, { tenantId: job.tenantId, userId: job.actorUserId }, (tx) =>
+function inTenant<T>(db: Database, job: IngestDocumentJob, fn: (tx: Transaction) => Promise<T>) {
+  return withTenantContext(db, { tenantId: job.tenantId, userId: job.actorUserId }, fn);
+}
+
+async function setStatus(
+  db: Database,
+  job: IngestDocumentJob,
+  status: 'embedding' | 'failed',
+  error: string | null = null,
+): Promise<void> {
+  await inTenant(db, job, (tx) =>
     tx
       .update(documentVersions)
-      .set({ status: 'failed', error: message })
+      .set({ status, error })
       .where(eq(documentVersions.id, job.versionId)),
   );
 }
 
+/** What the model sees: the heading path gives the passage its context; the stored text doesn't change. */
+function embeddingInput(chunk: DocumentChunk): string {
+  return chunk.headingPath.length > 0
+    ? `${chunk.headingPath.join(' > ')}\n\n${chunk.text}`
+    : chunk.text;
+}
+
 /**
- * One `ingest-document` job: claim the version, read the file, extract its text and split it
- * into chunks. A file that can't be parsed fails the version with a message for the user and
- * is not retried; anything else (storage, database) is thrown as is, so BullMQ retries it.
- * Embedding and writing the chunks (2.5) continue from here.
+ * Writes the chunks with their embeddings and the document's sharing, then marks the version
+ * ready, all in one transaction: search sees either the whole version or none of it. Chunks
+ * left by an earlier attempt are replaced, so a retry never duplicates them.
+ */
+async function writeChunks(
+  db: Database,
+  job: IngestDocumentJob,
+  model: string,
+  chunks: DocumentChunk[],
+  vectors: number[][],
+): Promise<'written' | 'gone'> {
+  return inTenant(db, job, async (tx) => {
+    // Locks the version so a concurrent delete or retry waits for this write.
+    const [version] = await tx
+      .select({ version: documentVersions.version })
+      .from(documentVersions)
+      .where(eq(documentVersions.id, job.versionId))
+      .for('update');
+    if (!version) return 'gone';
+
+    const acl = await tx
+      .select({
+        principalType: documentAcl.principalType,
+        groupId: documentAcl.groupId,
+        userId: documentAcl.userId,
+      })
+      .from(documentAcl)
+      .where(eq(documentAcl.documentId, job.documentId));
+    const allowedPrincipals = aclToPrincipals(acl as AclEntry[]);
+    if (allowedPrincipals.length === 0) throw new IndexingError(NOT_SHARED);
+
+    await tx.delete(chunksTable).where(eq(chunksTable.versionId, job.versionId));
+    for (let i = 0; i < chunks.length; i += INSERT_BATCH) {
+      await tx.insert(chunksTable).values(
+        chunks.slice(i, i + INSERT_BATCH).map((chunk, j) => ({
+          tenantId: job.tenantId,
+          documentId: job.documentId,
+          versionId: job.versionId,
+          chunkIndex: chunk.index,
+          text: chunk.text,
+          textHash: chunk.textHash,
+          tokenCount: chunk.tokenCount,
+          pageStart: chunk.pageStart,
+          pageEnd: chunk.pageEnd,
+          headingPath: chunk.headingPath,
+          charStart: chunk.charStart,
+          charEnd: chunk.charEnd,
+          embedding: vectors[i + j] ?? [],
+          embeddingModel: model,
+          allowedPrincipals,
+        })),
+      );
+    }
+
+    await tx
+      .update(documentVersions)
+      .set({ status: 'ready', error: null, indexedAt: new Date() })
+      .where(eq(documentVersions.id, job.versionId));
+    // The newest ready version becomes current; an older one finishing late doesn't replace it.
+    await tx
+      .update(documents)
+      .set({ currentVersionId: job.versionId, updatedAt: new Date() })
+      .where(
+        and(
+          eq(documents.id, job.documentId),
+          sql`(${documents.currentVersionId} is null or ${version.version} > (
+            select v.version from document_versions v where v.id = ${documents.currentVersionId}
+          ))`,
+        ),
+      );
+    return 'written';
+  });
+}
+
+/**
+ * One `ingest-document` job: claim the version, read and parse the file, chunk it, embed the
+ * chunks (metered, within the workspace's cost limit) and write them. Problems retrying can't
+ * fix (an unreadable file, the cost limit, no embedding provider) fail the version with a
+ * message for the user and stop; anything else (storage, database, provider outage) is thrown
+ * as is, so BullMQ retries the job.
  */
 export async function processIngestJob(
   deps: IngestionDeps,
@@ -89,19 +213,50 @@ export async function processIngestJob(
   if ('skip' in claim) return { status: 'skipped', reason: claim.skip };
   const { job, version } = claim;
 
+  const fail = async (code: string, message: string): Promise<never> => {
+    await setStatus(deps.db, job, 'failed', message);
+    throw new UnrecoverableError(`${code}: ${message}`);
+  };
+
   const bytes = await deps.reader.read(version.s3Key);
   let parsed: Awaited<ReturnType<typeof parseFile>>;
   try {
     parsed = await parseFile({ fileName: version.fileName, mimeType: version.mimeType, bytes });
   } catch (error) {
     if (!(error instanceof ParseError)) throw error;
-    await markFailed(deps.db, job, error.message);
-    throw new UnrecoverableError(`${error.code}: ${error.message}`);
+    return fail(error.code, error.message);
+  }
+  const chunks = chunkDocument(parsed, deps.chunking ?? DEFAULT_CHUNKING);
+
+  const embedder = deps.embedder;
+  if (!embedder) return fail('NOT_CONFIGURED', NOT_CONFIGURED);
+  await setStatus(deps.db, job, 'embedding');
+
+  try {
+    const vectors = await embedForTenant(
+      deps.db,
+      embedder,
+      {
+        tenantId: job.tenantId,
+        userId: job.actorUserId,
+        operation: 'ingest.embed',
+        metadata: { documentId: job.documentId, versionId: job.versionId },
+      },
+      chunks.map((chunk) => {
+        const text = embeddingInput(chunk);
+        return { text, tokens: countTokens(text) };
+      }),
+    );
+    const written = await writeChunks(deps.db, job, embedder.model, chunks, vectors);
+    if (written === 'gone') return { status: 'skipped', reason: 'version was deleted' };
+  } catch (error) {
+    if (error instanceof CostLimitExceededError) return fail('COST_LIMIT', error.message);
+    if (error instanceof IndexingError) return fail('NOT_SHARED', error.message);
+    throw error;
   }
 
-  const chunks = chunkDocument(parsed, deps.chunking ?? DEFAULT_CHUNKING);
   return {
-    status: 'chunked',
+    status: 'ready',
     characters: parsed.text.length,
     pages: parsed.pages?.length ?? null,
     headings: parsed.headings.length,

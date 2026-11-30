@@ -18,6 +18,11 @@ async function bootstrap(): Promise<void> {
   const app = await NestFactory.createApplicationContext(WorkerModule.register(env));
   const logger = new Logger('Worker');
   logger.log(`Worker ready (ingestion concurrency ${env.INGESTION_CONCURRENCY})`);
+  if (!env.OPENAI_API_KEY) {
+    logger.warn(
+      'OPENAI_API_KEY is not set: uploaded documents will fail with "indexing isn\'t configured"',
+    );
+  }
 
   // The BullMQ worker's Redis connection keeps the process alive until a signal arrives.
   const signal = await waitForShutdownSignal();

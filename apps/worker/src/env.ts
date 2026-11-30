@@ -11,10 +11,17 @@ export const workerEnvSchema = serverEnvSchema
     CHUNK_MIN_TOKENS: z.coerce.number().int().min(1).default(400),
     CHUNK_MAX_TOKENS: z.coerce.number().int().min(1).max(8000).default(800),
     CHUNK_OVERLAP_TOKENS: z.coerce.number().int().min(0).default(60),
+    // Embeddings (text-embedding-3-small). Without it, outside production, documents fail with
+    // "indexing isn't configured" instead of being indexed.
+    OPENAI_API_KEY: z.string().startsWith('sk-').optional(),
   })
   .refine((env) => env.CHUNK_MIN_TOKENS <= env.CHUNK_MAX_TOKENS, {
     path: ['CHUNK_MIN_TOKENS'],
     message: 'Must not exceed CHUNK_MAX_TOKENS',
+  })
+  .refine((env) => env.NODE_ENV !== 'production' || env.OPENAI_API_KEY, {
+    path: ['OPENAI_API_KEY'],
+    message: 'Required in production',
   })
   .refine((env) => env.CHUNK_OVERLAP_TOKENS < env.CHUNK_MAX_TOKENS / 2, {
     path: ['CHUNK_OVERLAP_TOKENS'],

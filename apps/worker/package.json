@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1175.0",
+    "@evidence/ai": "workspace:*",
     "@evidence/db": "workspace:*",
     "@evidence/shared": "workspace:*",
     "@nestjs/common": "12.1.2",

@@ -27,9 +27,10 @@ const tenantTables = [
   'document_versions',
   'document_acl',
   'chunks',
+  'usage_events',
 ] as const;
 
-const documentTables = tenantTables.slice(-5);
+const documentTables = tenantTables.slice(-6, -1);
 
 beforeAll(async () => {
   // Other packages' suites share evidence_test, so only this file's fixtures are reset.
@@ -55,6 +56,9 @@ beforeAll(async () => {
     insert into group_members (tenant_id, group_id, user_id) values
       ('${tenantA}', '${groupA}', '${alice}'),
       ('${tenantB}', '${groupB}', '${bob}');
+    insert into usage_events (tenant_id, operation, provider, model, cost_usd, latency_ms) values
+      ('${tenantA}', 'ingest.embed', 'openai', 'text-embedding-3-small', 0.001, 10),
+      ('${tenantB}', 'ingest.embed', 'openai', 'text-embedding-3-small', 0.002, 10);
     insert into audit_log (tenant_id, actor_user_id, action, target_type) values
       ('${tenantA}', '${alice}', 'group.created', 'group'),
       ('${tenantB}', '${bob}', 'group.created', 'group');
@@ -182,6 +186,30 @@ describe('tenant isolation', () => {
     });
     expect(created).toEqual([{ id: newTenant }]);
   });
+});
+
+describe('usage_events is append-only (recorded spend cannot be rewritten)', () => {
+  it('allows recording a call for the current tenant only', async () => {
+    const insert = (tenantId: string) =>
+      asApp({ tenantId: tenantA }, (client) =>
+        client.query(
+          `insert into usage_events (tenant_id, operation, provider, model, cost_usd, latency_ms)
+           values ($1, 'test', 'openai', 'm', 0, 1)`,
+          [tenantId],
+        ),
+      );
+    expect((await insert(tenantA)).rowCount).toBe(1);
+    await expect(insert(tenantB)).rejects.toMatchObject({ code: PG.insufficientPrivilege });
+  });
+
+  it.each([['update usage_events set cost_usd = 0'], ['delete from usage_events']])(
+    'denies: %s',
+    async (statement) => {
+      await expect(
+        asApp({ tenantId: tenantA }, (client) => client.query(statement)),
+      ).rejects.toMatchObject({ code: PG.insufficientPrivilege });
+    },
+  );
 });
 
 describe('audit_log is append-only', () => {
@@ -319,7 +347,7 @@ describe('auth secrets are closed to the app role', () => {
 });
 
 describe('the auth role (Better Auth) only reaches auth tables', () => {
-  it.each(['groups', 'group_members', 'audit_log', ...documentTables])(
+  it.each(['groups', 'group_members', 'audit_log', 'usage_events', ...documentTables])(
     'denies reading %s',
     async (table) => {
       await expect(authPool.query(`select * from ${table}`)).rejects.toMatchObject({

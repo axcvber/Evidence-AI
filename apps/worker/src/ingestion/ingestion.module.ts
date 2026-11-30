@@ -1,3 +1,4 @@
+import { createOpenAIEmbedder } from '@evidence/ai';
 import { createDb } from '@evidence/db';
 import {
   DynamicModule,
@@ -43,6 +44,7 @@ class IngestionRunner implements OnApplicationBootstrap, OnApplicationShutdown {
       {
         db: this.database.db,
         reader: this.reader,
+        embedder: env.OPENAI_API_KEY ? createOpenAIEmbedder({ apiKey: env.OPENAI_API_KEY }) : null,
         chunking: {
           minTokens: env.CHUNK_MIN_TOKENS,
           maxTokens: env.CHUNK_MAX_TOKENS,

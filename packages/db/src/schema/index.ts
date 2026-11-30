@@ -5,4 +5,5 @@ export * from './groups.js';
 export * from './invitations.js';
 export * from './memberships.js';
 export * from './tenants.js';
+export * from './usage.js';
 export * from './users.js';

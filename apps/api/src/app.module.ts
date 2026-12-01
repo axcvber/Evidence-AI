@@ -1,3 +1,4 @@
+import type { Embedder } from '@evidence/ai';
 import { DynamicModule, Module } from '@nestjs/common';
 import { AuthModule } from './auth/auth.module.js';
 import { ContractsModule } from './contracts/contracts.module.js';
@@ -18,6 +19,7 @@ import { DocumentsModule } from './documents/documents.module.js';
 import { HealthModule } from './health/health.module.js';
 import { QueueModule } from './queue/queue.module.js';
 import { RedisModule } from './redis/redis.module.js';
+import { SearchModule } from './search/search.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
 
@@ -25,11 +27,13 @@ export interface AppModuleOptions {
   env: ApiEnv;
   /** Replaces the Resend/console sender, e.g. to capture emails in tests. */
   emailSender?: EmailSender;
+  /** Replaces the OpenAI query embedder, e.g. with createFakeEmbedder() in tests. */
+  embedder?: Embedder;
 }
 
 @Module({})
 export class AppModule {
-  static register({ env, emailSender }: AppModuleOptions): DynamicModule {
+  static register({ env, emailSender, embedder }: AppModuleOptions): DynamicModule {
     return {
       module: AppModule,
       imports: [
@@ -70,6 +74,7 @@ export class AppModule {
         HealthModule,
         GroupsModule,
         DocumentsModule,
+        SearchModule.forRoot({ openAiApiKey: env.OPENAI_API_KEY, embedder }),
         ...(devMocksEnabled(env) ? [DevMocksModule] : []),
       ],
     };

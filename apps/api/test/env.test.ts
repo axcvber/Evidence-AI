@@ -12,7 +12,11 @@ describe('API env', () => {
   });
 
   it('requires a Resend key in production', () => {
-    const production = { NODE_ENV: 'production', CLIENT_IP_HEADER: 'x-forwarded-for' };
+    const production = {
+      NODE_ENV: 'production',
+      CLIENT_IP_HEADER: 'x-forwarded-for',
+      OPENAI_API_KEY: 'sk-test',
+    };
     expect(() => testApiEnv(production)).toThrow(/RESEND_API_KEY/);
     expect(testApiEnv({ ...production, RESEND_API_KEY: 're_test' }).RESEND_API_KEY).toBe('re_test');
   });
@@ -32,8 +36,22 @@ describe('API env', () => {
     expect(() => testApiEnv({ EMAIL_FROM: from })).toThrow(/EMAIL_FROM/);
   });
 
+  it('requires an OpenAI key for search in production', () => {
+    const production = {
+      NODE_ENV: 'production',
+      RESEND_API_KEY: 're_test',
+      CLIENT_IP_HEADER: 'x-forwarded-for',
+    };
+    expect(() => testApiEnv(production)).toThrow(/OPENAI_API_KEY/);
+    expect(testApiEnv({ ...production, OPENAI_API_KEY: 'sk-test' }).OPENAI_API_KEY).toBe('sk-test');
+  });
+
   it('requires an explicit client IP header in production', () => {
-    const production = { NODE_ENV: 'production', RESEND_API_KEY: 're_test' };
+    const production = {
+      NODE_ENV: 'production',
+      RESEND_API_KEY: 're_test',
+      OPENAI_API_KEY: 'sk-test',
+    };
     expect(() => testApiEnv(production)).toThrow(/CLIENT_IP_HEADER/);
     expect(
       testApiEnv({ ...production, CLIENT_IP_HEADER: 'cloudfront-viewer-address' }),
@@ -45,6 +63,7 @@ describe('API env', () => {
       testApiEnv({
         NODE_ENV: 'production',
         RESEND_API_KEY: 're_test',
+        OPENAI_API_KEY: 'sk-test',
         CLIENT_IP_HEADER: 'x-forwarded-for',
         AUTH_RATE_LIMIT_ENABLED: 'false',
       }),
@@ -83,6 +102,7 @@ describe('email transport', () => {
   const production = {
     NODE_ENV: 'production',
     RESEND_API_KEY: 're_test',
+    OPENAI_API_KEY: 'sk-test',
     CLIENT_IP_HEADER: 'x-forwarded-for',
   };
 

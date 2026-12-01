@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { Server } from 'node:http';
+import { createFakeEmbedder, Embedder } from '@evidence/ai';
 import { Type } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
@@ -18,12 +19,26 @@ export interface TestApp {
 
 /** Builds the API exactly like main.ts does, with emails captured in memory. */
 export async function createTestApp(
-  options: { docs?: boolean; controllers?: Type[]; env?: ApiEnv; emails?: MemoryEmailSender } = {},
+  options: {
+    docs?: boolean;
+    controllers?: Type[];
+    env?: ApiEnv;
+    emails?: MemoryEmailSender;
+    /** Defaults to a fake embedder, so tests never call OpenAI; null means none configured. */
+    embedder?: Embedder | null;
+  } = {},
 ): Promise<TestApp> {
   const emails = options.emails ?? new MemoryEmailSender();
   const env = options.env ?? testApiEnv();
   const moduleRef = await Test.createTestingModule({
-    imports: [AppModule.register({ env, emailSender: emails })],
+    imports: [
+      AppModule.register({
+        env,
+        emailSender: emails,
+        embedder:
+          options.embedder === null ? undefined : (options.embedder ?? createFakeEmbedder()),
+      }),
+    ],
     controllers: options.controllers ?? [],
   }).compile();
 

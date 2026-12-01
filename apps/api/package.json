@@ -17,6 +17,7 @@
     "@aws-sdk/client-s3": "3.1175.0",
     "@aws-sdk/s3-request-presigner": "3.1175.0",
     "@better-auth/redis-storage": "1.7.7",
+    "@evidence/ai": "workspace:*",
     "@evidence/db": "workspace:*",
     "@evidence/evals": "workspace:*",
     "@evidence/shared": "workspace:*",

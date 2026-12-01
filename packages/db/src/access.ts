@@ -1,6 +1,6 @@
 import { principalsForUser } from '@evidence/shared';
 import { and, eq, SQL, sql } from 'drizzle-orm';
-import { chunks, documentAcl, documents } from './schema/documents.js';
+import { chunks, documentAcl, documents, documentVersions } from './schema/documents.js';
 import { groupMembers } from './schema/groups.js';
 import { memberships } from './schema/memberships.js';
 import { currentTenantId } from './schema/rls.js';
@@ -29,15 +29,17 @@ export async function loadUserPrincipals(tx: Transaction, userId: string): Promi
 
 /**
  * Chunks the principals may retrieve: shared with one of them, from the document's current
- * version, and not waiting for a sharing change to be copied onto them. For `where` clauses
- * of queries on `chunks` (not aliased).
+ * version (which must be ready), and not waiting for a sharing change to be copied onto them.
+ * For `where` clauses of queries on `chunks` (not aliased).
  */
 export function searchableChunks(principals: readonly string[]): SQL {
   return sql`(${chunks.allowedPrincipals} && ${textArray(principals)}
     and exists (
       select 1 from ${documents}
+      join ${documentVersions} on ${documentVersions.id} = ${documents.currentVersionId}
       where ${documents.id} = ${chunks.documentId}
         and ${documents.currentVersionId} = ${chunks.versionId}
+        and ${documentVersions.status} = 'ready'
         and not ${documents.aclPending}
     ))`;
 }

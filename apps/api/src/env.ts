@@ -52,6 +52,10 @@ export const apiEnvSchema = serverEnvSchema
     EMAIL_TRANSPORT: z.enum(['resend', 'console', 'outbox']).optional(),
     EMAIL_OUTBOX_DIR: z.string().min(1).optional(),
 
+    // Embeds search questions (text-embedding-3-small, the model the worker indexes with).
+    // Without it, outside production, search answers 503.
+    OPENAI_API_KEY: z.string().startsWith('sk-').optional(),
+
     // Password of the demo accounts made by `pnpm db:seed`; required to run it in production.
     DEMO_SEED_PASSWORD: z.string().min(MIN_PASSWORD_LENGTH).optional(),
 
@@ -101,6 +105,9 @@ export const apiEnvSchema = serverEnvSchema
         path: ['RESEND_API_KEY'],
         message: 'Required when EMAIL_TRANSPORT is resend',
       });
+    }
+    if (env.NODE_ENV === 'production' && !env.OPENAI_API_KEY) {
+      ctx.addIssue({ code: 'custom', path: ['OPENAI_API_KEY'], message: 'Required in production' });
     }
     if (env.NODE_ENV === 'production' && !env.CLIENT_IP_HEADER) {
       ctx.addIssue({

@@ -1,0 +1,45 @@
+import { z } from 'zod';
+import { defineEndpoint } from './define.js';
+
+/** Most candidates one retrieval returns (MAX_RETRIEVAL_LIMIT in packages/db). */
+export const MAX_SEARCH_RESULTS = 50;
+
+/** A passage retrieval found, with where it ranked in each list. */
+export const searchCandidateSchema = z.object({
+  chunkId: z.uuid(),
+  documentId: z.uuid(),
+  documentTitle: z.string(),
+  collectionId: z.uuid(),
+  versionId: z.uuid(),
+  chunkIndex: z.number().int().min(0),
+  text: z.string(),
+  headingPath: z.array(z.string()),
+  pageStart: z.number().int().nullable(),
+  pageEnd: z.number().int().nullable(),
+  charStart: z.number().int().min(0),
+  charEnd: z.number().int().min(0),
+  /** Reciprocal Rank Fusion score; higher is better. */
+  score: z.number(),
+  /** 1-based rank in the vector list, or null if it wasn't in it. */
+  semanticRank: z.number().int().min(1).nullable(),
+  /** 1-based rank in the keyword list, or null if it wasn't in it. */
+  keywordRank: z.number().int().min(1).nullable(),
+});
+
+export type SearchCandidate = z.output<typeof searchCandidateSchema>;
+
+export const searchEndpoints = {
+  search: defineEndpoint({
+    method: 'POST',
+    path: '/search',
+    summary:
+      'Hybrid retrieval (vector + full-text, Reciprocal Rank Fusion) over the passages you can read',
+    body: z.object({
+      query: z.string().trim().min(1, 'Enter a question').max(500),
+      limit: z.number().int().min(1).max(MAX_SEARCH_RESULTS).default(40),
+    }),
+    response: z.object({ results: z.array(searchCandidateSchema) }),
+    // A search changes nothing; POST keeps questions out of URLs and access logs.
+    status: 200,
+  }),
+};

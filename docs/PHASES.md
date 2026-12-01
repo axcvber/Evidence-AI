@@ -49,7 +49,7 @@ Each step is sized for one Claude Code session. Tick steps as they are done.
 
 **Goal:** fast, cited answers that never leak restricted content.
 
-- [ ] **3.1 Hybrid retrieval.** One SQL query: vector similarity + full-text rank, both filtered by tenant, `ready` status, current version and `allowed_principals && user_principals`; merged with Reciprocal Rank Fusion. Returns top 30–50 candidates.
+- [x] **3.1 Hybrid retrieval.** One SQL query: vector similarity + full-text rank, both filtered by tenant, `ready` status, current version and `allowed_principals && user_principals`; merged with Reciprocal Rank Fusion. Returns top 30–50 candidates.
 - [ ] **3.2 Search page.** Results with highlighted snippets, filters (collection, type, date), click to open the document at the page.
 - [ ] **3.3 Reranking.** Cohere Rerank on candidates, keep top 6–10. Behind an interface so it can be toggled for experiments.
 - [ ] **3.4 Provider registry.** AI SDK Core registry with OpenAI, Anthropic and Google; workspace setting for the chat model; fallback to a second provider on errors; per-call usage logging to `usage_events` and Langfuse (Langfuse traces for embeddings too: `meteredCall` in `packages/ai` already records `usage_events`).

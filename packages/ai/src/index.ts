@@ -3,6 +3,7 @@
 // reranker and citation verification arrive in Phase 3.
 export * from './embeddings/batches.js';
 export * from './embeddings/embed-for-tenant.js';
+export * from './embeddings/embed-query.js';
 export * from './embeddings/embedder.js';
 export * from './embeddings/fake-embedder.js';
 export * from './embeddings/openai-embedder.js';

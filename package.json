@@ -16,6 +16,7 @@
     "db:generate": "pnpm --filter @evidence/db db:generate",
     "db:migrate": "pnpm --filter @evidence/db db:migrate",
     "db:seed:dev": "pnpm --filter @evidence/api seed:dev",
+    "db:seed": "pnpm --filter @evidence/api seed:demo",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "infra:up": "docker compose up -d --wait",

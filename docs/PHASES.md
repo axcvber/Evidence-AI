@@ -39,7 +39,7 @@ Each step is sized for one Claude Code session. Tick steps as they are done.
 - [x] **2.6 Job reliability and deduplication.** BullMQ retries, dead-letter queue, idempotent jobs (re-running a job doesn't duplicate chunks), progress events. SHA-256 `content_hash` on uploads: an identical file in the workspace is rejected with a link to the existing document (only when the uploader can read it, so restricted documents are never revealed). New versions reuse the embeddings of chunks whose `text_hash` and heading path match an earlier version (the embedded input is the heading path plus the text) and embed only the rest. A sweep re-enqueues versions left `queued` (the API enqueues after commit, so a failed enqueue leaves the version queued).
 - [x] **2.7 Documents UI.** Collections, upload dropzone with sharing choice (workspace or groups), live status cards (Queued → Parsing → Embedding → Ready / Failed with reason and Retry), document detail page with versions and chunk list.
 - [x] **2.8 Versions.** Re-upload creates a new version; old version chunks are excluded from search but kept.
-- [ ] **2.9 Corpus + seed.** Pick a public corpus (~50–200 documents); seed script creates a demo workspace with users Admin, HR, Engineering, and some HR-only documents.
+- [x] **2.9 Corpus + seed.** Pick a public corpus (~50–200 documents); seed script creates a demo workspace with users Admin, HR, Engineering, and some HR-only documents.
 
 **Gate:** the demo corpus indexes cleanly with no failed jobs; re-running ingestion is idempotent.
 

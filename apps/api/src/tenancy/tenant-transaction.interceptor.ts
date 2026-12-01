@@ -1,10 +1,9 @@
 import type { Database } from '@evidence/db';
-import { withTenantContext } from '@evidence/db';
 import { TenantContext } from '@evidence/shared';
 import { CallHandler, ExecutionContext, Inject, Injectable, NestInterceptor } from '@nestjs/common';
 import { from, lastValueFrom, Observable } from 'rxjs';
 import { DATABASE } from '../database/database.module.js';
-import { TenantTransactionScope, tenantTransactionStorage } from './tenant-db.js';
+import { runInTenantTransaction } from './run-in-tenant-transaction.js';
 
 /** Set by the auth guard (step 1.5) once it has resolved the user's membership. */
 export interface TenantRequest {
@@ -30,15 +29,9 @@ export class TenantTransactionInterceptor implements NestInterceptor {
     return from(this.run(tenantContext, next));
   }
 
-  private async run(tenantContext: TenantContext, next: CallHandler): Promise<unknown> {
-    const afterCommit: TenantTransactionScope['afterCommit'] = [];
-    const result = await withTenantContext(this.db, tenantContext, (tx) =>
-      tenantTransactionStorage.run({ tx, afterCommit }, () =>
-        lastValueFrom<unknown, undefined>(next.handle(), { defaultValue: undefined }),
-      ),
+  private run(tenantContext: TenantContext, next: CallHandler): Promise<unknown> {
+    return runInTenantTransaction(this.db, tenantContext, () =>
+      lastValueFrom<unknown, undefined>(next.handle(), { defaultValue: undefined }),
     );
-    // Committed: only now may others see the effects (see TenantDb.afterCommit).
-    for (const fn of afterCommit) await fn();
-    return result;
   }
 }

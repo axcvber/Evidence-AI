@@ -1,13 +1,11 @@
-import { createDb, memberships, tenants, users } from '@evidence/db';
+import { createDb } from '@evidence/db';
 import { MIN_PASSWORD_LENGTH, ROUTES, type WorkspaceRole } from '@evidence/shared';
-import { and, eq } from 'drizzle-orm';
-import { createAuth } from '../auth/better-auth/auth.js';
 import { loadApiEnv } from '../env.js';
 import { createRedisClient } from '../redis/redis.module.js';
+import { createSeedAuth, ensureMember, ensureUser, ensureWorkspace } from './seed-accounts.js';
 
 // Local test accounts so every role can be tried in the browser. Idempotent: run it again to
-// restore anything you changed. Users are created through Better Auth (real password hashes)
-// and marked verified; no emails are sent.
+// restore anything you changed (see seed-accounts.ts).
 
 const PASSWORD = process.env.DEV_SEED_PASSWORD ?? 'evidence-dev-password';
 
@@ -52,19 +50,7 @@ async function main(): Promise<void> {
 
   const { db, pool } = createDb(env.AUTH_DATABASE_URL, { max: 2 });
   const redis = createRedisClient(env.REDIS_URL);
-  const auth = createAuth({
-    db,
-    secret: env.BETTER_AUTH_SECRET,
-    baseUrl: env.BETTER_AUTH_URL,
-    emailSender: { send: () => Promise.resolve() },
-    secureCookies: false,
-    redis,
-    redisKeyPrefix: env.AUTH_REDIS_KEY_PREFIX,
-    rateLimit: false,
-    openApiReference: false,
-    clientIp: { header: 'x-forwarded-for' },
-    socialProviders: {},
-  });
+  const accounts = { auth: createSeedAuth(env, db, redis), authDb: db };
 
   try {
     const ids: Partial<Record<keyof typeof people, string>> = {};
@@ -72,18 +58,7 @@ async function main(): Promise<void> {
       keyof typeof people,
       (typeof people)[keyof typeof people],
     ][]) {
-      let [user] = await db
-        .select({ id: users.id })
-        .from(users)
-        .where(eq(users.email, person.email));
-      if (!user) {
-        const created = await auth.api.signUpEmail({
-          body: { name: person.name, email: person.email, password: PASSWORD },
-        });
-        user = { id: created.user.id };
-      }
-      await db.update(users).set({ emailVerified: true }).where(eq(users.id, user.id));
-      ids[key] = user.id;
+      ids[key] = await ensureUser(accounts, person, PASSWORD);
     }
     const idOf = (key: keyof typeof people) => {
       const id = ids[key];
@@ -92,27 +67,9 @@ async function main(): Promise<void> {
     };
 
     for (const workspace of workspaces) {
-      let [tenant] = await db
-        .select({ id: tenants.id })
-        .from(tenants)
-        .where(eq(tenants.slug, workspace.slug));
-      if (!tenant) {
-        const created = await auth.api.createOrganization({
-          body: { name: workspace.name, slug: workspace.slug, userId: idOf(workspace.owner) },
-        });
-        tenant = { id: created.id };
-      }
+      const tenantId = await ensureWorkspace(accounts, workspace, idOf(workspace.owner));
       for (const [person, role] of workspace.members) {
-        const userId = idOf(person);
-        const [existing] = await db
-          .select({ id: memberships.id })
-          .from(memberships)
-          .where(and(eq(memberships.tenantId, tenant.id), eq(memberships.userId, userId)));
-        if (existing) {
-          await db.update(memberships).set({ role }).where(eq(memberships.id, existing.id));
-        } else {
-          await auth.api.addMember({ body: { userId, role, organizationId: tenant.id } });
-        }
+        await ensureMember(accounts, tenantId, idOf(person), role);
       }
     }
 

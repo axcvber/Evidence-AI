@@ -1,4 +1,4 @@
-import { parseEnv, serverEnvSchema, SocialProviderId } from '@evidence/shared';
+import { MIN_PASSWORD_LENGTH, parseEnv, serverEnvSchema, SocialProviderId } from '@evidence/shared';
 import { z } from 'zod';
 
 const postgresUrl = z.url({ protocol: /^postgres(ql)?$/ });
@@ -51,6 +51,9 @@ export const apiEnvSchema = serverEnvSchema
     // otherwise console. Production only allows resend.
     EMAIL_TRANSPORT: z.enum(['resend', 'console', 'outbox']).optional(),
     EMAIL_OUTBOX_DIR: z.string().min(1).optional(),
+
+    // Password of the demo accounts made by `pnpm db:seed`; required to run it in production.
+    DEMO_SEED_PASSWORD: z.string().min(MIN_PASSWORD_LENGTH).optional(),
 
     // Social sign-in. Each provider is on only when both its client ID and secret are set.
     GOOGLE_CLIENT_ID: z.string().min(1).optional(),

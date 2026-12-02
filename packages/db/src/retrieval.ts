@@ -1,6 +1,6 @@
-import { sql } from 'drizzle-orm';
+import { SQL, sql } from 'drizzle-orm';
 import { searchableChunks } from './access.js';
-import { chunks, documents } from './schema/documents.js';
+import { chunks, documents, documentVersions } from './schema/documents.js';
 import type { Transaction } from './tenant-context.js';
 
 // Hybrid retrieval: vector similarity and full-text rank in one query, each limited to the
@@ -14,6 +14,18 @@ export const RETRIEVAL_LIST_SIZE = 50;
 export const RRF_K = 60;
 export const MAX_RETRIEVAL_LIMIT = 50;
 
+/** Upload types, by file extension (see UPLOAD_FILE_TYPES in packages/shared). */
+export type RetrievalFileType = 'pdf' | 'docx' | 'md' | 'txt';
+
+/** Narrow the search; applied inside both lists, like permissions. */
+export interface RetrievalFilters {
+  collectionIds?: readonly string[] | undefined;
+  /** By the current version's file extension: Markdown and text can share a MIME type. */
+  fileTypes?: readonly RetrievalFileType[] | undefined;
+  /** The current version was uploaded at or after this time. */
+  updatedAfter?: Date | undefined;
+}
+
 export interface HybridSearchParams {
   /** The caller's principals (loadUserPrincipals); empty means no results. */
   principals: readonly string[];
@@ -23,6 +35,7 @@ export interface HybridSearchParams {
   embedding: readonly number[];
   /** Candidates to return, at most MAX_RETRIEVAL_LIMIT. */
   limit: number;
+  filters?: RetrievalFilters | undefined;
 }
 
 export interface RetrievalCandidate {
@@ -38,6 +51,13 @@ export interface RetrievalCandidate {
   pageEnd: number | null;
   charStart: number;
   charEnd: number;
+  /** File name and upload time of the version the chunk is from (the current one). */
+  fileName: string;
+  updatedAt: Date;
+  /** Up to two short fragments of the text around the question's terms, as plain text. */
+  snippet: string;
+  /** Character ranges `[start, end)` of `snippet` that matched the question's terms. */
+  highlights: [number, number][];
   /** RRF score: the sum of 1 / (RRF_K + rank) over the lists the chunk is in. */
   score: number;
   /** 1-based position in the vector list, or null if it wasn't in it. */
@@ -59,12 +79,69 @@ interface CandidateRow extends Record<string, unknown> {
   page_end: number | null;
   char_start: number;
   char_end: number;
+  file_name: string;
+  updated_at: Date | string;
+  headline: string | null;
   score: number | string;
   semantic_rank: number | string | null;
   keyword_rank: number | string | null;
 }
 
 const rank = (value: number | string | null) => (value === null ? null : Number(value));
+
+// ts_headline marks matches with these: control characters that extracted text never needs
+// (they are removed from it first), so no HTML is built and nothing can be injected.
+const START_MARK = '\u0002';
+const STOP_MARK = '\u0003';
+/** Snippet length when no term matched (a passage found by meaning only). */
+const PLAIN_SNIPPET_CHARS = 240;
+
+/** Splits ts_headline output into plain text and the ranges that were marked. */
+export function parseHeadline(headline: string): {
+  snippet: string;
+  highlights: [number, number][];
+} {
+  let snippet = '';
+  const highlights: [number, number][] = [];
+  let start: number | null = null;
+  for (const char of headline) {
+    if (char === START_MARK) start = snippet.length;
+    else if (char === STOP_MARK) {
+      if (start !== null && snippet.length > start) highlights.push([start, snippet.length]);
+      start = null;
+    } else snippet += char;
+  }
+  return { snippet, highlights };
+}
+
+function plainSnippet(text: string): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (clean.length <= PLAIN_SNIPPET_CHARS) return clean;
+  const cut = clean.lastIndexOf(' ', PLAIN_SNIPPET_CHARS);
+  return `${clean.slice(0, cut > 0 ? cut : PLAIN_SNIPPET_CHARS)} …`;
+}
+
+/** The filters as one predicate on unaliased `chunks`, or undefined when there are none. */
+function filterPredicate(filters: RetrievalFilters | undefined): SQL | undefined {
+  const conditions: SQL[] = [];
+  if (filters?.collectionIds?.length) {
+    conditions.push(sql`fd.collection_id = any(${sql.param([...filters.collectionIds])}::uuid[])`);
+  }
+  if (filters?.fileTypes?.length) {
+    conditions.push(
+      sql`lower(substring(fv.file_name from '\.([A-Za-z0-9]+)$')) = any(${sql.param([...filters.fileTypes])}::text[])`,
+    );
+  }
+  if (filters?.updatedAfter) {
+    conditions.push(sql`fv.created_at >= ${filters.updatedAfter.toISOString()}::timestamptz`);
+  }
+  if (conditions.length === 0) return undefined;
+  return sql`exists (
+    select 1 from ${documents} fd
+    join ${documentVersions} fv on fv.id = fd.current_version_id
+    where fd.id = ${chunks.documentId} and ${sql.join(conditions, sql` and `)}
+  )`;
+}
 
 /**
  * The top `limit` chunks for a question, by RRF over a vector list and a keyword list. Runs in
@@ -83,7 +160,10 @@ export async function hybridSearch(
   await tx.execute(sql`select set_config('hnsw.iterative_scan', 'relaxed_order', true),
                               set_config('hnsw.ef_search', '100', true)`);
 
-  const visible = searchableChunks(params.principals);
+  const filter = filterPredicate(params.filters);
+  const visible = filter
+    ? sql`${searchableChunks(params.principals)} and ${filter}`
+    : searchableChunks(params.principals);
   const vector = sql`${`[${params.embedding.join(',')}]`}::vector`;
   // Any of the question's terms (stemmed, stop words dropped), so a natural question still
   // matches; chunks with more of the terms rank higher.
@@ -123,16 +203,29 @@ export async function hybridSearch(
         select id, rank, 'keyword' as list from keyword
       ) ranked
       group by id
+    ),
+    top as (
+      select f.* from fused f order by f.score desc, f.id limit ${limit}
     )
     select c.id as chunk_id, c.document_id, d.title as document_title,
            d.collection_id, c.version_id, c.chunk_index, c.text, c.heading_path,
            c.page_start, c.page_end, c.char_start, c.char_end,
-           f.score, f.semantic_rank, f.keyword_rank
-    from fused f
-    join ${chunks} c on c.id = f.id
+           v.file_name, v.created_at as updated_at,
+           -- Only for the rows returned: ts_headline re-parses the text.
+           case when kq.q is null then null else ts_headline(
+             'english',
+             translate(c.text, ${START_MARK + STOP_MARK}, ''),
+             kq.q,
+             'MaxFragments=2, MaxWords=30, MinWords=12, FragmentDelimiter=" … ", ' ||
+             'StartSel=' || ${START_MARK} || ', StopSel=' || ${STOP_MARK}
+           ) end as headline,
+           t.score, t.semantic_rank, t.keyword_rank
+    from top t
+    cross join keyword_query kq
+    join ${chunks} c on c.id = t.id
     join ${documents} d on d.id = c.document_id
-    order by f.score desc, c.id
-    limit ${limit}
+    join ${documentVersions} v on v.id = c.version_id
+    order by t.score desc, c.id
   `);
 
   return result.rows.map((row) => ({
@@ -148,6 +241,11 @@ export async function hybridSearch(
     pageEnd: row.page_end,
     charStart: row.char_start,
     charEnd: row.char_end,
+    fileName: row.file_name,
+    updatedAt: new Date(row.updated_at),
+    ...(row.headline
+      ? parseHeadline(row.headline)
+      : { snippet: plainSnippet(row.text), highlights: [] }),
     score: Number(row.score),
     semanticRank: rank(row.semantic_rank),
     keywordRank: rank(row.keyword_rank),

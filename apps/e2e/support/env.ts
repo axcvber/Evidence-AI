@@ -54,6 +54,8 @@ export function apiEnv(): Record<string, string> {
     EMAIL_OUTBOX_DIR: OUTBOX_DIR,
     AUTH_RATE_LIMIT_ENABLED: 'false',
     DEV_MOCKS_ENABLED: 'true',
+    // Search embeds questions with hash vectors: never OpenAI, even when apps/api/.env has a key.
+    EMBEDDINGS_PROVIDER: 'fake',
     API_DOCS_ENABLED: 'false',
   };
 }

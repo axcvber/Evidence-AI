@@ -633,6 +633,13 @@ describe('reading documents', () => {
       items: [expect.objectContaining({ index: 2, text: 'Chunk 2', headingPath: ['Handbook'] })],
       nextCursor: null,
     });
+
+    // A search result links to one passage: the list can start there.
+    const from = await viewer.agent
+      .get(`/api/documents/${shared.id}/chunks`)
+      .query({ fromIndex: 1 })
+      .expect(200);
+    expect((from.body as Page<DocumentChunk>).items.map((c) => c.index)).toEqual([1, 2]);
   });
 });
 

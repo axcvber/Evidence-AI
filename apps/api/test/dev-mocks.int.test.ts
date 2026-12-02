@@ -12,7 +12,6 @@ const validInput: Record<
   { path?: Record<string, string>; query?: object; body?: object }
 > = {
   ask: { body: { question: 'How many vacation days do we get?' } },
-  search: { query: { q: 'vacation' } },
   inviteMember: { body: { email: 'new.person@example.test' } },
   createGroup: { body: { name: 'HR' } },
   listEvalRuns: {},

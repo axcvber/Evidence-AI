@@ -46,6 +46,19 @@ describe('API env', () => {
     expect(testApiEnv({ ...production, OPENAI_API_KEY: 'sk-test' }).OPENAI_API_KEY).toBe('sk-test');
   });
 
+  it('refuses fake embeddings in production', () => {
+    expect(() =>
+      testApiEnv({
+        NODE_ENV: 'production',
+        RESEND_API_KEY: 're_test',
+        CLIENT_IP_HEADER: 'x-forwarded-for',
+        OPENAI_API_KEY: 'sk-test',
+        EMBEDDINGS_PROVIDER: 'fake',
+      }),
+    ).toThrow(/EMBEDDINGS_PROVIDER/);
+    expect(testApiEnv({ EMBEDDINGS_PROVIDER: 'fake' }).EMBEDDINGS_PROVIDER).toBe('fake');
+  });
+
   it('requires an explicit client IP header in production', () => {
     const production = {
       NODE_ENV: 'production',

@@ -4,8 +4,8 @@ import type { DocumentChunk, DocumentDetail } from '@evidence/shared';
 import { ROUTES } from '@evidence/shared';
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
 import { ApiErrorAlert } from '@/components/api-error-alert';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
@@ -45,11 +45,24 @@ function pages(chunk: DocumentChunk): string | null {
     : `p. ${String(chunk.pageStart)}`;
 }
 
-function ChunkItem({ chunk }: { chunk: DocumentChunk }) {
-  const [expanded, setExpanded] = useState(false);
+function ChunkItem({ chunk, focused = false }: { chunk: DocumentChunk; focused?: boolean }) {
+  // The passage a search result points to opens in full.
+  const [expanded, setExpanded] = useState(focused);
   const long = chunk.text.length > PREVIEW_CHARS;
+  const item = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (focused) item.current?.scrollIntoView({ block: 'center' });
+  }, [focused]);
   return (
-    <li className="space-y-1 border-b py-3 last:border-0">
+    <li
+      ref={item}
+      aria-current={focused ? 'true' : undefined}
+      className={
+        focused
+          ? 'space-y-1 rounded-md border-b bg-yellow-50 px-2 py-3 ring-2 ring-yellow-300 last:border-0 dark:bg-yellow-950'
+          : 'space-y-1 border-b py-3 last:border-0'
+      }
+    >
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <span className="font-mono">#{chunk.index + 1}</span>
         {chunk.headingPath.length > 0 && <span>{chunk.headingPath.join(' › ')}</span>}
@@ -72,13 +85,25 @@ function ChunkItem({ chunk }: { chunk: DocumentChunk }) {
   );
 }
 
-function Chunks({ document, versionId }: { document: DocumentDetail; versionId: string | null }) {
+function Chunks({
+  document,
+  versionId,
+  focusIndex,
+  onShowAll,
+}: {
+  document: DocumentDetail;
+  versionId: string | null;
+  /** A passage to start at and highlight (from a search result). */
+  focusIndex: number | null;
+  onShowAll: () => void;
+}) {
   const shown = document.versions.find((version) => version.id === versionId);
   const isCurrent = versionId !== null && versionId === document.currentVersionId;
   const chunks = useDocumentChunks(
     document.id,
     isCurrent ? undefined : (versionId ?? undefined),
     shown?.status === 'ready',
+    focusIndex ?? undefined,
   );
   const items = chunks.data?.pages.flatMap((page) => page.items) ?? [];
   return (
@@ -101,9 +126,17 @@ function Chunks({ document, versionId }: { document: DocumentDetail; versionId: 
         ) : (
           <>
             {chunks.error && <ApiErrorAlert error={chunks.error} capability="documents.read" />}
+            {focusIndex !== null && focusIndex > 0 && (
+              <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                Showing from passage #{focusIndex + 1}.
+                <button type="button" className="underline" onClick={onShowAll}>
+                  Show from the start
+                </button>
+              </p>
+            )}
             <ol>
               {items.map((chunk) => (
-                <ChunkItem key={chunk.id} chunk={chunk} />
+                <ChunkItem key={chunk.id} chunk={chunk} focused={chunk.index === focusIndex} />
               ))}
             </ol>
             {chunks.hasNextPage && (
@@ -202,8 +235,16 @@ export function DocumentDetailPage({ documentId }: { documentId: string }) {
   const router = useRouter();
   const routes = ROUTES.WORKSPACE(workspace.slug);
   const document = useDocument(documentId);
+  // A search result links here with ?version=…&passage=…: open that passage.
+  const searchParams = useSearchParams();
+  const pathname = usePathname();
+  const passage = /^\d+$/.test(searchParams.get('passage') ?? '')
+    ? Number(searchParams.get('passage'))
+    : null;
+  const focusVersion = passage === null ? null : searchParams.get('version');
   // The version whose passages are shown; null means the current one.
-  const [shownVersionId, setShownVersionId] = useState<string | null>(null);
+  const [shownVersionId, setShownVersionId] = useState<string | null>(focusVersion);
+  const clearFocus = () => router.replace(pathname, { scroll: false });
 
   const back = (
     <Link href={routes.DOCUMENTS} className="inline-flex items-center gap-1 text-sm underline">
@@ -228,7 +269,11 @@ export function DocumentDetailPage({ documentId }: { documentId: string }) {
   }
 
   const doc = document.data;
-  const shownId = shownVersionId ?? doc.currentVersionId;
+  // A version from the link that this document doesn't have is ignored.
+  const known = doc.versions.some((version) => version.id === shownVersionId);
+  const shownId = (known ? shownVersionId : null) ?? doc.currentVersionId;
+  const focusIndex =
+    passage !== null && shownId === (focusVersion ?? doc.currentVersionId) ? passage : null;
   const sharing =
     doc.sharing.type === 'workspace'
       ? 'Everyone in the workspace'
@@ -254,8 +299,21 @@ export function DocumentDetailPage({ documentId }: { documentId: string }) {
         <p className="text-sm text-destructive">{doc.error}</p>
       )}
       <VersionNote document={doc} />
-      <Versions document={doc} shownId={shownId} onShow={setShownVersionId} />
-      <Chunks key={shownId} document={doc} versionId={shownId} />
+      <Versions
+        document={doc}
+        shownId={shownId}
+        onShow={(versionId) => {
+          setShownVersionId(versionId);
+          if (passage !== null) clearFocus();
+        }}
+      />
+      <Chunks
+        key={`${shownId ?? ''}:${String(focusIndex)}`}
+        document={doc}
+        versionId={shownId}
+        focusIndex={focusIndex}
+        onShowAll={clearFocus}
+      />
     </div>
   );
 }

@@ -140,6 +140,46 @@ describe('POST /search', () => {
     }
   });
 
+  it('returns a plain-text snippet with the matched terms marked', async () => {
+    const res = await search(viewer.agent, { query: QUERY }).expect(200);
+    const [top] = (res.body as { results: SearchCandidate[] }).results;
+    expect(top).toMatchObject({
+      fileName: 'doc.md',
+      snippet: 'Parental leave lasts sixteen weeks',
+    });
+    expect(top?.highlights.map(([a, b]) => top.snippet.slice(a, b))).toEqual(['Parental', 'leave']);
+    expect(Date.parse(top?.updatedAt ?? '')).not.toBeNaN();
+  });
+
+  it('applies the filters', async () => {
+    const titles = async (filters: object) =>
+      (
+        (await search(viewer.agent, { query: QUERY, ...filters }).expect(200)).body as {
+          results: SearchCandidate[];
+        }
+      ).results.map((r) => r.documentTitle);
+
+    expect(await titles({ collectionIds: [collectionId] })).toContain('Leave policy');
+    expect(await titles({ fileTypes: ['pdf'] })).toEqual([]);
+    expect(await titles({ fileTypes: ['md'] })).toContain('Leave policy');
+    expect(await titles({ updatedAfter: new Date(Date.now() + 3600_000).toISOString() })).toEqual(
+      [],
+    );
+    // Another workspace's (or a made-up) collection simply matches nothing.
+    expect(await titles({ collectionIds: [randomUUID()] })).toEqual([]);
+  });
+
+  it('refuses invalid filters', async () => {
+    for (const filters of [
+      { collectionIds: ['not-a-uuid'] },
+      { fileTypes: ['exe'] },
+      { updatedAfter: 'yesterday' },
+    ]) {
+      const res = await search(viewer.agent, { query: QUERY, ...filters }).expect(400);
+      expect(res.body).toMatchObject({ code: 'VALIDATION_FAILED' });
+    }
+  });
+
   it('needs a session and an active workspace', async () => {
     await request(t.server).post('/api/search').send({ query: QUERY }).expect(401);
     const loner = await signUpVerified(t.server, t.emails, uniqueEmail('search-loner'));

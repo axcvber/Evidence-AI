@@ -1,9 +1,8 @@
 import { z } from 'zod';
 import { Capability } from '../capabilities.js';
-import { cursorPageSchema, cursorQuerySchema } from './common.js';
 import { defineEndpoint, EndpointDefinition } from './define.js';
 
-// Stand-ins for features that arrive in later phases (chat, search, evals, usage),
+// Stand-ins for features that arrive in later phases (chat, evals, usage),
 // so every role's pages can be exercised now. The API only registers them outside production,
 // and each one is protected by the real @Roles for its capability. Responses are canned.
 
@@ -31,13 +30,6 @@ export const devMocks = {
     summary: '[mock] Ask a question',
     body: z.object({ question: z.string().trim().min(1).max(2000) }),
     response: z.object({ answer: z.string(), citations: z.array(mockCitation) }),
-  }),
-  search: defineEndpoint({
-    method: 'GET',
-    path: '/dev-mocks/search',
-    summary: '[mock] Search documents',
-    query: cursorQuerySchema.extend({ q: z.string().trim().min(1).max(500) }),
-    response: cursorPageSchema(mockCitation),
   }),
   inviteMember: defineEndpoint({
     method: 'POST',
@@ -91,7 +83,6 @@ export type DevMockName = keyof typeof devMocks;
 /** Which capability each mock endpoint exercises (and so which minimum role it requires). */
 export const devMockCapabilities: Record<DevMockName, Capability> = {
   ask: 'ask',
-  search: 'search',
   inviteMember: 'members.invite',
   createGroup: 'groups.manage',
   listEvalRuns: 'evals.run',

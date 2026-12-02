@@ -20,6 +20,6 @@ export class SearchController {
     @Req() request: AuthenticatedRequest,
     @Input() { body }: ValidatedInput<typeof searchEndpoints.search>,
   ): Promise<EndpointResponse<typeof searchEndpoints.search>> {
-    return { results: await this.search.retrieve(actorOf(request), body.query, body.limit) };
+    return { results: await this.search.retrieve(actorOf(request), body) };
   }
 }

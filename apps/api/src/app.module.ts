@@ -74,7 +74,11 @@ export class AppModule {
         HealthModule,
         GroupsModule,
         DocumentsModule,
-        SearchModule.forRoot({ openAiApiKey: env.OPENAI_API_KEY, embedder }),
+        SearchModule.forRoot({
+          openAiApiKey: env.OPENAI_API_KEY,
+          fake: env.EMBEDDINGS_PROVIDER === 'fake',
+          embedder,
+        }),
         ...(devMocksEnabled(env) ? [DevMocksModule] : []),
       ],
     };

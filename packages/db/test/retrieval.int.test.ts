@@ -3,7 +3,12 @@ import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadTestEnv } from '../env.js';
 import { createDb } from '../src/client.js';
-import { hybridSearch, RetrievalCandidate } from '../src/retrieval.js';
+import {
+  hybridSearch,
+  parseHeadline,
+  RetrievalCandidate,
+  RetrievalFilters,
+} from '../src/retrieval.js';
 import { withTenantContext } from '../src/tenant-context.js';
 import { ownerPool } from './helpers.js';
 
@@ -13,6 +18,7 @@ const tenantA = id('5ea0a');
 const tenantB = id('5ea0b');
 const collectionA = id('5ea0c');
 const collectionB = id('5ea0d');
+const handbookA = id('5ea0f');
 const hrGroup = id('5ea0e');
 const hrUser = id('5ea1');
 const engUser = id('5ea2');
@@ -40,6 +46,9 @@ interface ChunkFixture {
   status?: string;
   current?: boolean;
   aclPending?: boolean;
+  collectionId?: string;
+  fileName?: string;
+  uploadedAt?: Date;
 }
 
 let next = 0;
@@ -56,7 +65,7 @@ async function addDocument(f: ChunkFixture): Promise<string> {
     [
       documentId,
       tenantId,
-      tenantId === tenantA ? collectionA : collectionB,
+      f.collectionId ?? (tenantId === tenantA ? collectionA : collectionB),
       f.title,
       f.aclPending ?? false,
     ],
@@ -64,9 +73,17 @@ async function addDocument(f: ChunkFixture): Promise<string> {
   await run(
     `insert into document_versions
        (id, tenant_id, document_id, version, s3_key, file_name, mime_type, size_bytes,
-        content_hash, status)
-     values ($1, $2, $3, 1, $5, 'doc.md', 'text/markdown', 10, repeat('a', 64), $4)`,
-    [versionId, tenantId, documentId, f.status ?? 'ready', `test/${versionId}`],
+        content_hash, status, created_at)
+     values ($1, $2, $3, 1, $5, $6, 'text/markdown', 10, repeat('a', 64), $4, $7)`,
+    [
+      versionId,
+      tenantId,
+      documentId,
+      f.status ?? 'ready',
+      `test/${versionId}`,
+      f.fileName ?? 'doc.md',
+      (f.uploadedAt ?? new Date()).toISOString(),
+    ],
   );
   await run(
     `insert into chunks (tenant_id, document_id, version_id, chunk_index, text, text_hash,
@@ -86,7 +103,19 @@ async function addDocument(f: ChunkFixture): Promise<string> {
 
 function search(
   principals: string[],
-  { text = QUERY, embedding = QUERY_VECTOR, limit = 50, tenantId = tenantA } = {},
+  {
+    text = QUERY,
+    embedding = QUERY_VECTOR,
+    limit = 50,
+    tenantId = tenantA,
+    filters,
+  }: {
+    text?: string;
+    embedding?: string;
+    limit?: number;
+    tenantId?: string;
+    filters?: RetrievalFilters;
+  } = {},
 ): Promise<RetrievalCandidate[]> {
   return withTenantContext(db, { tenantId }, (tx) =>
     hybridSearch(tx, {
@@ -94,6 +123,7 @@ function search(
       text,
       embedding: JSON.parse(embedding) as number[],
       limit,
+      filters,
     }),
   );
 }
@@ -107,8 +137,9 @@ beforeAll(async () => {
     [tenantA, tenantB],
   );
   await ownerPool.query(
-    `insert into collections (id, tenant_id, name) values ($1, $2, 'Policies'), ($3, $4, 'Policies')`,
-    [collectionA, tenantA, collectionB, tenantB],
+    `insert into collections (id, tenant_id, name)
+     values ($1, $2, 'Policies'), ($3, $4, 'Policies'), ($5, $2, 'Handbook')`,
+    [collectionA, tenantA, collectionB, tenantB, handbookA],
   );
   await ownerPool.query(`insert into groups (id, tenant_id, name) values ($1, $2, 'HR')`, [
     hrGroup,
@@ -162,6 +193,32 @@ beforeAll(async () => {
     text: 'Parental leave, being re-indexed.',
     vector: vector({ 1: 1 }),
     status: 'embedding',
+  });
+  // For the filters: a collection, file types and upload dates of their own ("stipend").
+  await addDocument({
+    title: 'Stipend handbook',
+    text: 'The home office stipend is 500 dollars a year.',
+    vector: vector({ 7: 1 }),
+    collectionId: handbookA,
+    fileName: 'stipend.pdf',
+  });
+  await addDocument({
+    title: 'Stipend notes',
+    text: 'Stipend notes for managers.',
+    vector: vector({ 8: 1 }),
+    fileName: 'notes.txt',
+  });
+  await addDocument({
+    title: 'Stipend archive',
+    text: 'Stipend amounts from two years ago.',
+    vector: vector({ 9: 1 }),
+    uploadedAt: new Date(Date.now() - 400 * 24 * 3600 * 1000),
+  });
+  // Marker characters in extracted text must never reach a snippet.
+  await addDocument({
+    title: 'Stipend markers',
+    text: 'Stipend \u0002forged\u0003 highlight.',
+    vector: vector({ 11: 1 }),
   });
   // Another tenant's identical passage.
   await addDocument({
@@ -290,5 +347,80 @@ describe('filtered recall', () => {
       ).rows[0];
     });
     expect(after?.scan).toBe('off');
+  });
+});
+
+describe('filters', () => {
+  const stipend = (filters?: RetrievalFilters, limit = 50) =>
+    search(eng, { text: 'stipend', embedding: vector({ 7: 1 }), limit, filters });
+
+  it('by collection, before the limit', async () => {
+    expect(titles(await stipend({ collectionIds: [handbookA] }, 1))).toEqual(['Stipend handbook']);
+    expect(titles(await stipend({ collectionIds: [collectionA] }))).not.toContain(
+      'Stipend handbook',
+    );
+  });
+
+  it('by file type, from the file name', async () => {
+    expect(titles(await stipend({ fileTypes: ['txt'] }))).toEqual(['Stipend notes']);
+    expect(titles(await stipend({ fileTypes: ['pdf'] }))).toEqual(['Stipend handbook']);
+    const markdown = titles(await stipend({ fileTypes: ['md'] }));
+    expect(markdown).toContain('Stipend archive');
+    expect(markdown).not.toContain('Stipend notes');
+  });
+
+  it('by upload date of the current version', async () => {
+    const recent = titles(
+      await stipend({ updatedAfter: new Date(Date.now() - 30 * 24 * 3600 * 1000) }),
+    );
+    expect(recent).toContain('Stipend notes');
+    expect(recent).not.toContain('Stipend archive');
+  });
+
+  it('combined, and never past permissions', async () => {
+    expect(
+      titles(
+        await search(eng, {
+          filters: { collectionIds: [collectionA], fileTypes: ['md'] },
+        }),
+      ),
+    ).not.toContain('HR only');
+  });
+});
+
+describe('snippets', () => {
+  it('highlight the question’s terms', async () => {
+    const [top] = await search(eng);
+    expect(top?.documentTitle).toBe('Both lists');
+    const marked = (top?.highlights ?? []).map(([a, b]) => top?.snippet.slice(a, b).toLowerCase());
+    expect(marked).toEqual(expect.arrayContaining(['parental', 'leave']));
+    expect(marked.every((word) => /^(parent|parental|leave)$/.test(word ?? ''))).toBe(true);
+  });
+
+  it('start at the passage for a match by meaning only', async () => {
+    const vectorOnly = (await search(eng)).find((r) => r.documentTitle === 'Vector only');
+    expect(vectorOnly?.highlights).toEqual([]);
+    expect(vectorOnly?.snippet.startsWith('Caring for a newborn')).toBe(true);
+  });
+
+  it('never let marker characters from the text through', async () => {
+    const results = await search(eng, { text: 'stipend', embedding: vector({ 11: 1 }) });
+    const result = results.find((r) => r.documentTitle === 'Stipend markers');
+    const snippet = result?.snippet ?? '';
+    expect(snippet.includes('\u0002')).toBe(false);
+    expect(snippet.includes('\u0003')).toBe(false);
+    expect(result?.highlights.map(([a, b]) => snippet.slice(a, b))).toEqual(['Stipend']);
+  });
+});
+
+describe('parseHeadline', () => {
+  it('turns markers into ranges over plain text', () => {
+    expect(parseHeadline('a \u0002b\u0003 c \u0002dd\u0003')).toEqual({
+      snippet: 'a b c dd',
+      highlights: [
+        [2, 3],
+        [6, 8],
+      ],
+    });
   });
 });

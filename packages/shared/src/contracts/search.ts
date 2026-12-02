@@ -1,5 +1,10 @@
 import { z } from 'zod';
+import { UPLOAD_FILE_TYPES, UploadFileType } from '../documents.js';
 import { defineEndpoint } from './define.js';
+
+export const searchFileTypeSchema = z.enum(
+  Object.keys(UPLOAD_FILE_TYPES) as [UploadFileType, ...UploadFileType[]],
+);
 
 /** Most candidates one retrieval returns (MAX_RETRIEVAL_LIMIT in packages/db). */
 export const MAX_SEARCH_RESULTS = 50;
@@ -18,6 +23,13 @@ export const searchCandidateSchema = z.object({
   pageEnd: z.number().int().nullable(),
   charStart: z.number().int().min(0),
   charEnd: z.number().int().min(0),
+  /** File name and upload time of the version searched (the document's current one). */
+  fileName: z.string(),
+  updatedAt: z.iso.datetime(),
+  /** Short plain-text fragments of the passage around the question's terms. */
+  snippet: z.string(),
+  /** `[start, end)` character ranges of `snippet` that matched the question's terms. */
+  highlights: z.array(z.tuple([z.number().int().min(0), z.number().int().min(0)])),
   /** Reciprocal Rank Fusion score; higher is better. */
   score: z.number(),
   /** 1-based rank in the vector list, or null if it wasn't in it. */
@@ -37,6 +49,11 @@ export const searchEndpoints = {
     body: z.object({
       query: z.string().trim().min(1, 'Enter a question').max(500),
       limit: z.number().int().min(1).max(MAX_SEARCH_RESULTS).default(40),
+      // Applied inside the retrieval query, like permissions.
+      collectionIds: z.array(z.uuid()).max(20).optional(),
+      fileTypes: z.array(searchFileTypeSchema).max(4).optional(),
+      /** Only documents whose current version was uploaded at or after this time. */
+      updatedAfter: z.iso.datetime().optional(),
     }),
     response: z.object({ results: z.array(searchCandidateSchema) }),
     // A search changes nothing; POST keeps questions out of URLs and access logs.

@@ -12,9 +12,6 @@ const minRole = (name: DevMockName): WorkspaceRole =>
 
 type Response<N extends DevMockName> = EndpointResponse<(typeof devMocks)[N]>;
 
-// Titles for canned search results until search is real (Phase 3).
-const searchTitles = ['Employee handbook 2026', 'Security policy', 'Travel and expenses policy'];
-
 const evalRuns: Response<'listEvalRuns'>['items'] = [
   { name: 'Baseline: vector only', recallAt10: 0.71 },
   { name: 'Hybrid search', recallAt10: 0.82 },
@@ -54,20 +51,6 @@ export class DevMocksController {
           snippet: 'Access to documents follows workspace roles and group sharing.',
         },
       ],
-    };
-  }
-
-  @Endpoint(devMocks.search)
-  @Roles(minRole('search'))
-  search(@Input() { query }: ValidatedInput<typeof devMocks.search>): Response<'search'> {
-    return {
-      items: searchTitles.map((title, i) => ({
-        number: i + 1,
-        documentTitle: title,
-        page: i + 1,
-        snippet: `…a passage from "${title}" that mentions ${query.q}…`,
-      })),
-      nextCursor: null,
     };
   }
 

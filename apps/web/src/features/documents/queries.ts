@@ -64,15 +64,16 @@ export function useDocumentChunks(
   documentId: string,
   versionId: string | undefined,
   enabled: boolean,
+  fromIndex?: number,
 ) {
   const keys = useKeys();
   return useInfiniteQuery({
-    queryKey: [...keys.documents, 'chunks', documentId, versionId ?? 'current'],
+    queryKey: [...keys.documents, 'chunks', documentId, versionId ?? 'current', fromIndex ?? 0],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       browserApi(documentEndpoints.listChunks, {
         params: { documentId },
-        query: { limit: PAGE_SIZE, cursor: pageParam, versionId },
+        query: { limit: PAGE_SIZE, cursor: pageParam, versionId, fromIndex },
       }),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     enabled,

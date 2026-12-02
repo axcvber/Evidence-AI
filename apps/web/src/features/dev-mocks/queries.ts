@@ -17,14 +17,6 @@ export function useMockAsk() {
   });
 }
 
-export function useMockSearch(q: string) {
-  return useQuery({
-    queryKey: useKey('search', q),
-    queryFn: () => browserApi(devMocks.search, { query: { q } }),
-    enabled: q.trim().length > 0,
-  });
-}
-
 export function useMockEvalRuns(enabled: boolean) {
   return useQuery({
     queryKey: useKey('evals'),

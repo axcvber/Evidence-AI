@@ -20,7 +20,7 @@ import {
 } from '@evidence/shared';
 import { Inject, Injectable } from '@nestjs/common';
 import { Queue } from 'bullmq';
-import { and, asc, desc, eq, gt, SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, SQL, sql } from 'drizzle-orm';
 import { decodeCursor, toPage } from '../common/cursor.js';
 import { INGESTION } from '../queue/queue.module.js';
 import { TenantDb } from '../tenancy/tenant-db.js';
@@ -164,7 +164,12 @@ export class DocumentQueriesService {
   async chunks(
     actor: Actor,
     documentId: string,
-    query: { limit: number; cursor?: string | undefined; versionId?: string | undefined },
+    query: {
+      limit: number;
+      cursor?: string | undefined;
+      versionId?: string | undefined;
+      fromIndex?: number | undefined;
+    },
   ): Promise<Page<DocumentChunk>> {
     await this.assertReadable(actor, documentId);
     const tx = this.tenantDb.tx;
@@ -200,6 +205,7 @@ export class DocumentQueriesService {
           eq(chunks.versionId, versionId),
           eq(chunks.documentId, documentId),
           after === undefined || Number.isNaN(after) ? undefined : gt(chunks.chunkIndex, after),
+          query.fromIndex === undefined ? undefined : gte(chunks.chunkIndex, query.fromIndex),
         ),
       )
       .orderBy(asc(chunks.chunkIndex))

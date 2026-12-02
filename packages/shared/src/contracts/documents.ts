@@ -151,6 +151,8 @@ export const documentEndpoints = {
     query: cursorQuerySchema.extend({
       /** Any version of the document, e.g. an older one kept for audit. Default: the current. */
       versionId: z.uuid().optional(),
+      /** Start at this passage (0-based index), e.g. one a search result points to. */
+      fromIndex: z.coerce.number().int().min(0).optional(),
     }),
     response: cursorPageSchema(documentChunkSchema),
   }),

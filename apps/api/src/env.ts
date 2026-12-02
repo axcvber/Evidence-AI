@@ -55,6 +55,9 @@ export const apiEnvSchema = serverEnvSchema
     // Embeds search questions (text-embedding-3-small, the model the worker indexes with).
     // Without it, outside production, search answers 503.
     OPENAI_API_KEY: z.string().startsWith('sk-').optional(),
+    // `fake`: deterministic hash vectors, no network or cost, for e2e runs and offline
+    // development; it takes precedence over OPENAI_API_KEY and is refused in production.
+    EMBEDDINGS_PROVIDER: z.enum(['openai', 'fake']).default('openai'),
 
     // Password of the demo accounts made by `pnpm db:seed`; required to run it in production.
     DEMO_SEED_PASSWORD: z.string().min(MIN_PASSWORD_LENGTH).optional(),
@@ -108,6 +111,13 @@ export const apiEnvSchema = serverEnvSchema
     }
     if (env.NODE_ENV === 'production' && !env.OPENAI_API_KEY) {
       ctx.addIssue({ code: 'custom', path: ['OPENAI_API_KEY'], message: 'Required in production' });
+    }
+    if (env.NODE_ENV === 'production' && env.EMBEDDINGS_PROVIDER === 'fake') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['EMBEDDINGS_PROVIDER'],
+        message: 'Fake embeddings cannot run in production',
+      });
     }
     if (env.NODE_ENV === 'production' && !env.CLIENT_IP_HEADER) {
       ctx.addIssue({

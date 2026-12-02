@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { createFakeEmbedder } from '@evidence/ai';
+import { createFakeEmbedder, createFakeReranker } from '@evidence/ai';
 import { createDb } from '@evidence/db';
 import type { SearchCandidate } from '@evidence/shared';
 import { sql } from 'drizzle-orm';
@@ -26,6 +26,8 @@ let collectionId: string;
 const owner = createDb(testEnv.TEST_DATABASE_OWNER_URL, { max: 1 });
 // The same fake embedder the test app uses: same text, same vector.
 const embedder = createFakeEmbedder();
+// The app's reranker, so tests can see its calls and make it fail.
+const reranker = createFakeReranker();
 const QUERY = 'parental leave';
 
 async function vectorOf(text: string): Promise<string> {
@@ -60,7 +62,7 @@ async function addDocument(title: string, text: string, vector: string, groupId?
 const search = (agent: Agent, body: object) => agent.post('/api/search').send(body);
 
 beforeAll(async () => {
-  t = await createTestApp();
+  t = await createTestApp({ reranker });
   ownerAgent = await signUpVerified(t.server, t.emails, uniqueEmail('search-owner'));
   tenantId = await createWorkspace(ownerAgent, 'Search', uniqueSlug('search'));
   await expectSignedIn(ownerAgent);
@@ -180,6 +182,52 @@ describe('POST /search', () => {
     }
   });
 
+  it('reranks the candidates and records the call', async () => {
+    reranker.calls.length = 0;
+    const res = await search(viewer.agent, { query: 'paid monthly', limit: 2 }).expect(200);
+    const body = res.body as { results: SearchCandidate[]; reranked: boolean };
+
+    expect(body.reranked).toBe(true);
+    // The fake reranker scores by shared words: "Expenses are paid monthly." wins.
+    expect(body.results[0]).toMatchObject({ documentTitle: 'Expenses', rerankRank: 1 });
+    expect(body.results.map((r) => r.rerankRank)).toEqual([1, 2]);
+    const scores = body.results.map((r) => r.rerankScore ?? -1);
+    expect(scores).toEqual([...scores].sort((a, b) => b - a));
+    // It chose from up to 50 retrieved candidates (here every readable one) and kept 2.
+    expect(reranker.calls).toHaveLength(1);
+    expect(reranker.calls[0]?.topN).toBe(2);
+    expect(reranker.calls[0]?.documents.some((d) => d.includes('Salary bands'))).toBe(false);
+
+    const { rows } = await owner.db.execute<{ metadata: Record<string, unknown> }>(sql`
+      select metadata from usage_events
+      where tenant_id = ${tenantId} and operation = 'search.rerank'
+        and user_id = ${viewer.userId}
+      order by created_at desc limit 1`);
+    expect(rows[0]?.metadata).toMatchObject({ searchUnits: 1 });
+    expect(rows[0]?.metadata.documents).toBeGreaterThan(0);
+  });
+
+  it('keeps the hybrid order when reranking is turned off', async () => {
+    reranker.calls.length = 0;
+    const res = await search(viewer.agent, { query: QUERY, rerank: false }).expect(200);
+    const body = res.body as { results: SearchCandidate[]; reranked: boolean };
+    expect(body.reranked).toBe(false);
+    expect(body.results[0]).toMatchObject({ rerankScore: null, rerankRank: null });
+    expect(reranker.calls).toHaveLength(0);
+  });
+
+  it('falls back to the hybrid order when the reranker fails', async () => {
+    reranker.fail = new Error('429 rate limited');
+    try {
+      const res = await search(viewer.agent, { query: QUERY }).expect(200);
+      const body = res.body as { results: SearchCandidate[]; reranked: boolean };
+      expect(body.reranked).toBe(false);
+      expect(body.results[0]).toMatchObject({ documentTitle: 'Leave policy', rerankRank: null });
+    } finally {
+      reranker.fail = null;
+    }
+  });
+
   it('needs a session and an active workspace', async () => {
     await request(t.server).post('/api/search').send({ query: QUERY }).expect(401);
     const loner = await signUpVerified(t.server, t.emails, uniqueEmail('search-loner'));
@@ -200,6 +248,22 @@ describe('POST /search without an embedding provider', () => {
       await owner.db.execute(sql`delete from tenants where id = ${bareTenant}`);
     } finally {
       await bare.app.close();
+    }
+  });
+});
+
+describe('POST /search without a reranker', () => {
+  it('returns the hybrid order', async () => {
+    const plain = await createTestApp({ reranker: null });
+    try {
+      const agent = await signUpVerified(plain.server, plain.emails, uniqueEmail('search-plain'));
+      const plainTenant = await createWorkspace(agent, 'Plain', uniqueSlug('plain'));
+      await expectSignedIn(agent);
+      const res = await search(agent, { query: QUERY }).expect(200);
+      expect(res.body).toEqual({ results: [], reranked: false });
+      await owner.db.execute(sql`delete from tenants where id = ${plainTenant}`);
+    } finally {
+      await plain.app.close();
     }
   });
 });

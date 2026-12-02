@@ -59,6 +59,19 @@ export const apiEnvSchema = serverEnvSchema
     // development; it takes precedence over OPENAI_API_KEY and is refused in production.
     EMBEDDINGS_PROVIDER: z.enum(['openai', 'fake']).default('openai'),
 
+    // Reranking of search candidates (step 3.3). An empty value counts as unset.
+    COHERE_API_KEY: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().min(1).optional(),
+    ),
+    // cohere | fake | none; defaults to cohere when COHERE_API_KEY is set, else none. Search
+    // works without a reranker (hybrid order), so nothing here is required in production.
+    RERANKER: z.enum(['cohere', 'fake', 'none']).optional(),
+    COHERE_RERANK_MODEL: z.string().min(1).default('rerank-v4.0-pro'),
+    // Recorded in usage_events. Trial keys are free (0); set the price of your plan when you
+    // move to a production key.
+    RERANK_USD_PER_1K_SEARCHES: z.coerce.number().min(0).default(0),
+
     // Password of the demo accounts made by `pnpm db:seed`; required to run it in production.
     DEMO_SEED_PASSWORD: z.string().min(MIN_PASSWORD_LENGTH).optional(),
 
@@ -117,6 +130,20 @@ export const apiEnvSchema = serverEnvSchema
         code: 'custom',
         path: ['EMBEDDINGS_PROVIDER'],
         message: 'Fake embeddings cannot run in production',
+      });
+    }
+    if (env.NODE_ENV === 'production' && env.RERANKER === 'fake') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['RERANKER'],
+        message: 'The fake reranker cannot run in production',
+      });
+    }
+    if (env.RERANKER === 'cohere' && !env.COHERE_API_KEY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['COHERE_API_KEY'],
+        message: 'Required when RERANKER is cohere',
       });
     }
     if (env.NODE_ENV === 'production' && !env.CLIENT_IP_HEADER) {
@@ -182,4 +209,11 @@ export function emailTransport(
 
 export function devMocksEnabled(env: Pick<ApiEnv, 'NODE_ENV' | 'DEV_MOCKS_ENABLED'>): boolean {
   return env.NODE_ENV !== 'production' && (env.DEV_MOCKS_ENABLED ?? true);
+}
+
+/** Which reranker search uses: RERANKER if set, else Cohere when a key is configured. */
+export function rerankerKind(
+  env: Pick<ApiEnv, 'RERANKER' | 'COHERE_API_KEY'>,
+): 'cohere' | 'fake' | 'none' {
+  return env.RERANKER ?? (env.COHERE_API_KEY ? 'cohere' : 'none');
 }

@@ -30,6 +30,10 @@ export interface MeteredOutcome<T> {
   value: T;
   inputTokens: number;
   outputTokens?: number;
+  /** The call's cost when it isn't priced by tokens (e.g. rerank, billed per search). */
+  costUsd?: number;
+  /** Known only after the call (e.g. units billed); merged into the context's metadata. */
+  metadata?: Record<string, unknown>;
 }
 
 /**
@@ -72,7 +76,8 @@ export async function meteredCall<T>(
   const outcome = await call();
   const latencyMs = Math.round(performance.now() - started);
 
-  const costUsd = inputCostUsd(context.provider, context.model, outcome.inputTokens);
+  const costUsd =
+    outcome.costUsd ?? inputCostUsd(context.provider, context.model, outcome.inputTokens);
   await withTenantContext(
     db,
     { tenantId: context.tenantId, userId: context.userId ?? undefined },
@@ -87,7 +92,7 @@ export async function meteredCall<T>(
         outputTokens: outcome.outputTokens ?? 0,
         costUsd: costUsd.toFixed(6),
         latencyMs,
-        metadata: context.metadata ?? {},
+        metadata: { ...context.metadata, ...outcome.metadata },
       }),
   );
   return outcome.value;

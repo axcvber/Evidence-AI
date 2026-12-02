@@ -72,6 +72,16 @@ describe('meteredCall', () => {
     expect(event?.latency_ms).toBeGreaterThanOrEqual(0);
   });
 
+  it('records an explicit cost for calls not priced by tokens (e.g. rerank)', async () => {
+    const value = await meteredCall(app.db, context(0.004), () =>
+      Promise.resolve({ value: 'ranked', inputTokens: 0, costUsd: 0.004 }),
+    );
+    expect(value).toBe('ranked');
+    const [event] = await events(tenant);
+    expect(event).toMatchObject({ input_tokens: 0 });
+    expect(Number(event?.cost_usd)).toBeCloseTo(0.004, 6);
+  });
+
   it('refuses a call that would exceed the monthly limit, and records nothing', async () => {
     await spend(tenant, 0.95);
     let called = false;

@@ -56,6 +56,8 @@ export function apiEnv(): Record<string, string> {
     DEV_MOCKS_ENABLED: 'true',
     // Search embeds questions with hash vectors: never OpenAI, even when apps/api/.env has a key.
     EMBEDDINGS_PROVIDER: 'fake',
+    // and reranks with a deterministic fake: never Cohere, even when apps/api/.env has a key.
+    RERANKER: 'fake',
     API_DOCS_ENABLED: 'false',
   };
 }

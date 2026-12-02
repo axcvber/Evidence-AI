@@ -36,6 +36,9 @@ export const searchCandidateSchema = z.object({
   semanticRank: z.number().int().min(1).nullable(),
   /** 1-based rank in the keyword list, or null if it wasn't in it. */
   keywordRank: z.number().int().min(1).nullable(),
+  /** The reranker's relevance score and 1-based rank; null when results weren't reranked. */
+  rerankScore: z.number().nullable(),
+  rerankRank: z.number().int().min(1).nullable(),
 });
 
 export type SearchCandidate = z.output<typeof searchCandidateSchema>;
@@ -54,8 +57,14 @@ export const searchEndpoints = {
       fileTypes: z.array(searchFileTypeSchema).max(4).optional(),
       /** Only documents whose current version was uploaded at or after this time. */
       updatedAfter: z.iso.datetime().optional(),
+      /** Rerank the candidates (when a reranker is configured); false keeps the hybrid order. */
+      rerank: z.boolean().default(true),
     }),
-    response: z.object({ results: z.array(searchCandidateSchema) }),
+    response: z.object({
+      results: z.array(searchCandidateSchema),
+      /** False when no reranker is configured, it was turned off, or it failed (hybrid order). */
+      reranked: z.boolean(),
+    }),
     // A search changes nothing; POST keeps questions out of URLs and access logs.
     status: 200,
   }),

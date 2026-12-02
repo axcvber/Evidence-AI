@@ -3,7 +3,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { OutboxEmailSender } from '../src/email/outbox-email-sender.js';
-import { emailTransport, socialProviderCredentials } from '../src/env.js';
+import { emailTransport, rerankerKind, socialProviderCredentials } from '../src/env.js';
 import { testApiEnv } from './support/env.js';
 
 describe('API env', () => {
@@ -57,6 +57,24 @@ describe('API env', () => {
       }),
     ).toThrow(/EMBEDDINGS_PROVIDER/);
     expect(testApiEnv({ EMBEDDINGS_PROVIDER: 'fake' }).EMBEDDINGS_PROVIDER).toBe('fake');
+  });
+
+  it('picks the reranker: Cohere when a key is set, never fake in production', () => {
+    expect(rerankerKind(testApiEnv({ COHERE_API_KEY: 'test-key', RERANKER: undefined }))).toBe(
+      'cohere',
+    );
+    expect(rerankerKind(testApiEnv({ COHERE_API_KEY: '', RERANKER: undefined }))).toBe('none');
+    expect(rerankerKind(testApiEnv({ COHERE_API_KEY: 'test-key', RERANKER: 'none' }))).toBe('none');
+    expect(() => testApiEnv({ COHERE_API_KEY: '', RERANKER: 'cohere' })).toThrow(/COHERE_API_KEY/);
+    expect(() =>
+      testApiEnv({
+        NODE_ENV: 'production',
+        RESEND_API_KEY: 're_test',
+        CLIENT_IP_HEADER: 'x-forwarded-for',
+        OPENAI_API_KEY: 'sk-test',
+        RERANKER: 'fake',
+      }),
+    ).toThrow(/RERANKER/);
   });
 
   it('requires an explicit client IP header in production', () => {

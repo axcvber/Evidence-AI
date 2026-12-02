@@ -1,4 +1,4 @@
-import type { Embedder } from '@evidence/ai';
+import type { Embedder, Reranker } from '@evidence/ai';
 import { DynamicModule, Module } from '@nestjs/common';
 import { AuthModule } from './auth/auth.module.js';
 import { ContractsModule } from './contracts/contracts.module.js';
@@ -12,6 +12,7 @@ import {
   authRateLimitEnabled,
   devMocksEnabled,
   emailTransport,
+  rerankerKind,
   socialProviderCredentials,
 } from './env.js';
 import { GroupsModule } from './groups/groups.module.js';
@@ -29,11 +30,13 @@ export interface AppModuleOptions {
   emailSender?: EmailSender;
   /** Replaces the OpenAI query embedder, e.g. with createFakeEmbedder() in tests. */
   embedder?: Embedder;
+  /** Replaces the configured reranker (null: none), e.g. with createFakeReranker() in tests. */
+  reranker?: Reranker | null;
 }
 
 @Module({})
 export class AppModule {
-  static register({ env, emailSender, embedder }: AppModuleOptions): DynamicModule {
+  static register({ env, emailSender, embedder, reranker }: AppModuleOptions): DynamicModule {
     return {
       module: AppModule,
       imports: [
@@ -78,6 +81,13 @@ export class AppModule {
           openAiApiKey: env.OPENAI_API_KEY,
           fake: env.EMBEDDINGS_PROVIDER === 'fake',
           embedder,
+          reranker: {
+            kind: rerankerKind(env),
+            cohereApiKey: env.COHERE_API_KEY,
+            cohereModel: env.COHERE_RERANK_MODEL,
+            usdPer1kSearches: env.RERANK_USD_PER_1K_SEARCHES,
+          },
+          rerankerOverride: reranker,
         }),
         ...(devMocksEnabled(env) ? [DevMocksModule] : []),
       ],

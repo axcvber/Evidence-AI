@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { Server } from 'node:http';
-import { createFakeEmbedder, Embedder } from '@evidence/ai';
+import { createFakeEmbedder, createFakeReranker, Embedder, Reranker } from '@evidence/ai';
 import { Type } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
@@ -26,6 +26,8 @@ export async function createTestApp(
     emails?: MemoryEmailSender;
     /** Defaults to a fake embedder, so tests never call OpenAI; null means none configured. */
     embedder?: Embedder | null;
+    /** Defaults to a fake reranker, so tests never call Cohere; null means none configured. */
+    reranker?: Reranker | null;
   } = {},
 ): Promise<TestApp> {
   const emails = options.emails ?? new MemoryEmailSender();
@@ -37,6 +39,7 @@ export async function createTestApp(
         emailSender: emails,
         embedder:
           options.embedder === null ? undefined : (options.embedder ?? createFakeEmbedder()),
+        reranker: options.reranker === undefined ? createFakeReranker() : options.reranker,
       }),
     ],
     controllers: options.controllers ?? [],

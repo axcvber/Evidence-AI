@@ -16,10 +16,10 @@ export class SearchController {
   constructor(private readonly search: SearchService) {}
 
   @Endpoint(searchEndpoints.search)
-  async retrieve(
+  retrieve(
     @Req() request: AuthenticatedRequest,
     @Input() { body }: ValidatedInput<typeof searchEndpoints.search>,
   ): Promise<EndpointResponse<typeof searchEndpoints.search>> {
-    return { results: await this.search.retrieve(actorOf(request), body) };
+    return this.search.retrieve(actorOf(request), body);
   }
 }

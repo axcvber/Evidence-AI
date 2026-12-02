@@ -46,7 +46,7 @@ One PostgreSQL database holds documents, vectors, permissions and eval results, 
 | Parsing | unpdf + mammoth in Node; optional Docling sidecar for tables and scans | Stays in TypeScript; the sidecar handles tables and scans |
 | Embeddings | OpenAI text-embedding-3-small (Cohere or Voyage as a comparison) | Behind an interface so you can benchmark models in evals |
 | Reranker | Cohere Rerank | The single biggest quality lift after hybrid search |
-| LLM | AI SDK Core with a provider registry: OpenAI, Anthropic, Google and others | Model chosen per workspace in settings; automatic fallback to a second provider on errors; the same eval set compares providers |
+| LLM | AI SDK Core with a provider registry: OpenAI, Google and xAI (Grok) | Model chosen per workspace in settings; automatic fallback to a second provider on errors; the same eval set compares providers |
 | LLM observability | Langfuse (open source, self-hostable) | Traces per question: retrieval, rerank, prompt, tokens, cost, latency |
 | Errors / metrics | Sentry + OpenTelemetry | Standard production signals beside the AI traces |
 | Testing | Vitest, Playwright, plus the eval runner | Unit, end-to-end and quality regression in CI |
@@ -119,7 +119,7 @@ The MVP is the complete core loop: upload, search, cited answer, eval. v1 comple
 | Permissions | Workspace-wide or group-restricted documents | Per-user sharing, access-review page, audit log | Inherited permissions from connected sources |
 | Search | Hybrid search with filters (collection, type, date) | Reranking, highlighted snippets, search analytics | Semantic "similar documents" |
 | Chat | Streaming answers with numbered citations; follow-ups | Citation side panel jumping to the exact page and span; "not found" answers; unsupported-claim flags | Multi-step agentic search for complex questions |
-| Models | OpenAI and Anthropic behind one provider interface, chosen in settings | Per-workspace model choice, automatic fallback, side-by-side model evals | Self-hosted or Bedrock models |
+| Models | OpenAI, Google and xAI behind one provider interface, chosen in settings | Per-workspace model choice, automatic fallback, side-by-side model evals | Self-hosted or Bedrock models |
 | Quality | Eval runner, dataset editor, results page | Experiment comparison, CI quality gate, feedback-to-eval | LLM-judge calibration against human labels |
 | Operations | Traces in Langfuse, cost and latency per answer, rate limits, monthly cost limit per workspace | Usage dashboard per workspace, warning at 80% of the cost limit | Per-user quotas and budget alerts by email |
 

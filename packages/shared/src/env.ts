@@ -40,6 +40,8 @@ export const serverEnvSchema = z.object({
   LANGFUSE_BASE_URL: httpUrl,
   LANGFUSE_PUBLIC_KEY: z.string().startsWith('pk-lf-'),
   LANGFUSE_SECRET_KEY: z.string().startsWith('sk-lf-'),
+  // Traces of AI calls go to Langfuse unless this is false (e2e turns it off).
+  LANGFUSE_ENABLED: z.stringbool().optional(),
 });
 
 export type ServerEnv = z.output<typeof serverEnvSchema>;

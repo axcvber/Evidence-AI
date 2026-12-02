@@ -42,6 +42,7 @@ export function createCohereReranker(options: {
         maxRetries: 0,
         abortSignal: AbortSignal.timeout(TIMEOUT_MS),
         providerOptions: { cohere: { maxTokensPerDoc: MAX_TOKENS_PER_DOC } },
+        experimental_telemetry: { isEnabled: true, functionId: 'search.rerank' },
       });
       return {
         ranking: result.ranking.map((item) => ({ index: item.originalIndex, score: item.score })),

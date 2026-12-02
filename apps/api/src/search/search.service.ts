@@ -1,5 +1,5 @@
 import type { Embedder, Reranker } from '@evidence/ai';
-import { CostLimitExceededError, embedQuery, rerankForTenant } from '@evidence/ai';
+import { CostLimitExceededError, embedQuery, rerankForTenant, withTrace } from '@evidence/ai';
 import type { Database, RetrievalCandidate } from '@evidence/db';
 import { hybridSearch, loadUserPrincipals } from '@evidence/db';
 import type {
@@ -60,7 +60,17 @@ export class SearchService {
     @Inject(RERANKER) private readonly reranker: Reranker | null,
   ) {}
 
-  async retrieve(actor: Actor, input: SearchInput): Promise<SearchOutput> {
+  /** One search, as one Langfuse trace (its embedding and rerank calls are the children). */
+  retrieve(actor: Actor, input: SearchInput): Promise<SearchOutput> {
+    return withTrace(
+      'search',
+      { ...actor, input: { query: input.query, limit: input.limit, rerank: input.rerank } },
+      () => this.run(actor, input),
+      (output) => ({ results: output.results.length, reranked: output.reranked }),
+    );
+  }
+
+  private async run(actor: Actor, input: SearchInput): Promise<SearchOutput> {
     if (!this.embedder) throw new SearchNotConfiguredError();
     const { query, limit } = input;
     const principals = await loadUserPrincipals(this.tenantDb.tx, actor.userId);

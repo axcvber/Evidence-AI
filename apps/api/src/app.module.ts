@@ -1,5 +1,6 @@
-import type { Embedder, Reranker } from '@evidence/ai';
-import { DynamicModule, Module } from '@nestjs/common';
+import type { Embedder, RegistryProvider, Reranker, Tracing } from '@evidence/ai';
+import type { ChatProvider } from '@evidence/shared';
+import { BeforeApplicationShutdown, DynamicModule, Module } from '@nestjs/common';
 import { AuthModule } from './auth/auth.module.js';
 import { ContractsModule } from './contracts/contracts.module.js';
 import { DatabaseModule } from './database/database.module.js';
@@ -23,6 +24,7 @@ import { RedisModule } from './redis/redis.module.js';
 import { SearchModule } from './search/search.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
+import { WorkspaceSettingsModule } from './workspace-settings/workspace-settings.module.js';
 
 export interface AppModuleOptions {
   env: ApiEnv;
@@ -32,13 +34,36 @@ export interface AppModuleOptions {
   embedder?: Embedder;
   /** Replaces the configured reranker (null: none), e.g. with createFakeReranker() in tests. */
   reranker?: Reranker | null;
+  /** Replaces the real chat providers, e.g. with createFakeChatProviders() in tests. */
+  chatProviders?: Partial<Record<ChatProvider, RegistryProvider>>;
+  /** Langfuse tracing from main.ts, flushed when the app shuts down. */
+  tracing?: Tracing | null;
 }
+
+/**
+ * Sends the spans still buffered when the app shuts down. It must run inside Nest's shutdown
+ * hooks: after closing the app, `enableShutdownHooks` re-sends the signal and the process dies,
+ * so a flush started after `app.close()` would be cut off.
+ */
+const tracingShutdown = (tracing: Tracing): BeforeApplicationShutdown => ({
+  beforeApplicationShutdown: () => tracing.shutdown(),
+});
 
 @Module({})
 export class AppModule {
-  static register({ env, emailSender, embedder, reranker }: AppModuleOptions): DynamicModule {
+  static register({
+    env,
+    emailSender,
+    embedder,
+    reranker,
+    chatProviders,
+    tracing,
+  }: AppModuleOptions): DynamicModule {
     return {
       module: AppModule,
+      providers: tracing
+        ? [{ provide: 'TRACING_SHUTDOWN', useValue: tracingShutdown(tracing) }]
+        : [],
       imports: [
         DatabaseModule.forRoot({ url: env.DATABASE_URL }),
         RedisModule.forRoot({ url: env.REDIS_URL }),
@@ -88,6 +113,14 @@ export class AppModule {
             usdPer1kSearches: env.RERANK_USD_PER_1K_SEARCHES,
           },
           rerankerOverride: reranker,
+        }),
+        WorkspaceSettingsModule.forRoot({
+          keys: {
+            openaiApiKey: env.OPENAI_API_KEY,
+            googleApiKey: env.GOOGLE_GENERATIVE_AI_API_KEY,
+            xaiApiKey: env.XAI_API_KEY,
+          },
+          providers: chatProviders,
         }),
         ...(devMocksEnabled(env) ? [DevMocksModule] : []),
       ],

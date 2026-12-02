@@ -58,6 +58,8 @@ export function apiEnv(): Record<string, string> {
     EMBEDDINGS_PROVIDER: 'fake',
     // and reranks with a deterministic fake: never Cohere, even when apps/api/.env has a key.
     RERANKER: 'fake',
+    // No traces from test runs in the local Langfuse.
+    LANGFUSE_ENABLED: 'false',
     API_DOCS_ENABLED: 'false',
   };
 }

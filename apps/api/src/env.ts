@@ -10,6 +10,12 @@ const emailSender = z.string().refine((value) => {
   return z.email().safeParse(address).success;
 }, 'Use "address@domain" or "Name <address@domain>"');
 
+/** An API key that may be left empty in the env file (empty counts as unset). */
+const optionalKey = z.preprocess(
+  (value) => (value === '' ? undefined : value),
+  z.string().min(1).optional(),
+);
+
 export const apiEnvSchema = serverEnvSchema
   .extend({
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
@@ -60,10 +66,11 @@ export const apiEnvSchema = serverEnvSchema
     EMBEDDINGS_PROVIDER: z.enum(['openai', 'fake']).default('openai'),
 
     // Reranking of search candidates (step 3.3). An empty value counts as unset.
-    COHERE_API_KEY: z.preprocess(
-      (value) => (value === '' ? undefined : value),
-      z.string().min(1).optional(),
-    ),
+    COHERE_API_KEY: optionalKey,
+    // Chat models (step 3.4): a provider is offered only when its key is set. OpenAI uses
+    // OPENAI_API_KEY above.
+    GOOGLE_GENERATIVE_AI_API_KEY: optionalKey,
+    XAI_API_KEY: optionalKey,
     // cohere | fake | none; defaults to cohere when COHERE_API_KEY is set, else none. Search
     // works without a reranker (hybrid order), so nothing here is required in production.
     RERANKER: z.enum(['cohere', 'fake', 'none']).optional(),

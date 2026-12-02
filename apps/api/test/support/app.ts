@@ -1,6 +1,14 @@
 import 'reflect-metadata';
 import { Server } from 'node:http';
-import { createFakeEmbedder, createFakeReranker, Embedder, Reranker } from '@evidence/ai';
+import {
+  createFakeChatProviders,
+  createFakeEmbedder,
+  createFakeReranker,
+  Embedder,
+  RegistryProvider,
+  Reranker,
+} from '@evidence/ai';
+import type { ChatProvider } from '@evidence/shared';
 import { Type } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
@@ -28,6 +36,8 @@ export async function createTestApp(
     embedder?: Embedder | null;
     /** Defaults to a fake reranker, so tests never call Cohere; null means none configured. */
     reranker?: Reranker | null;
+    /** Defaults to fake providers for every chat model, so tests never call a provider. */
+    chatProviders?: Partial<Record<ChatProvider, RegistryProvider>>;
   } = {},
 ): Promise<TestApp> {
   const emails = options.emails ?? new MemoryEmailSender();
@@ -40,6 +50,7 @@ export async function createTestApp(
         embedder:
           options.embedder === null ? undefined : (options.embedder ?? createFakeEmbedder()),
         reranker: options.reranker === undefined ? createFakeReranker() : options.reranker,
+        chatProviders: options.chatProviders ?? createFakeChatProviders().providers,
       }),
     ],
     controllers: options.controllers ?? [],

@@ -4,6 +4,7 @@ export * from './contracts/index.js';
 export * from './documents.js';
 export * from './env.js';
 export * from './jobs.js';
+export * from './models.js';
 export * from './principals.js';
 export * from './roles.js';
 export * from './routes.js';

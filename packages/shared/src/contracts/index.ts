@@ -5,3 +5,4 @@ export * from './dev-mocks.js';
 export * from './documents.js';
 export * from './groups.js';
 export * from './search.js';
+export * from './workspace-settings.js';

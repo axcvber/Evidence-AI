@@ -1,5 +1,6 @@
 import { INGEST_DOCUMENT_JOB, INGESTION_QUEUE } from '@evidence/shared';
 import { Logger } from '@nestjs/common';
+import { withTrace } from '@evidence/ai';
 import { Job, Queue, Worker } from 'bullmq';
 import type { Redis } from 'ioredis';
 import { IngestionDeps, markExhausted, processIngestJob } from './ingestion.processor.js';
@@ -38,9 +39,21 @@ export function createIngestionWorker(
     INGESTION_QUEUE,
     async (job) => {
       if (job.name !== INGEST_DOCUMENT_JOB) throw new Error(`Unknown job ${job.name}`);
-      const outcome = await processIngestJob(
-        { ...deps, onProgress: (progress) => job.updateProgress(progress) },
-        job.data,
+      // One Langfuse trace per job; the payload is validated inside processIngestJob.
+      const data = job.data as { tenantId?: unknown; actorUserId?: unknown; versionId?: unknown };
+      const outcome = await withTrace(
+        'ingest-document',
+        {
+          tenantId: typeof data.tenantId === 'string' ? data.tenantId : 'unknown',
+          userId: typeof data.actorUserId === 'string' ? data.actorUserId : undefined,
+          input: { versionId: data.versionId, attempt: job.attemptsMade + 1 },
+        },
+        () =>
+          processIngestJob(
+            { ...deps, onProgress: (progress) => job.updateProgress(progress) },
+            job.data,
+          ),
+        (result) => result,
       );
       if (outcome.status === 'skipped') {
         logger.log(`Job ${job.id ?? '?'} skipped: ${outcome.reason}`);

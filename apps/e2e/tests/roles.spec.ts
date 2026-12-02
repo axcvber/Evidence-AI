@@ -53,6 +53,11 @@ for (const role of roles) {
     await expect(page.getByRole('button', { name: 'Delete this workspace' })).toHaveCount(
       role === 'owner' ? 1 : 0,
     );
+    // Every member sees which model answers; admins and owners can change it.
+    await expect(page.getByText('AI model', { exact: true })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'AI model' })).toHaveCount(
+      atLeast(role, 'admin') ? 1 : 0,
+    );
 
     await page.goto('/w/acme-dev/settings/groups');
     await expect(page.getByRole('button', { name: 'New group' })).toHaveCount(

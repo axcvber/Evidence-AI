@@ -6,3 +6,16 @@ allowBuilds:
   '@scarf/scarf': false
   esbuild: false
   msgpackr-extract: false
+peerDependencyRules:
+  allowedVersions:
+    # The workspace has one @opentelemetry/api, 1.10 (ai, better-auth, next use it). The
+    # OpenTelemetry SDK 2.x that @langfuse/otel 5 needs caps its peer at <1.10; a minor API
+    # release is backwards compatible, and one shared API instance keeps tracing connected.
+    '@opentelemetry/sdk-trace-node>@opentelemetry/api': '1.10'
+    '@opentelemetry/sdk-trace-base>@opentelemetry/api': '1.10'
+    '@opentelemetry/core>@opentelemetry/api': '1.10'
+    '@opentelemetry/resources>@opentelemetry/api': '1.10'
+    '@opentelemetry/context-async-hooks>@opentelemetry/api': '1.10'
+    '@opentelemetry/sdk-trace>@opentelemetry/api': '1.10'
+    '@opentelemetry/sdk-logs>@opentelemetry/api': '1.10'
+    '@opentelemetry/sdk-metrics>@opentelemetry/api': '1.10'

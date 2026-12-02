@@ -2,6 +2,7 @@
 
 import { PageHeader } from '@/components/page-header';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { AiModelCard } from './ai-model-card';
 import { DeleteWorkspaceCard } from './delete-workspace-card';
 import { LeaveWorkspaceButton } from './leave-workspace-button';
 import { RenameWorkspaceForm } from './rename-workspace-form';
@@ -26,6 +27,7 @@ export function WorkspaceSettingsPage() {
           </Can>
         </CardContent>
       </Card>
+      <AiModelCard />
       <Card>
         <CardHeader>
           <CardTitle>Leave workspace</CardTitle>

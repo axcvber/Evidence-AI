@@ -17,6 +17,7 @@ export const capabilities = {
   'evals.run': { label: 'Run evaluations', minRole: 'admin' },
   'usage.view': { label: 'View usage and costs', minRole: 'admin' },
   'workspace.rename': { label: 'Rename the workspace', minRole: 'admin' },
+  'workspace.model': { label: 'Choose the AI model', minRole: 'admin' },
   'workspace.delete': { label: 'Delete the workspace', minRole: 'owner' },
 } as const satisfies Record<string, { label: string; minRole: WorkspaceRole }>;
 

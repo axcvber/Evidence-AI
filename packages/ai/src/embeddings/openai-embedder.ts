@@ -16,7 +16,14 @@ export function createOpenAIEmbedder(options: { apiKey: string }): Embedder {
     model: OPENAI_EMBEDDING_MODEL,
     dimensions: OPENAI_EMBEDDING_DIMENSIONS,
     async embed(texts: string[]): Promise<EmbeddingResult> {
-      const result = await embedMany({ model, values: texts, maxRetries: 3 });
+      const result = await embedMany({
+        model,
+        values: texts,
+        maxRetries: 3,
+        // Traced in Langfuse with tokens and latency; the texts (whole passages during
+        // ingestion) aren't copied into the trace.
+        experimental_telemetry: { isEnabled: true, functionId: 'embed', recordInputs: false },
+      });
       assertDimensions(embedder, result.embeddings);
       return { embeddings: result.embeddings, inputTokens: result.usage.tokens };
     },

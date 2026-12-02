@@ -1,4 +1,14 @@
-import { CostLimitExceededError, meteredCall, MeteredCallContext } from '@evidence/ai';
+import {
+  CostLimitExceededError,
+  createFakeChatProviders,
+  createModelRegistry,
+  fakeProviderError,
+  FakeChatBehaviour,
+  generateTextForTenant,
+  meteredCall,
+  MeteredCallContext,
+} from '@evidence/ai';
+import type { ChatModelId } from '@evidence/shared';
 import { createDb } from '@evidence/db';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -122,5 +132,94 @@ describe('meteredCall', () => {
       meteredCall(app.db, context(0.001), () => Promise.reject(new Error('provider down'))),
     ).rejects.toThrow('provider down');
     expect(await events(tenant)).toEqual([]);
+  });
+});
+
+describe('generateTextForTenant', () => {
+  const messages = [{ role: 'user' as const, content: 'How many weeks of leave?' }];
+
+  function generate(behaviours: Partial<Record<ChatModelId, FakeChatBehaviour>> = {}) {
+    const fake = createFakeChatProviders(behaviours);
+    const registry = createModelRegistry(fake.providers);
+    const run = () =>
+      generateTextForTenant(
+        app.db,
+        registry,
+        { tenantId: tenant },
+        { model: 'openai:gpt-6.2-sol', messages, maxOutputTokens: 200, maxRetries: 0 },
+      );
+    return { run, calls: fake.calls };
+  }
+
+  async function chatEvents() {
+    const { rows } = await owner.db.execute<{
+      provider: string;
+      model: string;
+      input_tokens: number;
+      output_tokens: number;
+      cost_usd: string;
+    }>(sql`
+      select provider, model, input_tokens, output_tokens, cost_usd from usage_events
+      where tenant_id = ${tenant} and operation = 'chat.generate' order by id`);
+    return rows;
+  }
+
+  it('records the input and output tokens and their cost', async () => {
+    const result = await generate({ 'openai:gpt-6.2-sol': { text: 'Sixteen weeks.' } }).run();
+
+    expect(result).toMatchObject({
+      text: 'Sixteen weeks.',
+      model: 'openai:gpt-6.2-sol',
+      fellBack: false,
+    });
+    const [event] = await chatEvents();
+    expect(event).toMatchObject({
+      provider: 'openai',
+      model: 'gpt-6.2-sol',
+      input_tokens: result.inputTokens,
+      output_tokens: result.outputTokens,
+    });
+    // $2 per million in, $10 per million out.
+    expect(Number(event?.cost_usd)).toBeCloseTo(
+      (result.inputTokens * 2 + result.outputTokens * 10) / 1_000_000,
+      6,
+    );
+  });
+
+  it('falls back to another provider when the first is down, recording only the answer', async () => {
+    const { run, calls } = generate({ 'openai:gpt-6.2-sol': { error: fakeProviderError(503) } });
+
+    const result = await run();
+
+    expect(result).toMatchObject({ model: 'google:gemini-4-hydrogen', fellBack: true });
+    expect(calls).toEqual(['openai:gpt-6.2-sol', 'google:gemini-4-hydrogen']);
+    expect((await chatEvents()).map((e) => e.provider)).toEqual(['google']);
+  });
+
+  it('does not fall back on a bad request', async () => {
+    const { run, calls } = generate({ 'openai:gpt-6.2-sol': { error: fakeProviderError(400) } });
+    await expect(run()).rejects.toThrow(/400/);
+    expect(calls).toEqual(['openai:gpt-6.2-sol']);
+    expect(await chatEvents()).toEqual([]);
+  });
+
+  it('stops at the cost limit without calling any model', async () => {
+    await spend(tenant, 1);
+    const { run, calls } = generate();
+    await expect(run()).rejects.toBeInstanceOf(CostLimitExceededError);
+    expect(calls).toEqual([]);
+  });
+
+  it('fails when every model is down', async () => {
+    const down = { error: fakeProviderError(503) };
+    const { run, calls } = generate({
+      'openai:gpt-6.2-sol': down,
+      'google:gemini-4-hydrogen': down,
+      'xai:grok-4.7': down,
+      'openai:gpt-6-luna': down,
+    });
+    await expect(run()).rejects.toThrow(/503/);
+    expect(calls).toHaveLength(4);
+    expect(await chatEvents()).toEqual([]);
   });
 });

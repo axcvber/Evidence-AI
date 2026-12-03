@@ -1,10 +1,20 @@
+import { usageLimitsFromEnv } from '@evidence/shared';
 import { describe, expect, it } from 'vitest';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { OutboxEmailSender } from '../src/email/outbox-email-sender.js';
-import { emailTransport, rerankerKind, socialProviderCredentials } from '../src/env.js';
+import {
+  emailTransport,
+  rateLimitEnabled,
+  rateLimitsFromEnv,
+  rerankerKind,
+  socialProviderCredentials,
+} from '../src/env.js';
 import { testApiEnv } from './support/env.js';
+
+/** Production requires both monthly usage limits. */
+const USAGE_LIMITS = { MONTHLY_USAGE_LIMIT_USD: '3', MEMBER_MONTHLY_USAGE_LIMIT_USD: '0.5' };
 
 describe('API env', () => {
   it('allows logging emails instead of sending them outside production', () => {
@@ -14,6 +24,7 @@ describe('API env', () => {
   it('requires a Resend key in production', () => {
     const production = {
       NODE_ENV: 'production',
+      ...USAGE_LIMITS,
       CLIENT_IP_HEADER: 'x-forwarded-for',
       OPENAI_API_KEY: 'sk-test',
     };
@@ -39,6 +50,7 @@ describe('API env', () => {
   it('requires an OpenAI key for search in production', () => {
     const production = {
       NODE_ENV: 'production',
+      ...USAGE_LIMITS,
       RESEND_API_KEY: 're_test',
       CLIENT_IP_HEADER: 'x-forwarded-for',
     };
@@ -50,6 +62,7 @@ describe('API env', () => {
     expect(() =>
       testApiEnv({
         NODE_ENV: 'production',
+        ...USAGE_LIMITS,
         RESEND_API_KEY: 're_test',
         CLIENT_IP_HEADER: 'x-forwarded-for',
         OPENAI_API_KEY: 'sk-test',
@@ -63,6 +76,7 @@ describe('API env', () => {
     expect(() =>
       testApiEnv({
         NODE_ENV: 'production',
+        ...USAGE_LIMITS,
         RESEND_API_KEY: 're_test',
         CLIENT_IP_HEADER: 'x-forwarded-for',
         OPENAI_API_KEY: 'sk-test',
@@ -82,6 +96,7 @@ describe('API env', () => {
     expect(() =>
       testApiEnv({
         NODE_ENV: 'production',
+        ...USAGE_LIMITS,
         RESEND_API_KEY: 're_test',
         CLIENT_IP_HEADER: 'x-forwarded-for',
         OPENAI_API_KEY: 'sk-test',
@@ -93,6 +108,7 @@ describe('API env', () => {
   it('requires an explicit client IP header in production', () => {
     const production = {
       NODE_ENV: 'production',
+      ...USAGE_LIMITS,
       RESEND_API_KEY: 're_test',
       OPENAI_API_KEY: 'sk-test',
     };
@@ -106,12 +122,83 @@ describe('API env', () => {
     expect(() =>
       testApiEnv({
         NODE_ENV: 'production',
+        ...USAGE_LIMITS,
         RESEND_API_KEY: 're_test',
         OPENAI_API_KEY: 'sk-test',
         CLIENT_IP_HEADER: 'x-forwarded-for',
         AUTH_RATE_LIMIT_ENABLED: 'false',
       }),
     ).toThrow(/AUTH_RATE_LIMIT_ENABLED/);
+  });
+
+  it('turns chat and search rate limits on in production only, and never off there', () => {
+    const production = {
+      NODE_ENV: 'production',
+      ...USAGE_LIMITS,
+      RESEND_API_KEY: 're_test',
+      OPENAI_API_KEY: 'sk-test',
+      CLIENT_IP_HEADER: 'x-forwarded-for',
+    };
+    expect(() => testApiEnv({ ...production, RATE_LIMIT_ENABLED: 'false' })).toThrow(
+      /RATE_LIMIT_ENABLED/,
+    );
+    expect(rateLimitEnabled(testApiEnv(production))).toBe(true);
+    expect(rateLimitEnabled(testApiEnv({ NODE_ENV: 'development' }))).toBe(false);
+    expect(rateLimitEnabled(testApiEnv())).toBe(false);
+    expect(rateLimitEnabled(testApiEnv({ RATE_LIMIT_ENABLED: 'true' }))).toBe(true);
+  });
+
+  it('reads the rate-limit windows, with defaults', () => {
+    expect(rateLimitsFromEnv(testApiEnv())).toEqual({
+      chat: {
+        user: [
+          { max: 5, windowSeconds: 60 },
+          { max: 25, windowSeconds: 86_400 },
+        ],
+        workspace: [{ max: 30, windowSeconds: 60 }],
+      },
+      search: {
+        user: [{ max: 20, windowSeconds: 60 }],
+        workspace: [{ max: 100, windowSeconds: 60 }],
+      },
+    });
+    const custom = rateLimitsFromEnv(
+      testApiEnv({
+        CHAT_RATE_LIMIT_MEMBER_PER_DAY: '50',
+        SEARCH_RATE_LIMIT_WORKSPACE_PER_MINUTE: '7',
+      }),
+    );
+    expect(custom.chat.user[1]).toEqual({ max: 50, windowSeconds: 86_400 });
+    expect(custom.search.workspace).toEqual([{ max: 7, windowSeconds: 60 }]);
+    expect(() => testApiEnv({ CHAT_RATE_LIMIT_MEMBER_PER_MINUTE: '0' })).toThrow(
+      /CHAT_RATE_LIMIT_MEMBER_PER_MINUTE/,
+    );
+  });
+
+  it('requires both monthly usage limits in production, and has none elsewhere unless set', () => {
+    const production = {
+      NODE_ENV: 'production',
+      RESEND_API_KEY: 're_test',
+      OPENAI_API_KEY: 'sk-test',
+      CLIENT_IP_HEADER: 'x-forwarded-for',
+    };
+    expect(() => testApiEnv(production)).toThrow(/MONTHLY_USAGE_LIMIT_USD/);
+    expect(() => testApiEnv({ ...production, MONTHLY_USAGE_LIMIT_USD: '3' })).toThrow(
+      /MEMBER_MONTHLY_USAGE_LIMIT_USD/,
+    );
+    expect(usageLimitsFromEnv(testApiEnv({ ...production, ...USAGE_LIMITS }))).toEqual({
+      workspaceMonthlyUsd: 3,
+      memberMonthlyUsd: 0.5,
+    });
+    expect(usageLimitsFromEnv(testApiEnv({ NODE_ENV: 'development' }))).toEqual({
+      workspaceMonthlyUsd: null,
+      memberMonthlyUsd: null,
+    });
+    // An empty value in the env file is no limit, not $0.
+    expect(
+      usageLimitsFromEnv(testApiEnv({ MONTHLY_USAGE_LIMIT_USD: '' })).workspaceMonthlyUsd,
+    ).toBe(null);
+    expect(() => testApiEnv({ MONTHLY_USAGE_LIMIT_USD: '-1' })).toThrow(/MONTHLY_USAGE_LIMIT_USD/);
   });
 
   it('parses trusted proxies as a list', () => {
@@ -145,6 +232,7 @@ describe('social sign-in env', () => {
 describe('email transport', () => {
   const production = {
     NODE_ENV: 'production',
+    ...USAGE_LIMITS,
     RESEND_API_KEY: 're_test',
     OPENAI_API_KEY: 'sk-test',
     CLIENT_IP_HEADER: 'x-forwarded-for',

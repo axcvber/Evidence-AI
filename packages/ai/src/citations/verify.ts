@@ -7,6 +7,7 @@ import { generateObjectForTenant } from '../models/generate.js';
 import type { ModelRegistry } from '../models/registry.js';
 import { AnswerSource, formatSources, stripCitations } from '../prompts/answer.js';
 import { parseCitations } from './parse.js';
+import type { TenantCallContext } from '../usage/metered.js';
 
 /** A numbered source of the answer, with the passage it is. */
 export interface VerifiableSource extends AnswerSource {
@@ -122,7 +123,7 @@ export function citationVerdict(
 export async function verifyCitations(
   db: Database,
   registry: ModelRegistry,
-  context: { tenantId: string; userId?: string | null },
+  context: TenantCallContext,
   input: {
     question: string;
     answer: string;

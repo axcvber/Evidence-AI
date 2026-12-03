@@ -34,7 +34,7 @@ import { testEnv } from './support/env.js';
 const id = (suffix: string) => `00000000-0000-4000-8000-${suffix.padStart(12, '0')}`;
 const tenantA = id('1a9e5a');
 const tenantB = id('1a9e5b');
-const brokeTenant = id('1a9e5d'); // monthly cost limit of $0
+const brokeTenant = id('1a9e5d'); // ingested with a $0 workspace limit
 const collectionA = id('1a9e5c');
 const brokeCollection = id('1a9e5e');
 const hrGroup = id('1a9e5f');
@@ -57,7 +57,13 @@ const s3 = new S3Client({
 });
 const reader = new ObjectReader(s3Options);
 const embedder = createFakeEmbedder();
-const deps: IngestionDeps = { db: app.db, reader, embedder };
+// A workspace limit far above what the tests spend; the cost-limit test uses its own.
+const deps: IngestionDeps = {
+  db: app.db,
+  reader,
+  embedder,
+  limits: { workspaceMonthlyUsd: 50, memberMonthlyUsd: null },
+};
 
 const MD = { fileName: 'handbook.md', mimeType: 'text/markdown' };
 const PDF = { fileName: 'scan.pdf', mimeType: 'application/pdf' };
@@ -164,10 +170,10 @@ beforeAll(async () => {
   const tenants = [tenantA, tenantB, brokeTenant];
   await owner.db.execute(sql`delete from tenants where id in ${tenants}`);
   await owner.db.execute(sql`
-    insert into tenants (id, name, slug, monthly_cost_limit_usd) values
-      (${tenantA}, 'Ingest A', 'ingest-a', 50),
-      (${tenantB}, 'Ingest B', 'ingest-b', 50),
-      (${brokeTenant}, 'Ingest broke', 'ingest-broke', 0)
+    insert into tenants (id, name, slug) values
+      (${tenantA}, 'Ingest A', 'ingest-a'),
+      (${tenantB}, 'Ingest B', 'ingest-b'),
+      (${brokeTenant}, 'Ingest broke', 'ingest-broke')
   `);
   await owner.db.execute(sql`
     insert into collections (id, tenant_id, name) values
@@ -295,13 +301,14 @@ describe('when indexing cannot finish', () => {
     const version = await queuedVersion(MD, markdown(HANDBOOK), { tenantId: brokeTenant });
     embedder.calls.length = 0;
 
-    await expect(processIngestJob(deps, payload(version))).rejects.toBeInstanceOf(
+    const broke = { ...deps, limits: { workspaceMonthlyUsd: 0, memberMonthlyUsd: null } };
+    await expect(processIngestJob(broke, payload(version))).rejects.toBeInstanceOf(
       UnrecoverableError,
     );
 
     const state = await versionState(version.versionId);
     expect(state?.status).toBe('failed');
-    expect(state?.error).toMatch(/monthly AI cost limit/);
+    expect(state?.error).toMatch(/this month's AI budget/);
     expect(embedder.calls).toEqual([]);
     expect(await storedChunks(version.versionId)).toEqual([]);
     expect((await usageFor(version.versionId))?.n).toBe(0);

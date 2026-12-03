@@ -1,4 +1,11 @@
-import { MIN_PASSWORD_LENGTH, parseEnv, serverEnvSchema, SocialProviderId } from '@evidence/shared';
+import type { ActionLimits, RateLimitAction } from '@evidence/shared';
+import {
+  MIN_PASSWORD_LENGTH,
+  missingUsageLimits,
+  parseEnv,
+  serverEnvSchema,
+  SocialProviderId,
+} from '@evidence/shared';
 import { z } from 'zod';
 
 const postgresUrl = z.url({ protocol: /^postgres(ql)?$/ });
@@ -9,6 +16,13 @@ const emailSender = z.string().refine((value) => {
   const address = /^[^<>]*<([^<>]+)>$/.exec(value.trim())?.[1] ?? value.trim();
   return z.email().safeParse(address).success;
 }, 'Use "address@domain" or "Name <address@domain>"');
+
+const MINUTE = 60;
+const DAY = 24 * 60 * MINUTE;
+
+/** Requests allowed in one rate-limit window. */
+const rateLimit = (fallback: number) =>
+  z.coerce.number().int().min(1).max(1_000_000).default(fallback);
 
 /** An API key that may be left empty in the env file (empty counts as unset). */
 const optionalKey = z.preprocess(
@@ -36,6 +50,19 @@ export const apiEnvSchema = serverEnvSchema
     AUTH_REDIS_KEY_PREFIX: z.string().min(1).default('evidence:auth:'),
     // Rate limiting of /api/auth/* is on everywhere except tests, and cannot be turned off in production.
     AUTH_RATE_LIMIT_ENABLED: z.stringbool().optional(),
+    // Chat and search rate limits (per member and per workspace) and the query embedding
+    // cache live in Redis under this prefix.
+    REDIS_KEY_PREFIX: z.string().min(1).default('evidence:'),
+    // Chat and search rate limits (requests per window, not spend: see MONTHLY_USAGE_LIMIT_USD):
+    // on in production, where they can't be turned off; off elsewhere unless set to true.
+    RATE_LIMIT_ENABLED: z.stringbool().optional(),
+    // Their windows, the same for every workspace and member. A request counts against every
+    // window of its action; a refused one counts against none.
+    CHAT_RATE_LIMIT_MEMBER_PER_MINUTE: rateLimit(5),
+    CHAT_RATE_LIMIT_MEMBER_PER_DAY: rateLimit(25),
+    CHAT_RATE_LIMIT_WORKSPACE_PER_MINUTE: rateLimit(30),
+    SEARCH_RATE_LIMIT_MEMBER_PER_MINUTE: rateLimit(20),
+    SEARCH_RATE_LIMIT_WORKSPACE_PER_MINUTE: rateLimit(100),
     // Header carrying the client IP for rate limits and session records, and the proxy hops
     // that may appear in it (comma-separated IPs or CIDRs). Both are set explicitly in
     // production, where the header depends on the load balancer in front of the API.
@@ -98,6 +125,9 @@ export const apiEnvSchema = serverEnvSchema
     GITHUB_CLIENT_SECRET: z.string().min(1).optional(),
   })
   .superRefine((env, ctx) => {
+    for (const name of missingUsageLimits(env)) {
+      ctx.addIssue({ code: 'custom', path: [name], message: 'Required in production' });
+    }
     for (const provider of ['GOOGLE', 'GITHUB'] as const) {
       const id = env[`${provider}_CLIENT_ID`];
       const secret = env[`${provider}_CLIENT_SECRET`];
@@ -183,12 +213,10 @@ export const apiEnvSchema = serverEnvSchema
         message: 'Dev mocks cannot run in production',
       });
     }
-    if (env.NODE_ENV === 'production' && env.AUTH_RATE_LIMIT_ENABLED === false) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['AUTH_RATE_LIMIT_ENABLED'],
-        message: 'Cannot be disabled in production',
-      });
+    for (const name of ['AUTH_RATE_LIMIT_ENABLED', 'RATE_LIMIT_ENABLED'] as const) {
+      if (env.NODE_ENV === 'production' && env[name] === false) {
+        ctx.addIssue({ code: 'custom', path: [name], message: 'Cannot be disabled in production' });
+      }
     }
   });
 
@@ -206,6 +234,27 @@ export function authRateLimitEnabled(
   env: Pick<ApiEnv, 'NODE_ENV' | 'AUTH_RATE_LIMIT_ENABLED'>,
 ): boolean {
   return env.AUTH_RATE_LIMIT_ENABLED ?? env.NODE_ENV !== 'test';
+}
+
+export function rateLimitEnabled(env: Pick<ApiEnv, 'NODE_ENV' | 'RATE_LIMIT_ENABLED'>): boolean {
+  return env.RATE_LIMIT_ENABLED ?? env.NODE_ENV === 'production';
+}
+
+/** The chat and search rate limits from the env. */
+export function rateLimitsFromEnv(env: ApiEnv): Record<RateLimitAction, ActionLimits> {
+  return {
+    chat: {
+      user: [
+        { max: env.CHAT_RATE_LIMIT_MEMBER_PER_MINUTE, windowSeconds: MINUTE },
+        { max: env.CHAT_RATE_LIMIT_MEMBER_PER_DAY, windowSeconds: DAY },
+      ],
+      workspace: [{ max: env.CHAT_RATE_LIMIT_WORKSPACE_PER_MINUTE, windowSeconds: MINUTE }],
+    },
+    search: {
+      user: [{ max: env.SEARCH_RATE_LIMIT_MEMBER_PER_MINUTE, windowSeconds: MINUTE }],
+      workspace: [{ max: env.SEARCH_RATE_LIMIT_WORKSPACE_PER_MINUTE, windowSeconds: MINUTE }],
+    },
+  };
 }
 
 export type SocialProviderCredentials = Partial<

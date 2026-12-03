@@ -1,7 +1,7 @@
 'use client';
 
 import { capabilities, type Capability } from '@evidence/shared';
-import { ShieldAlert, TriangleAlert } from 'lucide-react';
+import { Clock, ShieldAlert, TriangleAlert, Wallet } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { isApiError } from '@/lib/api/api-error';
 
@@ -17,6 +17,25 @@ export function ApiErrorAlert({ error, capability }: { error: unknown; capabilit
           {needed ? `This needs the ${needed} role or higher. ` : ''}
           {error.message}
         </AlertDescription>
+      </Alert>
+    );
+  }
+  // Limits, not failures: say what happened and what to do, without a request ID.
+  if (isApiError(error, 'RATE_LIMITED')) {
+    return (
+      <Alert>
+        <Clock />
+        <AlertTitle>Please wait a moment</AlertTitle>
+        <AlertDescription>{error.message}</AlertDescription>
+      </Alert>
+    );
+  }
+  if (isApiError(error, 'COST_LIMIT_EXCEEDED')) {
+    return (
+      <Alert>
+        <Wallet />
+        <AlertTitle>Monthly AI budget reached</AlertTitle>
+        <AlertDescription>{error.message}</AlertDescription>
       </Alert>
     );
   }

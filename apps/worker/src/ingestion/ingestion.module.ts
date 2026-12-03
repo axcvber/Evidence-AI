@@ -1,4 +1,5 @@
 import { createOpenAIEmbedder } from '@evidence/ai';
+import { usageLimitsFromEnv } from '@evidence/shared';
 import { createDb } from '@evidence/db';
 import {
   INGEST_JOB_OPTIONS,
@@ -84,6 +85,7 @@ class IngestionRunner implements OnApplicationBootstrap, OnApplicationShutdown {
           embedder: env.OPENAI_API_KEY
             ? createOpenAIEmbedder({ apiKey: env.OPENAI_API_KEY })
             : null,
+          limits: usageLimitsFromEnv(env),
           chunking: {
             minTokens: env.CHUNK_MIN_TOKENS,
             maxTokens: env.CHUNK_MAX_TOKENS,

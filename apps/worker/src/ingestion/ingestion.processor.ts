@@ -1,4 +1,4 @@
-import { CostLimitExceededError, embedForTenant, Embedder } from '@evidence/ai';
+import { CostLimitExceededError, embedForTenant, Embedder, UsageLimits } from '@evidence/ai';
 import {
   chunks as chunksTable,
   Database,
@@ -33,6 +33,8 @@ export interface IngestionDeps {
   reader: Pick<ObjectReader, 'read'>;
   /** Null when no provider is configured (no OPENAI_API_KEY outside production). */
   embedder: Embedder | null;
+  /** The workspace usage limit indexing counts toward (MONTHLY_USAGE_LIMIT_USD). */
+  limits: UsageLimits;
   chunking?: ChunkingOptions;
   /** Progress for the UI's status cards (the BullMQ worker passes job.updateProgress). */
   onProgress?: (progress: IngestProgress) => Promise<void> | void;
@@ -316,6 +318,8 @@ export async function processIngestJob(
       {
         tenantId: job.tenantId,
         userId: job.actorUserId,
+        // Indexing counts toward the workspace limit only, never the uploader's own.
+        limits: deps.limits,
         operation: 'ingest.embed',
         metadata: { documentId: job.documentId, versionId: job.versionId },
         onBatch: (done, total) => progress('embedding', 20 + (70 * done) / total),

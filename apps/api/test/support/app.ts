@@ -12,7 +12,7 @@ import type { ChatProvider } from '@evidence/shared';
 import { Type } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import { AppModule } from '../../src/app.module.js';
+import { AppModule, type AppModuleOptions } from '../../src/app.module.js';
 import { configureApp } from '../../src/app.setup.js';
 import { ApiEnv } from '../../src/env.js';
 import { MemoryEmailSender } from './memory-email-sender.js';
@@ -38,6 +38,10 @@ export async function createTestApp(
     reranker?: Reranker | null;
     /** Defaults to fake providers for every chat model, so tests never call a provider. */
     chatProviders?: Partial<Record<ChatProvider, RegistryProvider>>;
+    /** Chat and search rate limits are off in tests unless given here. */
+    rateLimits?: AppModuleOptions['rateLimits'];
+    /** Replaces the Redis cache of question vectors (null: none). */
+    embeddingCache?: AppModuleOptions['embeddingCache'];
   } = {},
 ): Promise<TestApp> {
   const emails = options.emails ?? new MemoryEmailSender();
@@ -53,6 +57,8 @@ export async function createTestApp(
         chatProviders: options.chatProviders ?? createFakeChatProviders().providers,
         // Fallbacks happen at once instead of after the AI SDK's backoff.
         chatMaxRetries: 0,
+        rateLimits: options.rateLimits,
+        embeddingCache: options.embeddingCache,
       }),
     ],
     controllers: options.controllers ?? [],

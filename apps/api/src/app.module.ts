@@ -1,6 +1,14 @@
-import type { Embedder, RegistryProvider, Reranker, Tracing } from '@evidence/ai';
+import type {
+  EmbeddingCache,
+  Embedder,
+  RegistryProvider,
+  Reranker,
+  Tracing,
+  UsageLimits,
+} from '@evidence/ai';
 import { createOfflineChatProviders } from '@evidence/ai';
 import type { ChatProvider } from '@evidence/shared';
+import { usageLimitsFromEnv } from '@evidence/shared';
 import { BeforeApplicationShutdown, DynamicModule, Module } from '@nestjs/common';
 import { AuthModule } from './auth/auth.module.js';
 import { ChatModule } from './chat/chat.module.js';
@@ -13,6 +21,8 @@ import {
   ApiEnv,
   apiDocsEnabled,
   authRateLimitEnabled,
+  rateLimitEnabled,
+  rateLimitsFromEnv,
   devMocksEnabled,
   emailTransport,
   rerankerKind,
@@ -22,6 +32,9 @@ import { GroupsModule } from './groups/groups.module.js';
 import { DocumentsModule } from './documents/documents.module.js';
 import { HealthModule } from './health/health.module.js';
 import { QueueModule } from './queue/queue.module.js';
+import { RateLimitModule } from './rate-limit/rate-limit.module.js';
+import { UsageLimitsModule } from './usage/usage-limits.module.js';
+import type { RateLimitOptions } from './rate-limit/rate-limit.service.js';
 import { RedisModule } from './redis/redis.module.js';
 import { SearchModule } from './search/search.module.js';
 import { StorageModule } from './storage/storage.module.js';
@@ -40,6 +53,15 @@ export interface AppModuleOptions {
   chatProviders?: Partial<Record<ChatProvider, RegistryProvider>>;
   /** The AI SDK's retries per chat model before falling back; tests use 0. */
   chatMaxRetries?: number;
+  /** Replaces the Redis cache of question vectors (null: none), e.g. a failing one in tests. */
+  embeddingCache?: EmbeddingCache | null;
+  /** Replaces the env's monthly usage limits, e.g. in tests (the object can be changed later). */
+  usageLimits?: UsageLimits;
+  /** Turns chat and search rate limits on in tests, with their own (tiny) limits. */
+  rateLimits?: {
+    enabled: boolean;
+    limits?: Partial<RateLimitOptions['limits']>;
+  };
   /** Langfuse tracing from main.ts, flushed when the app shuts down. */
   tracing?: Tracing | null;
 }
@@ -62,6 +84,9 @@ export class AppModule {
     reranker,
     chatProviders,
     chatMaxRetries,
+    rateLimits,
+    usageLimits,
+    embeddingCache,
     tracing,
   }: AppModuleOptions): DynamicModule {
     return {
@@ -72,6 +97,12 @@ export class AppModule {
       imports: [
         DatabaseModule.forRoot({ url: env.DATABASE_URL }),
         RedisModule.forRoot({ url: env.REDIS_URL }),
+        UsageLimitsModule.forRoot(usageLimits ?? usageLimitsFromEnv(env)),
+        RateLimitModule.forRoot({
+          enabled: rateLimits?.enabled ?? rateLimitEnabled(env),
+          keyPrefix: env.REDIS_KEY_PREFIX,
+          limits: { ...rateLimitsFromEnv(env), ...rateLimits?.limits },
+        }),
         QueueModule.forRoot({ redisUrl: env.REDIS_URL, prefix: env.QUEUE_PREFIX }),
         StorageModule.forRoot({
           endpoint: env.S3_ENDPOINT,
@@ -118,6 +149,8 @@ export class AppModule {
             usdPer1kSearches: env.RERANK_USD_PER_1K_SEARCHES,
           },
           rerankerOverride: reranker,
+          keyPrefix: env.REDIS_KEY_PREFIX,
+          embeddingCache,
         }),
         WorkspaceSettingsModule.forRoot({
           keys: {

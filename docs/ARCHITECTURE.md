@@ -72,7 +72,7 @@ The API never queries without a tenant context, and Postgres Row-Level Security 
 
 ### Query pipeline
 
-1. Auth guard resolves the user, tenant, role and group memberships, then checks the rate limit and the workspace's monthly cost limit.
+1. Auth guard resolves the user, tenant, role and group memberships; a route guard then counts the request against the member's and the workspace's rate limits (Redis), and the monthly usage limits are checked, the workspace's and the member's (spend plus budget reserved by calls in flight).
 2. Query rewriting: use the chat history to turn a follow-up ("what about 2024?") into a standalone search query.
 3. Hybrid retrieval in one SQL query: vector similarity plus keyword rank, both filtered by tenant and ACL, merged with Reciprocal Rank Fusion. Top 30–50 candidates.
 4. Rerank the candidates and keep the best 6–10.
@@ -95,7 +95,7 @@ The API never queries without a tenant context, and Postgres Row-Level Security 
 
 | Table | Purpose | Key columns |
 | --- | --- | --- |
-| tenants | A customer workspace | id, name, plan, settings, monthly\_cost\_limit\_usd |
+| tenants | A customer workspace | id, name, plan, settings (usage limits are deploy config: the same monthly USD limit for every workspace and member) |
 | users, memberships | People and their role per tenant | user\_id, tenant\_id, role |
 | groups, group\_members | Teams used in sharing | group\_id, user\_id |
 | collections | Folders of documents | id, tenant\_id, name |
@@ -107,6 +107,7 @@ The API never queries without a tenant context, and Postgres Row-Level Security 
 | feedback | Thumbs and comments on answers, private to their author like the message (RLS) | message\_id (one per answer), rating (up, down), reason (wrong, incomplete, bad\_source, other; thumbs-down only), comment |
 | eval\_sets, eval\_cases, eval\_runs, eval\_results | Quality measurement | question, expected\_chunk\_ids, expected\_answer, scores |
 | audit\_log, usage\_events | Compliance and billing | actor, action, target, created\_at |
+| cost\_reservations | Budget held by AI calls in flight, so concurrent calls can't overshoot the monthly usage limits | tenant\_id, operation, amount\_usd (the call's upper-bound estimate), expires\_at (15 min) |
 
 ## Features
 
@@ -121,7 +122,7 @@ The MVP is the complete core loop: upload, search, cited answer, eval. v1 comple
 | Chat | Streaming answers with numbered citations; follow-ups | Citation side panel jumping to the exact page and span; "not found" answers; unsupported-claim flags | Multi-step agentic search for complex questions |
 | Models | OpenAI, Google and xAI behind one provider interface, chosen in settings | Per-workspace model choice, automatic fallback, side-by-side model evals | Self-hosted or Bedrock models |
 | Quality | Eval runner, dataset editor, results page | Experiment comparison, CI quality gate, feedback-to-eval | LLM-judge calibration against human labels |
-| Operations | Traces in Langfuse, cost and latency per answer, rate limits, monthly cost limit per workspace | Usage dashboard per workspace, warning at 80% of the cost limit | Per-user quotas and budget alerts by email |
+| Operations | Traces in Langfuse, cost and latency per answer, rate limits, monthly usage limits per workspace and per member | Usage dashboard per workspace, warning at 80% of the cost limit | Per-user quotas and budget alerts by email |
 
 ## Pages and screens
 

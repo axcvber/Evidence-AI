@@ -9,4 +9,6 @@ export abstract class DomainError extends Error {
   abstract readonly status: HttpStatus;
   abstract readonly code: string;
   readonly details?: unknown;
+  /** Response headers that go with the error, e.g. `Retry-After` on a 429. */
+  readonly headers?: Record<string, string>;
 }

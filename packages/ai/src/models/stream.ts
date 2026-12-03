@@ -2,9 +2,16 @@ import type { Database } from '@evidence/db';
 import { chatModel, ChatModelId, chatProviderOptions, fallbackChain } from '@evidence/shared';
 import { streamText } from 'ai';
 import { chatCostUsd } from '../usage/pricing.js';
-import { assertWithinLimit, MeteredCallContext, recordUsage } from '../usage/metered.js';
+import {
+  MeteredCallContext,
+  RecordedUsage,
+  recordUsage,
+  releaseBudget,
+  reserveBudget,
+} from '../usage/metered.js';
 import { estimateTokens, GenerateForTenantInput, isProviderOutage } from './generate.js';
 import type { ModelRegistry } from './registry.js';
+import type { TenantCallContext } from '../usage/metered.js';
 
 export interface StreamForTenantInput extends GenerateForTenantInput {
   /** Aborting stops the generation (e.g. the client went away); the result says so. */
@@ -82,7 +89,7 @@ type Attempt =
 export async function streamTextForTenant(
   db: Database,
   registry: ModelRegistry,
-  context: { tenantId: string; userId?: string | null },
+  context: TenantCallContext,
   input: StreamForTenantInput,
 ): Promise<StreamForTenantResult> {
   const chain = [input.model, ...fallbackChain(input.model, registry.available())].filter((id) =>
@@ -109,7 +116,7 @@ export async function streamTextForTenant(
 async function streamOnce(
   db: Database,
   registry: ModelRegistry,
-  context: { tenantId: string; userId?: string | null },
+  context: TenantCallContext,
   input: StreamForTenantInput,
   id: ChatModelId,
   index: number,
@@ -125,8 +132,38 @@ async function streamOnce(
     estimatedCostUsd: chatCostUsd(id, estimatedInput, input.maxOutputTokens),
     metadata: { model: id, attempt: index + 1 },
   };
-  await assertWithinLimit(db, metered);
+  const reservation = await reserveBudget(db, metered);
+  const state = { recorded: false };
+  try {
+    return await streamReserved(
+      registry,
+      input,
+      id,
+      index,
+      metered,
+      estimatedInput,
+      async (usage) => {
+        await recordUsage(db, metered, usage, reservation);
+        state.recorded = true;
+      },
+    );
+  } finally {
+    // Every path that doesn't record (an outage before any text, a throw) gives it back.
+    if (!state.recorded) await releaseBudget(db, reservation);
+  }
+}
 
+/** One attempt after its budget is reserved; `record` saves its usage and frees the budget. */
+async function streamReserved(
+  registry: ModelRegistry,
+  input: StreamForTenantInput,
+  id: ChatModelId,
+  index: number,
+  metered: MeteredCallContext,
+  estimatedInput: number,
+  record: (usage: RecordedUsage) => Promise<void>,
+): Promise<Attempt> {
+  const operation = metered.operation;
   const started = performance.now();
   // Stops a model that hasn't started writing in time; cleared by its first text.
   const firstText = new AbortController();
@@ -192,7 +229,7 @@ async function streamOnce(
   const outputTokens = usage?.outputTokens ?? Math.ceil(text.length / 4);
   const costUsd = chatCostUsd(id, inputTokens, outputTokens);
   if (failure === null || text !== '') {
-    await recordUsage(db, metered, {
+    await record({
       inputTokens,
       outputTokens,
       costUsd,

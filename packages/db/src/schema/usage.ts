@@ -9,10 +9,11 @@ import {
   pgPolicy,
   pgTable,
   text,
+  timestamp,
   uuid,
 } from 'drizzle-orm/pg-core';
 import { createdAt } from './columns.js';
-import { appRole, currentTenantId } from './rls.js';
+import { appRole, currentTenantId, tenantIsolationPolicy } from './rls.js';
 import { tenants } from './tenants.js';
 import { users } from './users.js';
 
@@ -63,3 +64,32 @@ export const usageEvents = pgTable(
 
 export type UsageEvent = typeof usageEvents.$inferSelect;
 export type NewUsageEvent = typeof usageEvents.$inferInsert;
+
+/**
+ * Budget held by a paid AI call while it runs: the cost limit counts month-to-date spend plus
+ * these, so concurrent calls can't overshoot it. A call reserves its upper-bound estimate
+ * (under a per-workspace advisory lock) before it starts, and recording its usage deletes the
+ * reservation in the same transaction. A reservation left by a process that died stops
+ * counting at `expires_at`. The app role may read, insert and delete, never update.
+ */
+export const costReservations = pgTable(
+  'cost_reservations',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    tenantId: uuid()
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    userId: uuid().references(() => users.id, { onDelete: 'set null' }),
+    operation: text().notNull(),
+    amountUsd: numeric({ precision: 12, scale: 6 }).notNull(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('cost_reservations_tenant_expires_idx').on(t.tenantId, t.expiresAt),
+    check('cost_reservations_amount_non_negative', sql`${t.amountUsd} >= 0`),
+    tenantIsolationPolicy(t.tenantId),
+  ],
+);
+
+export type CostReservation = typeof costReservations.$inferSelect;

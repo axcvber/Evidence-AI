@@ -1,6 +1,6 @@
 import type { Database } from '@evidence/db';
 import { inputCostUsd } from '../usage/pricing.js';
-import { meteredCall } from '../usage/metered.js';
+import { meteredCall, type TenantCallContext } from '../usage/metered.js';
 import { toBatches } from './batches.js';
 import type { Embedder } from './embedder.js';
 
@@ -10,9 +10,7 @@ export interface EmbeddingInput {
   tokens: number;
 }
 
-export interface EmbedForTenantContext {
-  tenantId: string;
-  userId?: string | null | undefined;
+export interface EmbedForTenantContext extends TenantCallContext {
   operation: string;
   metadata?: Record<string, unknown>;
   /** Called after each batch with the inputs embedded so far, e.g. to report progress. */

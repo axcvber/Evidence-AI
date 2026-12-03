@@ -1,4 +1,4 @@
-import type { Embedder, Reranker } from '@evidence/ai';
+import type { EmbeddingCache, Embedder, Reranker, UsageLimits } from '@evidence/ai';
 import { CostLimitExceededError, embedQuery, rerankForTenant, withTrace } from '@evidence/ai';
 import type { Database, RetrievalCandidate, Transaction } from '@evidence/db';
 import { hybridSearch, loadUserPrincipals } from '@evidence/db';
@@ -12,13 +12,19 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { DATABASE } from '../database/database.module.js';
 import type { Actor } from '../documents/actor.js';
 import { TenantDb } from '../tenancy/tenant-db.js';
+import { USAGE_LIMITS } from '../usage/usage-limits.module.js';
 import { CostLimitError, SearchNotConfiguredError } from './search.errors.js';
 
 export type SearchInput = ValidatedInput<typeof searchEndpoints.search>['body'];
-export type SearchOutput = EndpointResponse<typeof searchEndpoints.search>;
+export type SearchOutput = EndpointResponse<typeof searchEndpoints.search> & {
+  /** For the trace only (the contract filters it out of responses). */
+  embeddingCached?: boolean;
+};
 
 /** Injection token for the query embedder; null when no provider is configured. */
 export const EMBEDDER = Symbol('EMBEDDER');
+/** Injection token for the cache of question vectors (per workspace); null for none. */
+export const EMBEDDING_CACHE = Symbol('EMBEDDING_CACHE');
 /** Injection token for the reranker; null when none is configured. */
 export const RERANKER = Symbol('RERANKER');
 
@@ -58,6 +64,8 @@ export class SearchService {
     @Inject(DATABASE) private readonly db: Database,
     @Inject(EMBEDDER) private readonly embedder: Embedder | null,
     @Inject(RERANKER) private readonly reranker: Reranker | null,
+    @Inject(EMBEDDING_CACHE) private readonly embeddingCache: EmbeddingCache | null,
+    @Inject(USAGE_LIMITS) private readonly limits: UsageLimits,
   ) {}
 
   /** One search, as one Langfuse trace (its embedding and rerank calls are the children). */
@@ -66,7 +74,11 @@ export class SearchService {
       'search',
       { ...actor, input: { query: input.query, limit: input.limit, rerank: input.rerank } },
       () => this.retrieveIn(this.tenantDb.tx, actor, input),
-      (output) => ({ results: output.results.length, reranked: output.reranked }),
+      (output) => ({
+        results: output.results.length,
+        reranked: output.reranked,
+        embeddingCached: output.embeddingCached ?? false,
+      }),
     );
   }
 
@@ -92,11 +104,18 @@ export class SearchService {
     if (principals.length === 0) return { results: [], reranked: false };
 
     let embedding: number[];
+    let embeddingCached: boolean;
     try {
       // Metered on its own short transactions (cost-limit check, usage record).
-      embedding = await embedQuery(this.db, this.embedder, actor, query);
+      ({ embedding, cached: embeddingCached } = await embedQuery(
+        this.db,
+        this.embedder,
+        { ...actor, limits: this.limits },
+        query,
+        this.embeddingCache,
+      ));
     } catch (error) {
-      if (error instanceof CostLimitExceededError) throw new CostLimitError(error.message);
+      if (error instanceof CostLimitExceededError) throw new CostLimitError(error);
       throw error;
     }
 
@@ -115,6 +134,7 @@ export class SearchService {
     const hybridOrder = () => ({
       results: candidates.slice(0, limit).map((candidate) => toResult(candidate)),
       reranked: false,
+      embeddingCached,
     });
     if (!reranker || candidates.length === 0) return hybridOrder();
 
@@ -122,7 +142,7 @@ export class SearchService {
       const ranking = await rerankForTenant(
         this.db,
         reranker,
-        actor,
+        { ...actor, limits: this.limits },
         query,
         candidates.map(rerankInput),
         limit,
@@ -131,7 +151,7 @@ export class SearchService {
         const candidate = candidates[item.index];
         return candidate ? [toResult(candidate, { score: item.score, rank: position + 1 })] : [];
       });
-      return { results, reranked: true };
+      return { results, reranked: true, embeddingCached };
     } catch (error) {
       // Rate limits (the trial key allows 10 a minute), timeouts and outages fall back to
       // the hybrid order: search keeps working without the reranker.

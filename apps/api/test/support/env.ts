@@ -39,6 +39,7 @@ export function testApiEnv(overrides: Partial<Record<string, string>> = {}): Api
     REDIS_URL: testEnv.TEST_REDIS_URL,
     // Each test app gets its own key space so test files never see each other's sessions.
     AUTH_REDIS_KEY_PREFIX: `evidence:test:${randomUUID()}:`,
+    REDIS_KEY_PREFIX: `evidence:test:${randomUUID()}:`,
     QUEUE_PREFIX: `evidence:test:${randomUUID()}:queue`,
     S3_ENDPOINT: testEnv.S3_ENDPOINT,
     S3_REGION: testEnv.S3_REGION,

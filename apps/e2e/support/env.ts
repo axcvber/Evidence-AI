@@ -48,6 +48,7 @@ export function apiEnv(): Record<string, string> {
     REDIS_URL: required('TEST_REDIS_URL'),
     AUTH_REDIS_KEY_PREFIX: 'evidence:e2e:',
     QUEUE_PREFIX: 'evidence:e2e:queue',
+    REDIS_KEY_PREFIX: 'evidence:e2e:app:',
     BETTER_AUTH_URL: WEB_URL,
     // Emails become JSON files the tests read; nothing is ever sent through Resend.
     EMAIL_TRANSPORT: 'outbox',

@@ -12,6 +12,7 @@ import type { RequestWithId } from './request-id.js';
 
 interface JsonResponse {
   status(code: number): { json(body: unknown): void };
+  setHeader(name: string, value: string): void;
 }
 
 const codeByStatus: Partial<Record<number, string>> = {
@@ -56,10 +57,11 @@ export class ApiExceptionFilter implements ExceptionFilter {
         error instanceof Error ? error.stack : String(error),
       );
     }
-    http
-      .getResponse<JsonResponse>()
-      .status(body.statusCode)
-      .json({ ...body, ...(requestId && { requestId }) });
+    const response = http.getResponse<JsonResponse>();
+    if (error instanceof DomainError && error.headers) {
+      for (const [name, value] of Object.entries(error.headers)) response.setHeader(name, value);
+    }
+    response.status(body.statusCode).json({ ...body, ...(requestId && { requestId }) });
   }
 
   private toBody(error: unknown): ApiErrorBody {

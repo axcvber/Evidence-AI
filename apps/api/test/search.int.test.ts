@@ -1,3 +1,4 @@
+import type { UsageLimits } from '@evidence/ai';
 import { randomUUID } from 'node:crypto';
 import { createFakeReranker } from '@evidence/ai';
 import { createDb } from '@evidence/db';
@@ -5,6 +6,7 @@ import type { SearchCandidate } from '@evidence/shared';
 import { sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { USAGE_LIMITS } from '../src/usage/usage-limits.module.js';
 import { createTestApp, TestApp } from './support/app.js';
 import {
   Agent,
@@ -102,16 +104,17 @@ describe('POST /search', () => {
   });
 
   it('refuses at the monthly cost limit, without searching', async () => {
-    await owner.db.execute(
-      sql`update tenants set monthly_cost_limit_usd = 0 where id = ${tenantId}`,
-    );
+    const limits = t.app.get<UsageLimits>(USAGE_LIMITS);
+    limits.workspaceMonthlyUsd = 0;
     try {
-      const res = await search(viewer.agent, { query: QUERY }).expect(402);
-      expect(res.body).toMatchObject({ code: 'COST_LIMIT_EXCEEDED' });
+      // A question not asked before: a cached one makes no paid call, so it isn't refused.
+      const res = await search(viewer.agent, { query: 'Who approves parental leave?' }).expect(402);
+      expect(res.body).toMatchObject({
+        code: 'COST_LIMIT_EXCEEDED',
+        details: { scope: 'workspace' },
+      });
     } finally {
-      await owner.db.execute(
-        sql`update tenants set monthly_cost_limit_usd = 50 where id = ${tenantId}`,
-      );
+      limits.workspaceMonthlyUsd = null;
     }
   });
 

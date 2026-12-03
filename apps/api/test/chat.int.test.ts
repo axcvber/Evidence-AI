@@ -3,13 +3,15 @@ import {
   fakeCitationJudge,
   fakeProviderError,
   FakeChatBehaviour,
+  UsageLimits,
 } from '@evidence/ai';
 import { createDb } from '@evidence/db';
 import type { ChatCitation, ChatMessageMetadata, ChatModelId, ChatSource } from '@evidence/shared';
 import { NOT_FOUND_ANSWER } from '@evidence/shared';
 import { sql } from 'drizzle-orm';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { USAGE_LIMITS } from '../src/usage/usage-limits.module.js';
 import { createTestApp, TestApp } from './support/app.js';
 import {
   Agent,
@@ -330,12 +332,21 @@ describe('POST /chat', () => {
   });
 
   it('records every paid call of the turn with its message id', async () => {
-    const { start } = await answer(viewer.agent, { message: 'How long is parental leave?' });
+    // A question not asked before in this file: a cached one isn't embedded (or paid) again.
+    const { start } = await answer(viewer.agent, { message: 'How many weeks is parental leave?' });
     const { rows } = await owner.db.execute<{ operation: string }>(sql`
       select operation from usage_events
       where tenant_id = ${tenantId} and metadata ->> 'messageId' = ${start.messageId}
       order by id`);
     expect(rows.map((r) => r.operation)).toEqual(['search.embed', 'search.rerank', 'chat.answer']);
+
+    // Asked again, the question's vector comes from the cache: no second search.embed.
+    const again = await answer(viewer.agent, { message: 'How many weeks is parental leave?' });
+    const repeat = await owner.db.execute<{ operation: string }>(sql`
+      select operation from usage_events
+      where tenant_id = ${tenantId} and metadata ->> 'messageId' = ${again.start.messageId}
+      order by id`);
+    expect(repeat.rows.map((r) => r.operation)).toEqual(['search.rerank', 'chat.answer']);
   });
 
   it('rewrites a follow-up into a standalone query with the fast model', async () => {
@@ -455,36 +466,43 @@ describe('POST /chat', () => {
     expect(saved?.content.length).toBeLessThan(full.length);
   });
 
-  describe('cost limit', () => {
-    afterAll(async () => {
-      await owner.db.execute(
-        sql`update tenants set monthly_cost_limit_usd = 50 where id = ${tenantId}`,
-      );
+  describe('usage limits', () => {
+    // The running app's limits (from the env in production); tests change them in place.
+    const limits = () => t.app.get<UsageLimits>(USAGE_LIMITS);
+
+    afterEach(() => {
+      limits().workspaceMonthlyUsd = null;
+      limits().memberMonthlyUsd = null;
     });
 
-    /**
-     * Leaves exactly `usd` of this month's budget: the limit is stored in cents, so it is
-     * rounded up and the difference is spent with a usage event (owner connection).
-     */
+    /** Sets the workspace limit so exactly `usd` of this month's budget is left. */
     async function leaveBudget(usd: number) {
       const { rows } = await owner.db.execute<{ spent: string }>(sql`
         select coalesce(sum(cost_usd), 0)::text as spent from usage_events
         where tenant_id = ${tenantId}
           and created_at >= date_trunc('month', now() at time zone 'utc') at time zone 'utc'`);
-      const spent = Number(rows[0]?.spent ?? 0);
-      const limit = Math.ceil(spent * 100) / 100 + 0.01;
-      await owner.db.execute(
-        sql`update tenants set monthly_cost_limit_usd = ${limit} where id = ${tenantId}`,
-      );
-      await owner.db.execute(sql`
-        insert into usage_events (tenant_id, operation, provider, model, cost_usd, latency_ms)
-        values (${tenantId}, 'test.spend', 'test', 'test', ${(limit - spent - usd).toFixed(6)}, 0)`);
+      limits().workspaceMonthlyUsd = Number(rows[0]?.spent ?? 0) + usd;
     }
 
     it('refuses with 402 when the workspace is already over its limit', async () => {
       await leaveBudget(-0.005);
       const res = await ask(viewer.agent, { message: 'How long is parental leave?' }).expect(402);
-      expect(JSON.parse(String(res.body))).toMatchObject({ code: 'COST_LIMIT_EXCEEDED' });
+      expect(JSON.parse(String(res.body))).toMatchObject({
+        code: 'COST_LIMIT_EXCEEDED',
+        details: { scope: 'workspace' },
+      });
+    });
+
+    it("refuses with 402 when the member's own limit is used up, not other members'", async () => {
+      // The viewer has asked questions in earlier tests; the other member hasn't.
+      limits().memberMonthlyUsd = 0;
+      const res = await ask(viewer.agent, { message: 'How long is parental leave?' }).expect(402);
+      expect(JSON.parse(String(res.body))).toMatchObject({
+        code: 'COST_LIMIT_EXCEEDED',
+        message: "You've used your AI budget for this month. It renews on the 1st of next month.",
+        details: { scope: 'member' },
+      });
+      await ask(other.agent, { message: 'How long is parental leave?' }).expect(200);
     });
 
     it('stops with an error part when the search would pass the limit', async () => {
@@ -493,7 +511,7 @@ describe('POST /chat', () => {
         message: 'How long is parental leave?',
       });
 
-      expect(String(parts.find((p) => p.type === 'error')?.errorText)).toMatch(/cost limit/);
+      expect(String(parts.find((p) => p.type === 'error')?.errorText)).toMatch(/AI budget/);
       expect(fake.calls).toEqual([]);
       expect((await savedMessage(start.messageId))?.status).toBe('failed');
     });
@@ -506,7 +524,7 @@ describe('POST /chat', () => {
       });
 
       expect(parts.some((p) => p.type === 'data-sources')).toBe(true);
-      expect(String(parts.find((p) => p.type === 'error')?.errorText)).toMatch(/cost limit/);
+      expect(String(parts.find((p) => p.type === 'error')?.errorText)).toMatch(/AI budget/);
       expect(fake.calls).toEqual([]);
       expect((await savedMessage(start.messageId))?.status).toBe('failed');
     });

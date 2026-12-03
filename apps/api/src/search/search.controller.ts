@@ -5,6 +5,7 @@ import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import type { AuthenticatedRequest } from '../auth/interfaces/authenticated-request.interface.js';
 import { Endpoint, Input } from '../contracts/endpoint.decorator.js';
+import { RateLimit } from '../rate-limit/rate-limit.guard.js';
 import { actorOf } from '../documents/actor.js';
 import { SearchService } from './search.service.js';
 
@@ -16,6 +17,7 @@ export class SearchController {
   constructor(private readonly search: SearchService) {}
 
   @Endpoint(searchEndpoints.search)
+  @RateLimit('search')
   retrieve(
     @Req() request: AuthenticatedRequest,
     @Input() { body }: ValidatedInput<typeof searchEndpoints.search>,

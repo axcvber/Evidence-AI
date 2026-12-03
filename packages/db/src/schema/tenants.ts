@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, jsonb, numeric, pgPolicy, pgTable, text, uuid } from 'drizzle-orm/pg-core';
+import { check, jsonb, pgPolicy, pgTable, text, uuid } from 'drizzle-orm/pg-core';
 import { createdAt, updatedAt } from './columns.js';
 import { appRole, authFullAccessPolicy, currentUserId, tenantIsolationPolicy } from './rls.js';
 
@@ -14,7 +14,6 @@ export const tenants = pgTable(
     metadata: text(),
     plan: text().notNull().default('free'),
     settings: jsonb().$type<Record<string, unknown>>().notNull().default({}),
-    monthlyCostLimitUsd: numeric({ precision: 12, scale: 2 }).notNull().default('50'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

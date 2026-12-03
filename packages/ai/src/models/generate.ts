@@ -12,6 +12,7 @@ import type { z } from 'zod';
 import { chatCostUsd } from '../usage/pricing.js';
 import { meteredCall } from '../usage/metered.js';
 import type { ModelRegistry } from './registry.js';
+import type { TenantCallContext } from '../usage/metered.js';
 
 export interface GenerateForTenantInput {
   /** The workspace's chat model; fallbacks come from the other configured models. */
@@ -78,7 +79,7 @@ interface AttemptOutcome<T> {
 async function withModelFallback<T>(
   db: Database,
   registry: ModelRegistry,
-  context: { tenantId: string; userId?: string | null },
+  context: TenantCallContext,
   input: GenerateForTenantInput,
   attempt: (id: ChatModelId, operation: string) => Promise<AttemptOutcome<T>>,
 ): Promise<{
@@ -149,7 +150,7 @@ async function withModelFallback<T>(
 export async function generateTextForTenant(
   db: Database,
   registry: ModelRegistry,
-  context: { tenantId: string; userId?: string | null },
+  context: TenantCallContext,
   input: GenerateForTenantInput,
 ): Promise<GenerateForTenantResult> {
   const result = await withModelFallback(db, registry, context, input, async (id, operation) => {
@@ -187,7 +188,7 @@ export interface GenerateObjectForTenantResult<T> {
 export async function generateObjectForTenant<T>(
   db: Database,
   registry: ModelRegistry,
-  context: { tenantId: string; userId?: string | null },
+  context: TenantCallContext,
   input: GenerateForTenantInput & { schema: z.ZodType<T>; schemaName: string },
 ): Promise<GenerateObjectForTenantResult<T>> {
   const result = await withModelFallback(db, registry, context, input, async (id, operation) => {

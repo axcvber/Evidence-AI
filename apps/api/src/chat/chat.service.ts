@@ -5,6 +5,7 @@ import type {
   CitationVerification,
   HistoryMessage,
   ModelRegistry,
+  UsageLimits,
   VerifiableSource,
 } from '@evidence/ai';
 import {
@@ -45,6 +46,7 @@ import type { Actor } from '../documents/actor.js';
 import { CostLimitError } from '../search/search.errors.js';
 import { SearchService } from '../search/search.service.js';
 import { TenantDb } from '../tenancy/tenant-db.js';
+import { USAGE_LIMITS } from '../usage/usage-limits.module.js';
 import {
   MODEL_REGISTRY,
   WorkspaceSettingsService,
@@ -168,7 +170,13 @@ export class ChatService {
     @Inject(CHAT_OPTIONS) private readonly options: ChatOptions,
     private readonly search: SearchService,
     private readonly settings: WorkspaceSettingsService,
+    @Inject(USAGE_LIMITS) private readonly limits: UsageLimits,
   ) {}
+
+  /** Who a turn's paid calls are for, with the usage limits they must stay within. */
+  private callContext(actor: Actor) {
+    return { ...actor, limits: this.limits };
+  }
 
   /** Checks and saves the question in the request's transaction; the answer streams after. */
   async start(actor: Actor, input: ChatInput, response: ServerResponse): Promise<void> {
@@ -177,9 +185,12 @@ export class ChatService {
       throw new ChatNotConfiguredError();
     }
     try {
-      await assertWithinLimit(this.db, { tenantId: actor.tenantId, estimatedCostUsd: 0 });
+      await assertWithinLimit(this.db, {
+        ...this.callContext(actor),
+        estimatedCostUsd: 0,
+      });
     } catch (error) {
-      if (error instanceof CostLimitExceededError) throw new CostLimitError(error.message);
+      if (error instanceof CostLimitExceededError) throw new CostLimitError(error);
       throw error;
     }
 
@@ -400,7 +411,7 @@ export class ChatService {
     writer.write({ type: 'data-status', data: { stage: 'answering' }, transient: true });
 
     writer.write({ type: 'text-start', id: TEXT_ID });
-    const answer = await streamTextForTenant(this.db, this.registry, actor, {
+    const answer = await streamTextForTenant(this.db, this.registry, this.callContext(actor), {
       model: turn.model,
       ...buildAnswerPrompt({
         question: turn.question,
@@ -435,13 +446,18 @@ export class ChatService {
     progress: Progress,
   ): Promise<void> {
     writer.write({ type: 'data-status', data: { stage: 'verifying' }, transient: true });
-    const verification = await verifyCitations(this.db, this.registry, turn.actor, {
-      question: turn.question,
-      answer: progress.text,
-      sources: progress.verifiable,
-      model: progress.model ?? turn.model,
-      maxRetries: this.options.maxRetries ?? CHAT_MAX_RETRIES,
-    });
+    const verification = await verifyCitations(
+      this.db,
+      this.registry,
+      this.callContext(turn.actor),
+      {
+        question: turn.question,
+        answer: progress.text,
+        sources: progress.verifiable,
+        model: progress.model ?? turn.model,
+        maxRetries: this.options.maxRetries ?? CHAT_MAX_RETRIES,
+      },
+    );
     progress.verification = verification;
     if (verification.check === 'failed') {
       this.logger.warn(
@@ -472,13 +488,18 @@ export class ChatService {
   /** A follow-up as a standalone search query; the question as typed if rewriting fails. */
   private async rewrite(turn: Turn): Promise<string> {
     try {
-      const { text } = await generateTextForTenant(this.db, this.registry, turn.actor, {
-        model: fastModelFor(turn.model),
-        ...buildRewritePrompt({ question: turn.question, history: turn.history }),
-        maxOutputTokens: REWRITE_MAX_OUTPUT_TOKENS,
-        maxRetries: this.options.maxRetries ?? CHAT_MAX_RETRIES,
-        operation: 'chat.rewrite',
-      });
+      const { text } = await generateTextForTenant(
+        this.db,
+        this.registry,
+        this.callContext(turn.actor),
+        {
+          model: fastModelFor(turn.model),
+          ...buildRewritePrompt({ question: turn.question, history: turn.history }),
+          maxOutputTokens: REWRITE_MAX_OUTPUT_TOKENS,
+          maxRetries: this.options.maxRetries ?? CHAT_MAX_RETRIES,
+          operation: 'chat.rewrite',
+        },
+      );
       return parseRewrite(text) ?? turn.question;
     } catch (error) {
       if (error instanceof CostLimitExceededError) throw error;

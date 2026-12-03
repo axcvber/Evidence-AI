@@ -6,6 +6,7 @@ export * from './env.js';
 export * from './jobs.js';
 export * from './models.js';
 export * from './principals.js';
+export * from './rate-limits.js';
 export * from './roles.js';
 export * from './routes.js';
 export * from './session.js';

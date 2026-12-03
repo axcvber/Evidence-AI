@@ -1,4 +1,4 @@
-import { parseEnv, serverEnvSchema } from '@evidence/shared';
+import { missingUsageLimits, parseEnv, serverEnvSchema } from '@evidence/shared';
 import { z } from 'zod';
 
 export const workerEnvSchema = serverEnvSchema
@@ -26,6 +26,11 @@ export const workerEnvSchema = serverEnvSchema
   .refine((env) => env.CHUNK_OVERLAP_TOKENS < env.CHUNK_MAX_TOKENS / 2, {
     path: ['CHUNK_OVERLAP_TOKENS'],
     message: 'Must be less than half of CHUNK_MAX_TOKENS',
+  })
+  .superRefine((env, ctx) => {
+    for (const name of missingUsageLimits(env)) {
+      ctx.addIssue({ code: 'custom', path: [name], message: 'Required in production' });
+    }
   });
 
 export type WorkerEnv = z.output<typeof workerEnvSchema>;

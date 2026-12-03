@@ -12,6 +12,12 @@ import {
   generateTextForTenant,
   meteredCall,
   MeteredCallContext,
+  NO_USAGE_LIMITS,
+  UsageLimits,
+  releaseBudget,
+  reserveBudget,
+  assertWithinLimit,
+  RESERVATION_TTL_MS,
   StreamInterruptedError,
   streamTextForTenant,
   withUsageMetadata,
@@ -20,19 +26,25 @@ import type { ChatModelId } from '@evidence/shared';
 import { createDb } from '@evidence/db';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { testEnv } from './support/env.js';
 
 // meteredCall lives in packages/ai; it is tested here, where the test database is configured.
 const id = (suffix: string) => `00000000-0000-4000-8000-${suffix.padStart(12, '0')}`;
-const tenant = id('3e7e9a'); // limit $1.00
+const tenant = id('3e7e9a');
 const neighbour = id('3e7e9b');
+const alice = id('a11ce0'); // members of `tenant`
+const bob = id('b0b000');
+
+/** $1 a month per workspace; no member limit unless a test sets one. */
+const LIMITS: UsageLimits = { workspaceMonthlyUsd: 1, memberMonthlyUsd: null };
 
 const app = createDb(testEnv.TEST_DATABASE_URL, { max: 1 });
 const owner = createDb(testEnv.TEST_DATABASE_OWNER_URL, { max: 1 });
 
 const context = (estimatedCostUsd: number): MeteredCallContext => ({
   tenantId: tenant,
+  limits: LIMITS,
   operation: 'test.call',
   provider: 'openai',
   model: 'text-embedding-3-small',
@@ -65,19 +77,42 @@ async function events(tenantId: string) {
 
 beforeAll(async () => {
   await owner.db.execute(sql`delete from tenants where id in ${[tenant, neighbour]}`);
+  await owner.db.execute(sql`delete from users where id in ${[alice, bob]}`);
   await owner.db.execute(sql`
-    insert into tenants (id, name, slug, monthly_cost_limit_usd) values
-      (${tenant}, 'Metered', 'metered', 1), (${neighbour}, 'Neighbour', 'metered-neighbour', 1)
+    insert into tenants (id, name, slug) values
+      (${tenant}, 'Metered', 'metered'), (${neighbour}, 'Neighbour', 'metered-neighbour')
+  `);
+  await owner.db.execute(sql`
+    insert into users (id, name, email) values
+      (${alice}, 'Alice', 'metered-alice@test.example'), (${bob}, 'Bob', 'metered-bob@test.example')
   `);
 });
+
+/** Reservations still held for the test tenants. */
+async function reservations(): Promise<number> {
+  const { rows } = await owner.db.execute<{ n: number }>(
+    sql`select count(*)::int as n from cost_reservations where tenant_id in ${[tenant, neighbour]}`,
+  );
+  return rows[0]?.n ?? 0;
+}
 
 beforeEach(async () => {
   // Owner-only cleanup: the app role can't delete usage events.
   await owner.db.execute(sql`delete from usage_events where tenant_id in ${[tenant, neighbour]}`);
+  await owner.db.execute(
+    sql`delete from cost_reservations where tenant_id in ${[tenant, neighbour]}`,
+  );
+});
+
+// Every call in this file (recorded, failed, fallen back, aborted, refused) must give its
+// reserved budget back: a leak would silently shrink the workspace's limit for 15 minutes.
+afterEach(async () => {
+  expect(await reservations()).toBe(0);
 });
 
 afterAll(async () => {
   await owner.db.execute(sql`delete from tenants where id in ${[tenant, neighbour]}`);
+  await owner.db.execute(sql`delete from users where id in ${[alice, bob]}`);
   await Promise.all([app.pool.end(), owner.pool.end()]);
 });
 
@@ -130,10 +165,15 @@ describe('meteredCall', () => {
     await expect(meteredCall(app.db, context(0.1), call(1))).resolves.toBe('done');
   });
 
-  it('refuses calls for a workspace it cannot see', async () => {
+  it('refuses calls for a workspace that does not exist, before calling the provider', async () => {
+    let called = false;
     await expect(
-      meteredCall(app.db, { ...context(0), tenantId: id('3e7e9c') }, call(1)),
-    ).rejects.toBeInstanceOf(CostLimitExceededError);
+      meteredCall(app.db, { ...context(0), tenantId: id('3e7e9c') }, () => {
+        called = true;
+        return call(1)();
+      }),
+    ).rejects.toThrow();
+    expect(called).toBe(false);
   });
 
   it('does not record a call that failed', async () => {
@@ -141,6 +181,153 @@ describe('meteredCall', () => {
       meteredCall(app.db, context(0.001), () => Promise.reject(new Error('provider down'))),
     ).rejects.toThrow('provider down');
     expect(await events(tenant)).toEqual([]);
+  });
+});
+
+describe('cost reservations', () => {
+  const reserve = (usd: number) =>
+    reserveBudget(app.db, {
+      tenantId: tenant,
+      limits: LIMITS,
+      operation: 'test.call',
+      estimatedCostUsd: usd,
+    }).then((r) => {
+      if (!r) throw new Error('expected a reservation');
+      return r;
+    });
+
+  it('never lets concurrent calls together exceed the limit', async () => {
+    // $1.00 limit: of ten concurrent $0.15 reservations, exactly six fit.
+    const settled = await Promise.allSettled(Array.from({ length: 10 }, () => reserve(0.15)));
+    const held = settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+    expect(held).toHaveLength(6);
+    for (const r of settled) {
+      if (r.status === 'rejected') expect(r.reason).toBeInstanceOf(CostLimitExceededError);
+    }
+    await Promise.all(held.map((r) => releaseBudget(app.db, r)));
+  });
+
+  it('counts reserved budget in the check before a chat turn', async () => {
+    const held = await reserve(0.9);
+    await expect(
+      assertWithinLimit(app.db, { tenantId: tenant, limits: LIMITS, estimatedCostUsd: 0.2 }),
+    ).rejects.toBeInstanceOf(CostLimitExceededError);
+    await releaseBudget(app.db, held);
+    await assertWithinLimit(app.db, { tenantId: tenant, limits: LIMITS, estimatedCostUsd: 0.2 });
+  });
+
+  it('moves the estimate from reserved to spent when the call records its usage', async () => {
+    let during = -1;
+    await meteredCall(app.db, context(0.5), async () => {
+      during = await reservations();
+      return { value: 'done', inputTokens: 1_000 };
+    });
+    expect(during).toBe(1);
+    expect(await events(tenant)).toHaveLength(1);
+  });
+
+  it('gives the budget back when the call fails', async () => {
+    await expect(
+      meteredCall(app.db, context(0.5), () => Promise.reject(new Error('provider down'))),
+    ).rejects.toThrow('provider down');
+    expect(await events(tenant)).toHaveLength(0);
+  });
+
+  it('stops counting a reservation once it expires (its process died mid-call)', async () => {
+    const expired = new Date(Date.now() - 1_000).toISOString();
+    await owner.db.execute(sql`
+      insert into cost_reservations (tenant_id, operation, amount_usd, expires_at)
+      values (${tenant}, 'test.dead', 0.9, ${expired})`);
+    const held = await reserve(0.5);
+    // The expired one was cleaned up when this one was taken.
+    expect(await reservations()).toBe(1);
+    await releaseBudget(app.db, held);
+    expect(RESERVATION_TTL_MS).toBe(15 * 60_000);
+  });
+
+  it("doesn't count another workspace's reservations", async () => {
+    const theirs = await reserveBudget(app.db, {
+      tenantId: neighbour,
+      limits: LIMITS,
+      operation: 'test.call',
+      estimatedCostUsd: 0.9,
+    });
+    const mine = await reserve(0.9);
+    await Promise.all([releaseBudget(app.db, theirs), releaseBudget(app.db, mine)]);
+  });
+});
+
+describe('member usage limits', () => {
+  /** $1 per workspace, $0.30 per member. */
+  const limits: UsageLimits = { workspaceMonthlyUsd: 1, memberMonthlyUsd: 0.3 };
+  const asMember = (
+    userId: string,
+    usd: number,
+    operation = 'chat.answer',
+  ): MeteredCallContext => ({
+    ...context(usd),
+    limits,
+    userId,
+    operation,
+  });
+
+  async function spendAs(userId: string, usd: number, operation = 'chat.answer') {
+    await owner.db.execute(sql`
+      insert into usage_events (tenant_id, user_id, operation, provider, model, cost_usd, latency_ms)
+      values (${tenant}, ${userId}, ${operation}, 'openai', 'gpt-6.2-sol', ${usd}, 1)`);
+  }
+
+  // Seeded spend has operation 'seed' elsewhere; these rows are the members' own.
+  beforeEach(async () => {
+    await owner.db.execute(sql`delete from usage_events where tenant_id = ${tenant}`);
+  });
+
+  it("refuses a member's question once their own spend reaches their limit, not another's", async () => {
+    await spendAs(alice, 0.25);
+    const refused = meteredCall(app.db, asMember(alice, 0.1), call(1));
+    await expect(refused).rejects.toBeInstanceOf(CostLimitExceededError);
+    await expect(refused).rejects.toMatchObject({ scope: 'member' });
+    await expect(meteredCall(app.db, asMember(bob, 0.1), call(1))).resolves.toBe('done');
+  });
+
+  it('still applies the workspace limit to every member', async () => {
+    await spendAs(bob, 0.25);
+    await spend(tenant, 0.7); // system work: the workspace is at $0.95
+    await expect(meteredCall(app.db, asMember(alice, 0.1), call(1))).rejects.toMatchObject({
+      scope: 'workspace',
+    });
+  });
+
+  it("doesn't count indexing of a member's uploads toward their own limit", async () => {
+    await spendAs(alice, 0.29, 'ingest.embed');
+    // Their question still fits: uploads count only toward the workspace.
+    await expect(meteredCall(app.db, asMember(alice, 0.2), call(1))).resolves.toBe('done');
+    // And indexing on their behalf isn't stopped by the member limit.
+    await spendAs(alice, 0.29);
+    await expect(meteredCall(app.db, asMember(alice, 0.2, 'ingest.embed'), call(1))).resolves.toBe(
+      'done',
+    );
+  });
+
+  it("never lets one member's concurrent calls together exceed their limit", async () => {
+    const settled = await Promise.allSettled(
+      Array.from({ length: 6 }, () => reserveBudget(app.db, asMember(alice, 0.1))),
+    );
+    const held = settled.flatMap((r) => (r.status === 'fulfilled' && r.value ? [r.value] : []));
+    expect(held).toHaveLength(3);
+    await Promise.all(held.map((r) => releaseBudget(app.db, r)));
+  });
+
+  it('reserves and refuses nothing without limits (development)', async () => {
+    await spend(tenant, 500);
+    const reservation = await reserveBudget(app.db, {
+      ...asMember(alice, 10),
+      limits: NO_USAGE_LIMITS,
+    });
+    expect(reservation).toBeNull();
+    await expect(
+      meteredCall(app.db, { ...asMember(alice, 10), limits: NO_USAGE_LIMITS }, call(1)),
+    ).resolves.toBe('done');
   });
 });
 
@@ -154,7 +341,7 @@ describe('generateTextForTenant', () => {
       generateTextForTenant(
         app.db,
         registry,
-        { tenantId: tenant },
+        { tenantId: tenant, limits: LIMITS },
         { model: 'openai:gpt-6.2-sol', messages, maxOutputTokens: 200, maxRetries: 0 },
       );
     return { run, calls: fake.calls };
@@ -247,7 +434,7 @@ describe('streamTextForTenant', () => {
       streamTextForTenant(
         app.db,
         registry,
-        { tenantId: tenant },
+        { tenantId: tenant, limits: LIMITS },
         {
           model: 'openai:gpt-6.2-sol',
           messages,
@@ -330,7 +517,7 @@ describe('streamTextForTenant', () => {
     const result = await streamTextForTenant(
       app.db,
       createModelRegistry(fake.providers),
-      { tenantId: tenant },
+      { tenantId: tenant, limits: LIMITS },
       {
         model: 'openai:gpt-6.2-sol',
         messages,
@@ -404,7 +591,7 @@ describe('generateObjectForTenant', () => {
       generateObjectForTenant(
         app.db,
         createModelRegistry(fake.providers),
-        { tenantId: tenant },
+        { tenantId: tenant, limits: LIMITS },
         {
           model: 'openai:gpt-6-luna',
           messages: [{ role: 'user', content: 'What is 6 times 7?' }],
@@ -478,7 +665,7 @@ describe('verifyCitations', () => {
       verifyCitations(
         app.db,
         createModelRegistry(fake.providers),
-        { tenantId: tenant },
+        { tenantId: tenant, limits: LIMITS },
         {
           question: 'How long is leave?',
           answer,

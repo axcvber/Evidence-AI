@@ -1,3 +1,4 @@
+import type { CostLimitExceededError, UsageLimitScope } from '@evidence/ai';
 import { HttpStatus } from '@nestjs/common';
 import { DomainError } from '../common/domain-error.js';
 
@@ -11,9 +12,18 @@ export class SearchNotConfiguredError extends DomainError {
   }
 }
 
-/** The workspace's monthly AI budget is spent (CostLimitExceededError from packages/ai). */
+/**
+ * A monthly AI usage limit is reached, the workspace's or the member's
+ * (CostLimitExceededError from packages/ai).
+ */
 export class CostLimitError extends DomainError {
   override readonly name = 'CostLimitError';
   readonly status = HttpStatus.PAYMENT_REQUIRED;
   readonly code = 'COST_LIMIT_EXCEEDED';
+  override readonly details: { scope: UsageLimitScope };
+
+  constructor(error: CostLimitExceededError) {
+    super(error.message);
+    this.details = { scope: error.scope };
+  }
 }

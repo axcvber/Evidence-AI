@@ -1,5 +1,6 @@
 import type { Database } from '@evidence/db';
 import { meteredCall } from '../usage/metered.js';
+import type { TenantCallContext } from '../usage/metered.js';
 
 /** One document's place after reranking: its index in the input and its relevance score. */
 export interface RerankedItem {
@@ -34,7 +35,7 @@ export interface Reranker {
 export async function rerankForTenant(
   db: Database,
   reranker: Reranker,
-  context: { tenantId: string; userId: string },
+  context: TenantCallContext & { userId: string },
   query: string,
   documents: string[],
   topN: number,

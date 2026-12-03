@@ -40,9 +40,10 @@ const tenantTables = [
   'document_acl',
   'chunks',
   'usage_events',
+  'cost_reservations',
 ] as const;
 
-const documentTables = tenantTables.slice(-6, -1);
+const documentTables = tenantTables.slice(-7, -2);
 
 beforeAll(async () => {
   // Other packages' suites share evidence_test, so only this file's fixtures are reset.
@@ -71,6 +72,9 @@ beforeAll(async () => {
     insert into usage_events (tenant_id, operation, provider, model, cost_usd, latency_ms) values
       ('${tenantA}', 'ingest.embed', 'openai', 'text-embedding-3-small', 0.001, 10),
       ('${tenantB}', 'ingest.embed', 'openai', 'text-embedding-3-small', 0.002, 10);
+    insert into cost_reservations (tenant_id, operation, amount_usd, expires_at) values
+      ('${tenantA}', 'chat.generate', 0.01, now() + interval '15 minutes'),
+      ('${tenantB}', 'chat.generate', 0.01, now() + interval '15 minutes');
     insert into audit_log (tenant_id, actor_user_id, action, target_type) values
       ('${tenantA}', '${alice}', 'group.created', 'group'),
       ('${tenantB}', '${bob}', 'group.created', 'group');
@@ -238,6 +242,23 @@ describe('usage_events is append-only (recorded spend cannot be rewritten)', () 
   );
 });
 
+describe('cost_reservations are taken and released, never edited', () => {
+  it('denies changing a reservation, even in the current tenant', async () => {
+    await expect(
+      asApp({ tenantId: tenantA }, (client) =>
+        client.query('update cost_reservations set amount_usd = 0'),
+      ),
+    ).rejects.toMatchObject({ code: PG.insufficientPrivilege });
+  });
+
+  it("can't release another workspace's reservations", async () => {
+    const deleted = await asApp({ tenantId: tenantA }, (client) =>
+      client.query('delete from cost_reservations where tenant_id = $1', [tenantB]),
+    );
+    expect(deleted.rowCount).toBe(0);
+  });
+});
+
 describe('audit_log is append-only', () => {
   it('allows inserting for the current tenant', async () => {
     const inserted = await asApp({ tenantId: tenantA }, async (client) => {
@@ -373,14 +394,18 @@ describe('auth secrets are closed to the app role', () => {
 });
 
 describe('the auth role (Better Auth) only reaches auth tables', () => {
-  it.each(['groups', 'group_members', 'audit_log', 'usage_events', ...documentTables])(
-    'denies reading %s',
-    async (table) => {
-      await expect(authPool.query(`select * from ${table}`)).rejects.toMatchObject({
-        code: PG.insufficientPrivilege,
-      });
-    },
-  );
+  it.each([
+    'groups',
+    'group_members',
+    'audit_log',
+    'usage_events',
+    'cost_reservations',
+    ...documentTables,
+  ])('denies reading %s', async (table) => {
+    await expect(authPool.query(`select * from ${table}`)).rejects.toMatchObject({
+      code: PG.insufficientPrivilege,
+    });
+  });
 
   it('denies writing tenant data', async () => {
     await expect(

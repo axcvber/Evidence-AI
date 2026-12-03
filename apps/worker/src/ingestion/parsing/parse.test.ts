@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { blankPdf, docxWith, pdfWith, scannedPdf } from '../../../test/support/fixtures.js';
 import { htmlToDocument } from './docx.js';
-import { parseMarkdown } from './markdown.js';
+import { parseMarkdown, plainHeading } from './markdown.js';
 import { parseFile } from './parse.js';
 import { ParseError } from './parse-error.js';
 import { MAX_EXTRACTED_CHARS, ParsedDocument } from './parsed-document.js';
@@ -152,6 +152,24 @@ describe('Markdown', () => {
       { level: 2, title: 'Carry over', start: source.indexOf('## Carry') },
       { level: 2, title: 'Sick leave', start: source.indexOf('Sick leave') },
     ]);
+  });
+
+  it('keeps heading titles as plain text, without inline markdown or anchors', () => {
+    expect(plainHeading('**Eligibility and Timing**')).toBe('Eligibility and Timing');
+    expect(plainHeading('Relocating **to or from**')).toBe('Relocating to or from');
+    expect(plainHeading('<i class="fas fa-rocket"></i> Security Vision')).toBe('Security Vision');
+    expect(plainHeading('Traveling with 1Password{#travel-mode}')).toBe('Traveling with 1Password');
+    expect(plainHeading('Example usage {#1password-example-usage}')).toBe('Example usage');
+    expect(plainHeading('Using `pass` with [the CLI](/cli) and _care_')).toBe(
+      'Using pass with the CLI and care',
+    );
+    // Underscores and asterisks inside words stay.
+    expect(plainHeading('snake_case_name and 2*3*4')).toBe('snake_case_name and 2*3*4');
+    expect(plainHeading('**')).toBe('**');
+
+    const doc = parseMarkdown('## **Medical Coverage**\n\nText.');
+    expect(doc.text).toBe('## **Medical Coverage**\n\nText.');
+    expect(doc.headings).toEqual([{ level: 2, title: 'Medical Coverage', start: 0 }]);
   });
 
   it('ignores headings inside fenced code', () => {

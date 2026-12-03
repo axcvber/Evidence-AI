@@ -18,7 +18,8 @@ export class ContractResponseInterceptor implements NestInterceptor {
       ENDPOINT,
       context.getHandler(),
     );
-    if (!contract) return next.handle();
+    // A streamed response is written by the handler itself; nothing comes back to filter.
+    if (!contract || contract.stream) return next.handle();
     return next.handle().pipe(map((body: unknown) => contract.response.parse(body)));
   }
 }

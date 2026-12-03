@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  chatProviderOptions,
   chatModels,
   DEFAULT_CHAT_MODEL,
   fallbackChain,
@@ -36,5 +37,16 @@ describe('workspaceSettingsSchema', () => {
 
   it('defaults to a model in the catalogue', () => {
     expect(all).toContain(DEFAULT_CHAT_MODEL);
+  });
+});
+
+describe('chatProviderOptions', () => {
+  it('sends the reasoning settings the models need, and nothing for the others', () => {
+    expect(chatProviderOptions('google:gemini-4-hydrogen')).toEqual({
+      google: { thinkingConfig: { thinkingLevel: 'low' } },
+    });
+    expect(chatProviderOptions('xai:grok-4.3')).toEqual({ xai: { reasoningEffort: 'none' } });
+    expect(chatProviderOptions('xai:grok-4.7')).toEqual({ xai: { reasoningEffort: 'low' } });
+    expect(chatProviderOptions('openai:gpt-6.2-sol')).toEqual({});
   });
 });

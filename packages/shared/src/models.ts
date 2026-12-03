@@ -13,6 +13,11 @@ export const chatProviderLabels: Record<ChatProvider, string> = {
   xai: 'xAI',
 };
 
+/** A JSON value, as AI SDK `providerOptions` take them. */
+export type JsonValue =
+  string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+export type ChatProviderOptions = Record<string, Record<string, JsonValue>>;
+
 export const chatModels = [
   {
     id: 'openai:gpt-6.2-sol',
@@ -37,6 +42,9 @@ export const chatModels = [
     description: 'Balanced quality and cost',
     inputUsdPerMillion: 1.5,
     outputUsdPerMillion: 7.5,
+    // By default it can spend the whole output budget thinking and return no text (seen on a
+    // 1,500-token answer); 'low' thought ~240 tokens and answered. 'minimal' is refused (400).
+    providerOptions: { google: { thinkingConfig: { thinkingLevel: 'low' } } },
   },
   {
     id: 'google:gemini-3.5-flash-lite',
@@ -53,6 +61,9 @@ export const chatModels = [
     description: 'Most capable Grok model',
     inputUsdPerMillion: 2,
     outputUsdPerMillion: 6,
+    // Always reasons ('none' is refused). On a real answer prompt its default thought
+    // 1,200-1,600 tokens (17-23 s, once 50 s); 'low' thought 530-630 (10-12 s).
+    providerOptions: { xai: { reasoningEffort: 'low' } },
   },
   {
     id: 'xai:grok-4.3',
@@ -61,6 +72,9 @@ export const chatModels = [
     description: 'Lower cost Grok model',
     inputUsdPerMillion: 1.25,
     outputUsdPerMillion: 2.5,
+    // It reasons by default (~300 tokens, ~5 s for a one-line answer, and past maxOutputTokens);
+    // 'none' answered the same in 1.5 s.
+    providerOptions: { xai: { reasoningEffort: 'none' } },
   },
 ] as const satisfies readonly {
   id: `${ChatProvider}:${string}`;
@@ -69,6 +83,8 @@ export const chatModels = [
   description: string;
   inputUsdPerMillion: number;
   outputUsdPerMillion: number;
+  /** Provider settings sent with every call (AI SDK `providerOptions`), e.g. reasoning effort. */
+  providerOptions?: ChatProviderOptions;
 }[];
 
 export type ChatModel = (typeof chatModels)[number];
@@ -80,10 +96,28 @@ export const chatModelIdSchema = z.enum(
 
 export const DEFAULT_CHAT_MODEL: ChatModelId = 'openai:gpt-6.2-sol';
 
+/** The AI SDK `providerOptions` a model is always called with (reasoning settings). */
+export function chatProviderOptions(id: ChatModelId): ChatProviderOptions {
+  const model = chatModel(id);
+  return 'providerOptions' in model ? model.providerOptions : {};
+}
+
 export function chatModel(id: ChatModelId): ChatModel {
   const model = chatModels.find((candidate) => candidate.id === id);
   if (!model) throw new Error(`Unknown chat model ${id}`);
   return model;
+}
+
+/** Each provider's cheap, fast model, used for small helper calls such as query rewriting. */
+export const fastChatModels: Record<ChatProvider, ChatModelId> = {
+  openai: 'openai:gpt-6-luna',
+  google: 'google:gemini-3.5-flash-lite',
+  xai: 'xai:grok-4.3',
+};
+
+/** The fast model of `model`'s provider. */
+export function fastModelFor(model: ChatModelId): ChatModelId {
+  return fastChatModels[chatModel(model).provider];
 }
 
 /**

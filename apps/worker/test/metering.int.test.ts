@@ -1,12 +1,16 @@
 import {
   CostLimitExceededError,
   createFakeChatProviders,
+  EmptyAnswerError,
   createModelRegistry,
   fakeProviderError,
   FakeChatBehaviour,
   generateTextForTenant,
   meteredCall,
   MeteredCallContext,
+  StreamInterruptedError,
+  streamTextForTenant,
+  withUsageMetadata,
 } from '@evidence/ai';
 import type { ChatModelId } from '@evidence/shared';
 import { createDb } from '@evidence/db';
@@ -221,5 +225,135 @@ describe('generateTextForTenant', () => {
     await expect(run()).rejects.toThrow(/503/);
     expect(calls).toHaveLength(4);
     expect(await chatEvents()).toEqual([]);
+  });
+});
+
+describe('streamTextForTenant', () => {
+  const messages = [{ role: 'user' as const, content: 'How many weeks of leave?' }];
+
+  function stream(
+    behaviours: Partial<Record<ChatModelId, FakeChatBehaviour>> = {},
+    abortSignal?: AbortSignal,
+  ) {
+    const fake = createFakeChatProviders(behaviours);
+    const registry = createModelRegistry(fake.providers);
+    const deltas: string[] = [];
+    const run = () =>
+      streamTextForTenant(
+        app.db,
+        registry,
+        { tenantId: tenant },
+        {
+          model: 'openai:gpt-6.2-sol',
+          messages,
+          maxOutputTokens: 200,
+          maxRetries: 0,
+          operation: 'chat.answer',
+          abortSignal,
+          onText: (delta) => deltas.push(delta),
+        },
+      );
+    return { run, calls: fake.calls, deltas };
+  }
+
+  async function answerEvents() {
+    const { rows } = await owner.db.execute<{
+      provider: string;
+      input_tokens: number;
+      output_tokens: number;
+      metadata: Record<string, unknown>;
+    }>(sql`
+      select provider, input_tokens, output_tokens, metadata from usage_events
+      where tenant_id = ${tenant} and operation = 'chat.answer' order by id`);
+    return rows;
+  }
+
+  it('streams the text and records the usage the provider reports, with the usage scope', async () => {
+    const { run, deltas } = stream({ 'openai:gpt-6.2-sol': { text: 'Sixteen weeks [1].' } });
+
+    const result = await withUsageMetadata({ messageId: 'm-1' }, run);
+
+    expect(deltas.join('')).toBe('Sixteen weeks [1].');
+    expect(deltas.length).toBeGreaterThan(1);
+    expect(result).toMatchObject({ text: 'Sixteen weeks [1].', fellBack: false, aborted: false });
+    const [event] = await answerEvents();
+    expect(event).toMatchObject({
+      provider: 'openai',
+      input_tokens: result.inputTokens,
+      output_tokens: result.outputTokens,
+    });
+    expect(event?.metadata).toMatchObject({ messageId: 'm-1', model: 'openai:gpt-6.2-sol' });
+  });
+
+  it('falls back to another provider when the first is down before any text', async () => {
+    const { run, calls } = stream({ 'openai:gpt-6.2-sol': { error: fakeProviderError(429) } });
+
+    const result = await run();
+
+    expect(result).toMatchObject({ model: 'google:gemini-4-hydrogen', fellBack: true });
+    expect(calls).toEqual(['openai:gpt-6.2-sol', 'google:gemini-4-hydrogen']);
+    expect((await answerEvents()).map((e) => e.provider)).toEqual(['google']);
+  });
+
+  it('falls back when a model finishes without text, recording the billed empty attempt', async () => {
+    const { run, calls } = stream({ 'openai:gpt-6.2-sol': { text: '' } });
+
+    const result = await run();
+
+    expect(result).toMatchObject({ model: 'google:gemini-4-hydrogen', fellBack: true });
+    expect(calls).toEqual(['openai:gpt-6.2-sol', 'google:gemini-4-hydrogen']);
+    expect((await answerEvents()).map((e) => e.provider)).toEqual(['openai', 'google']);
+  });
+
+  it('fails with EmptyAnswerError when no model writes any text', async () => {
+    const empty = { text: '' };
+    const { run } = stream({
+      'openai:gpt-6.2-sol': empty,
+      'google:gemini-4-hydrogen': empty,
+      'xai:grok-4.7': empty,
+      'openai:gpt-6-luna': empty,
+    });
+    await expect(run()).rejects.toBeInstanceOf(EmptyAnswerError);
+  });
+
+  it('does not fall back once text has been sent, and records an estimate', async () => {
+    const { run, calls, deltas } = stream({
+      'openai:gpt-6.2-sol': { text: 'Sixteen weeks', failAfterText: fakeProviderError(503) },
+    });
+
+    const error = await run().catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(StreamInterruptedError);
+    expect((error as StreamInterruptedError).text).toBe('Sixteen weeks');
+    expect(deltas.join('')).toBe('Sixteen weeks');
+    expect(calls).toEqual(['openai:gpt-6.2-sol']);
+    const [event] = await answerEvents();
+    expect(event?.metadata).toMatchObject({ estimated: true, failed: true });
+  });
+
+  it('stops when aborted, keeping the partial text and recording an estimate', async () => {
+    const controller = new AbortController();
+    const { run, deltas } = stream(
+      { 'openai:gpt-6.2-sol': { text: 'one two three four five six', chunkDelayMs: 20 } },
+      controller.signal,
+    );
+    const pending = run();
+    await new Promise((resolve) => setTimeout(resolve, 70));
+    controller.abort();
+
+    const result = await pending;
+
+    expect(result.aborted).toBe(true);
+    expect(result.text).toBe(deltas.join(''));
+    expect(result.text.length).toBeLessThan('one two three four five six'.length);
+    const [event] = await answerEvents();
+    expect(event?.metadata).toMatchObject({ estimated: true, aborted: true });
+  });
+
+  it('stops at the cost limit without calling any model', async () => {
+    await spend(tenant, 1);
+    const { run, calls } = stream();
+    await expect(run()).rejects.toBeInstanceOf(CostLimitExceededError);
+    expect(calls).toEqual([]);
   });
 });

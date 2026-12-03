@@ -51,6 +51,8 @@ export async function createTestApp(
           options.embedder === null ? undefined : (options.embedder ?? createFakeEmbedder()),
         reranker: options.reranker === undefined ? createFakeReranker() : options.reranker,
         chatProviders: options.chatProviders ?? createFakeChatProviders().providers,
+        // Fallbacks happen at once instead of after the AI SDK's backoff.
+        chatMaxRetries: 0,
       }),
     ],
     controllers: options.controllers ?? [],

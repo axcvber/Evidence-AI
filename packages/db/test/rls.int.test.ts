@@ -15,6 +15,8 @@ const documentA = '00000000-0000-4000-8000-0000000d0ca0';
 const documentB = '00000000-0000-4000-8000-0000000d0cb0';
 const versionA = '00000000-0000-4000-8000-0000000e00a0';
 const versionB = '00000000-0000-4000-8000-0000000e00b0';
+const aliceChat = '00000000-0000-4000-8000-0000000c4a71'; // Alice's conversation in A
+const carolChat = '00000000-0000-4000-8000-0000000c4a72'; // Carol's conversation in A
 
 const tenantTables = [
   'memberships',
@@ -75,6 +77,12 @@ beforeAll(async () => {
     insert into document_acl (tenant_id, document_id, principal_type) values
       ('${tenantA}', '${documentA}', 'workspace'),
       ('${tenantB}', '${documentB}', 'workspace');
+    insert into conversations (id, tenant_id, user_id, title) values
+      ('${aliceChat}', '${tenantA}', '${alice}', 'Salary review'),
+      ('${carolChat}', '${tenantA}', '${carol}', 'Parental leave');
+    insert into messages (tenant_id, conversation_id, user_id, role, content) values
+      ('${tenantA}', '${aliceChat}', '${alice}', 'user', 'Who gets a raise?'),
+      ('${tenantA}', '${carolChat}', '${carol}', 'user', 'How long is parental leave?');
   `);
 });
 
@@ -398,5 +406,79 @@ describe('the auth role (Better Auth) only reaches auth tables', () => {
       from pg_roles r where r.rolname = current_user
     `);
     expect(rows[0]).toEqual({ rolsuper: false, rolbypassrls: false, owned: 0 });
+  });
+});
+
+describe('conversations are private to their author', () => {
+  const count = (client: Parameters<Parameters<typeof asApp>[1]>[0], table: string) =>
+    client
+      .query<{ n: number }>(`select count(*)::int as n from ${table}`)
+      .then((r) => r.rows[0]?.n);
+
+  it('shows a member only their own conversations and messages, even the workspace owner', async () => {
+    await asApp({ tenantId: tenantA, userId: alice }, async (client) => {
+      const { rows } = await client.query<{ id: string }>('select id from conversations');
+      expect(rows.map((r) => r.id)).toEqual([aliceChat]);
+      expect(await count(client, 'messages')).toBe(1);
+    });
+  });
+
+  it('shows nothing without a user, or in another tenant', async () => {
+    await asApp({ tenantId: tenantA }, async (client) => {
+      expect(await count(client, 'conversations')).toBe(0);
+      expect(await count(client, 'messages')).toBe(0);
+    });
+    // Carol is also a member of B, where she has no conversations.
+    await asApp({ tenantId: tenantB, userId: carol }, async (client) => {
+      expect(await count(client, 'conversations')).toBe(0);
+    });
+  });
+
+  it("can't write into or change another member's conversation", async () => {
+    await asApp({ tenantId: tenantA, userId: carol }, async (client) => {
+      await expect(
+        client.query(
+          `insert into messages (tenant_id, conversation_id, user_id, role, content)
+           values ($1, $2, $3, 'user', 'injected')`,
+          [tenantA, aliceChat, alice],
+        ),
+      ).rejects.toMatchObject({ code: PG.insufficientPrivilege });
+    });
+    await asApp({ tenantId: tenantA, userId: carol }, async (client) => {
+      const updated = await client.query('update conversations set title = $1 where id = $2', [
+        'mine now',
+        aliceChat,
+      ]);
+      expect(updated.rowCount).toBe(0);
+      const deleted = await client.query('delete from messages where conversation_id = $1', [
+        aliceChat,
+      ]);
+      expect(deleted.rowCount).toBe(0);
+    });
+  });
+
+  it("can't attach a message as yourself to someone else's conversation", async () => {
+    await asApp({ tenantId: tenantA, userId: carol }, async (client) => {
+      // Passes the policy (it's Carol's row), but the FK includes the author.
+      await expect(
+        client.query(
+          `insert into messages (tenant_id, conversation_id, user_id, role, content)
+           values ($1, $2, $3, 'user', 'injected')`,
+          [tenantA, aliceChat, carol],
+        ),
+      ).rejects.toMatchObject({ code: PG.foreignKeyViolation });
+    });
+  });
+
+  it('requires a status on assistant messages only', async () => {
+    await asApp({ tenantId: tenantA, userId: carol }, async (client) => {
+      await expect(
+        client.query(
+          `insert into messages (tenant_id, conversation_id, user_id, role, content)
+           values ($1, $2, $3, 'assistant', 'no status')`,
+          [tenantA, carolChat, carol],
+        ),
+      ).rejects.toMatchObject({ code: '23514' });
+    });
   });
 });

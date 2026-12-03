@@ -54,12 +54,15 @@ export class SearchModule {
         : options.rerankerOverride;
     return {
       module: SearchModule,
+      // Chat retrieves through the same service.
+      global: true,
       controllers: [SearchController],
       providers: [
         { provide: EMBEDDER, useValue: embedder },
         { provide: RERANKER, useValue: reranker },
         SearchService,
       ],
+      exports: [SearchService],
     };
   }
 }

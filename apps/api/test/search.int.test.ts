@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { createFakeEmbedder, createFakeReranker } from '@evidence/ai';
+import { createFakeReranker } from '@evidence/ai';
 import { createDb } from '@evidence/db';
 import type { SearchCandidate } from '@evidence/shared';
 import { sql } from 'drizzle-orm';
@@ -17,6 +17,7 @@ import {
   uniqueSlug,
 } from './support/auth.js';
 import { testEnv } from './support/env.js';
+import { addIndexedDocument, vectorOf } from './support/indexed-documents.js';
 
 let t: TestApp;
 let tenantId: string;
@@ -24,40 +25,12 @@ let ownerAgent: Agent;
 let viewer: JoinedMember;
 let collectionId: string;
 const owner = createDb(testEnv.TEST_DATABASE_OWNER_URL, { max: 1 });
-// The same fake embedder the test app uses: same text, same vector.
-const embedder = createFakeEmbedder();
 // The app's reranker, so tests can see its calls and make it fail.
 const reranker = createFakeReranker();
 const QUERY = 'parental leave';
 
-async function vectorOf(text: string): Promise<string> {
-  const [vector] = (await embedder.embed([text])).embeddings;
-  return `[${(vector ?? []).join(',')}]`;
-}
-
-/** A ready, current document with one chunk, shared as given. */
-async function addDocument(title: string, text: string, vector: string, groupId?: string) {
-  const documentId = randomUUID();
-  const versionId = randomUUID();
-  await owner.db.execute(sql`
-    insert into documents (id, tenant_id, collection_id, title)
-    values (${documentId}, ${tenantId}, ${collectionId}, ${title})`);
-  await owner.db.execute(sql`
-    insert into document_versions (id, tenant_id, document_id, version, s3_key, file_name,
-                                   mime_type, size_bytes, content_hash, status)
-    values (${versionId}, ${tenantId}, ${documentId}, 1, ${`test/${versionId}`}, 'doc.md',
-            'text/markdown', 10, repeat('a', 64), 'ready')`);
-  await owner.db.execute(sql`
-    insert into chunks (tenant_id, document_id, version_id, chunk_index, text, text_hash,
-                        token_count, char_start, char_end, embedding, embedding_model,
-                        allowed_principals)
-    values (${tenantId}, ${documentId}, ${versionId}, 0, ${text}, repeat('b', 64), 5, 0,
-            ${text.length}, ${vector}::vector, 'fake-embedding',
-            ${`{${groupId ? `group:${groupId}` : 'workspace'}}`}::text[])`);
-  await owner.db.execute(
-    sql`update documents set current_version_id = ${versionId} where id = ${documentId}`,
-  );
-}
+const addDocument = (title: string, text: string, vector: string, groupId?: string) =>
+  addIndexedDocument(owner.db, { tenantId, collectionId, title, text, vector, groupId });
 
 const search = (agent: Agent, body: object) => agent.post('/api/search').send(body);
 

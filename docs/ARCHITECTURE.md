@@ -102,7 +102,7 @@ The API never queries without a tenant context, and Postgres Row-Level Security 
 | documents, document\_versions | Files and their history | status, s3\_key, content\_hash, version, uploaded\_by |
 | document\_acl | Who can see a document | document\_id, principal\_type, principal\_id |
 | chunks | Searchable passages | text, embedding (vector), tsv, page, heading\_path, offsets, text\_hash, allowed\_principals\[\] |
-| conversations, messages | Chat history | role, content, model, tokens, cost\_usd, latency\_ms |
+| conversations, messages | Chat history, private to its author (RLS) | role, content, status (answered, not\_found, failed, stopped), search\_query (the rewritten follow-up), sources (numbered chunk IDs), model, fell\_back, tokens, cost\_usd (every call of the turn), latency\_ms, first\_token\_ms |
 | citations | Links from an answer to evidence | message\_id, chunk\_id, source\_number, supported |
 | feedback | Thumbs and comments on answers | message\_id, rating, reason |
 | eval\_sets, eval\_cases, eval\_runs, eval\_results | Quality measurement | question, expected\_chunk\_ids, expected\_answer, scores |

@@ -25,6 +25,7 @@
     "@nestjs/core": "12.1.2",
     "@nestjs/platform-express": "12.1.2",
     "@nestjs/swagger": "12.0.2",
+    "ai": "6.0.336",
     "better-auth": "1.7.7",
     "bullmq": "6.7.8",
     "drizzle-orm": "0.45.4",

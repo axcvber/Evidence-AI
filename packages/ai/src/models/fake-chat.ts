@@ -1,5 +1,5 @@
 import { chatModel, chatModels, ChatModelId, ChatProvider } from '@evidence/shared';
-import { APICallError, customProvider } from 'ai';
+import { APICallError, customProvider, simulateReadableStream } from 'ai';
 import type { RegistryProvider } from './registry.js';
 
 type FakeLanguageModel = Parameters<typeof customProvider>[0] extends {
@@ -8,8 +8,18 @@ type FakeLanguageModel = Parameters<typeof customProvider>[0] extends {
   ? M
   : never;
 
-/** What a fake model does: answer with a text, or throw (e.g. an APICallError). */
-export type FakeChatBehaviour = { text: string } | { error: Error };
+type StreamPart =
+  Awaited<ReturnType<FakeLanguageModel['doStream']>>['stream'] extends ReadableStream<infer P>
+    ? P
+    : never;
+
+/**
+ * What a fake model does: answer with a text, or throw (e.g. an APICallError) before any
+ * output. When streaming, `failAfterText` errors once the text is out, and `chunkDelayMs`
+ * slows the stream (one word per chunk).
+ */
+export type FakeChatBehaviour =
+  { text: string; failAfterText?: Error; chunkDelayMs?: number } | { error: Error };
 
 /**
  * Fake chat models for every catalogue model, for tests and CI: no network, no key, no cost.
@@ -26,6 +36,14 @@ export function createFakeChatProviders(
   behaviours: Partial<Record<ChatModelId, FakeChatBehaviour>> = {},
 ): FakeChatProviders {
   const calls: ChatModelId[] = [];
+  const usage = (prompt: unknown, text: string) => {
+    const inputTokens = Math.ceil(JSON.stringify(prompt).length / 4);
+    const outputTokens = Math.ceil(text.length / 4);
+    return {
+      inputTokens: { total: inputTokens, noCache: inputTokens, cacheRead: 0, cacheWrite: 0 },
+      outputTokens: { total: outputTokens, text: outputTokens, reasoning: 0 },
+    };
+  };
   const model = (id: ChatModelId): FakeLanguageModel => {
     const [provider, modelId] = id.split(/:(.*)/s) as [string, string];
     return {
@@ -37,25 +55,38 @@ export function createFakeChatProviders(
         calls.push(id);
         const behaviour = behaviours[id] ?? { text: `answer from ${id}` };
         if ('error' in behaviour) return Promise.reject(behaviour.error);
-        const promptTokens = Math.ceil(JSON.stringify(options.prompt).length / 4);
-        const outputTokens = Math.ceil(behaviour.text.length / 4);
         return Promise.resolve({
           content: [{ type: 'text', text: behaviour.text }],
           finishReason: { unified: 'stop', raw: 'stop' },
-          usage: {
-            inputTokens: {
-              total: promptTokens,
-              noCache: promptTokens,
-              cacheRead: 0,
-              cacheWrite: 0,
-            },
-            outputTokens: { total: outputTokens, text: outputTokens, reasoning: 0 },
-          },
+          usage: usage(options.prompt, behaviour.text),
           warnings: [],
         });
       },
-      doStream() {
-        return Promise.reject(new Error('The fake chat model does not stream yet'));
+      doStream(options) {
+        calls.push(id);
+        const behaviour = behaviours[id] ?? { text: `answer from ${id}` };
+        if ('error' in behaviour) return Promise.reject(behaviour.error);
+        const words = behaviour.text.split(/(?<= )/);
+        const chunks: StreamPart[] = [
+          { type: 'stream-start', warnings: [] },
+          { type: 'text-start', id: 'text' },
+          ...words.map((delta): StreamPart => ({ type: 'text-delta', id: 'text', delta })),
+          { type: 'text-end', id: 'text' },
+          behaviour.failAfterText
+            ? { type: 'error', error: behaviour.failAfterText }
+            : {
+                type: 'finish',
+                finishReason: { unified: 'stop', raw: 'stop' },
+                usage: usage(options.prompt, behaviour.text),
+              },
+        ];
+        return Promise.resolve({
+          stream: simulateReadableStream({
+            chunks,
+            chunkDelayInMs: behaviour.chunkDelayMs ?? 0,
+            initialDelayInMs: 0,
+          }),
+        });
       },
     };
   };

@@ -19,6 +19,11 @@ export interface EndpointDefinition {
   response: z.ZodType;
   /** Success status code; defaults to 200 (201 for POST is set explicitly where it applies). */
   status?: number;
+  /**
+   * The response is a stream, not JSON: `ui-message` is the AI SDK UI message stream (SSE).
+   * `response` then only documents it, and isn't used to filter.
+   */
+  stream?: 'ui-message';
 }
 
 export function defineEndpoint<const T extends EndpointDefinition>(endpoint: T): T {

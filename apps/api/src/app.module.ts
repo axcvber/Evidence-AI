@@ -2,6 +2,7 @@ import type { Embedder, RegistryProvider, Reranker, Tracing } from '@evidence/ai
 import type { ChatProvider } from '@evidence/shared';
 import { BeforeApplicationShutdown, DynamicModule, Module } from '@nestjs/common';
 import { AuthModule } from './auth/auth.module.js';
+import { ChatModule } from './chat/chat.module.js';
 import { ContractsModule } from './contracts/contracts.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { EmailSender } from './email/email-sender.js';
@@ -36,6 +37,8 @@ export interface AppModuleOptions {
   reranker?: Reranker | null;
   /** Replaces the real chat providers, e.g. with createFakeChatProviders() in tests. */
   chatProviders?: Partial<Record<ChatProvider, RegistryProvider>>;
+  /** The AI SDK's retries per chat model before falling back; tests use 0. */
+  chatMaxRetries?: number;
   /** Langfuse tracing from main.ts, flushed when the app shuts down. */
   tracing?: Tracing | null;
 }
@@ -57,6 +60,7 @@ export class AppModule {
     embedder,
     reranker,
     chatProviders,
+    chatMaxRetries,
     tracing,
   }: AppModuleOptions): DynamicModule {
     return {
@@ -122,6 +126,7 @@ export class AppModule {
           },
           providers: chatProviders,
         }),
+        ChatModule.forRoot({ minRelevance: env.ANSWER_MIN_RELEVANCE, maxRetries: chatMaxRetries }),
         ...(devMocksEnabled(env) ? [DevMocksModule] : []),
       ],
     };

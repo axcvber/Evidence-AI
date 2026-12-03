@@ -1,5 +1,5 @@
 import type { Database } from '@evidence/db';
-import { chatModel, ChatModelId, fallbackChain } from '@evidence/shared';
+import { chatModel, ChatModelId, chatProviderOptions, fallbackChain } from '@evidence/shared';
 import { APICallError, generateText, ModelMessage, RetryError } from 'ai';
 import { chatCostUsd } from '../usage/pricing.js';
 import { meteredCall } from '../usage/metered.js';
@@ -37,7 +37,7 @@ export function isProviderOutage(error: unknown): boolean {
 }
 
 /** Characters / 3 errs on the high side for English, so the limit check isn't too lenient. */
-function estimateTokens(input: GenerateForTenantInput): number {
+export function estimateTokens(input: GenerateForTenantInput): number {
   const characters =
     (input.system?.length ?? 0) +
     input.messages.reduce((sum, message) => sum + JSON.stringify(message.content).length, 0);
@@ -84,6 +84,7 @@ export async function generateTextForTenant(
             messages: input.messages,
             maxOutputTokens: input.maxOutputTokens,
             maxRetries: input.maxRetries ?? 2,
+            providerOptions: chatProviderOptions(id),
             experimental_telemetry: { isEnabled: true, functionId: operation },
           });
           const inputTokens = response.usage.inputTokens ?? 0;

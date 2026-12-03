@@ -71,6 +71,12 @@ export const apiEnvSchema = serverEnvSchema
     // OPENAI_API_KEY above.
     GOOGLE_GENERATIVE_AI_API_KEY: optionalKey,
     XAI_API_KEY: optionalKey,
+    // Answers (step 3.5): when the best reranked passage scores below this, the answer is
+    // "not found" without calling a chat model. Only applies when results were reranked.
+    // Calibrated on the demo corpus with Cohere rerank-v4.0-pro (2026-12-02): answerable
+    // questions scored 0.58-0.97, unanswerable ones 0.25-0.69, so 0.5 never turned away an
+    // answerable question and caught 6 of 10 unanswerable ones; the model refuses the rest.
+    ANSWER_MIN_RELEVANCE: z.coerce.number().min(0).max(1).default(0.5),
     // cohere | fake | none; defaults to cohere when COHERE_API_KEY is set, else none. Search
     // works without a reranker (hybrid order), so nothing here is required in production.
     RERANKER: z.enum(['cohere', 'fake', 'none']).optional(),

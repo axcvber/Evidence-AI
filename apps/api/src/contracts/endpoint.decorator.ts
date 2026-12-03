@@ -65,7 +65,13 @@ export function Endpoint(contract: EndpointDefinition) {
     RequestMapping({ path: contract.path, method: requestMethods[contract.method] }),
     HttpCode(status),
     ApiOperation({ summary: contract.summary }),
-    ApiResponse({ status, description: 'Success', standardSchema: contract.response }),
+    contract.stream
+      ? ApiResponse({
+          status,
+          description: contract.response.description ?? 'A stream',
+          content: { 'text/event-stream': { schema: { type: 'string' } } },
+        })
+      : ApiResponse({ status, description: 'Success', standardSchema: contract.response }),
     ...(contract.body ? [ApiBody({ schema: jsonSchema(contract.body) })] : []),
     ...(hasInput
       ? [ApiBadRequestResponse({ description: 'VALIDATION_FAILED: invalid input' })]

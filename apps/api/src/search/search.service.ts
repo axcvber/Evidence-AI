@@ -1,6 +1,6 @@
 import type { Embedder, Reranker } from '@evidence/ai';
 import { CostLimitExceededError, embedQuery, rerankForTenant, withTrace } from '@evidence/ai';
-import type { Database, RetrievalCandidate } from '@evidence/db';
+import type { Database, RetrievalCandidate, Transaction } from '@evidence/db';
 import { hybridSearch, loadUserPrincipals } from '@evidence/db';
 import type {
   EndpointResponse,
@@ -65,15 +65,29 @@ export class SearchService {
     return withTrace(
       'search',
       { ...actor, input: { query: input.query, limit: input.limit, rerank: input.rerank } },
-      () => this.run(actor, input),
+      () => this.retrieveIn(this.tenantDb.tx, actor, input),
       (output) => ({ results: output.results.length, reranked: output.reranked }),
     );
   }
 
-  private async run(actor: Actor, input: SearchInput): Promise<SearchOutput> {
+  /** Whether questions can be embedded (an embedding provider is configured). */
+  get configured(): boolean {
+    return this.embedder !== null;
+  }
+
+  /**
+   * The retrieval itself, in the given tenant transaction: the request's for POST /search, its
+   * own for chat (an answer outlives the request's transaction).
+   */
+  async retrieveIn(
+    tx: Transaction,
+    actor: Actor,
+    input: Pick<SearchInput, 'query' | 'limit' | 'rerank'> &
+      Partial<Pick<SearchInput, 'collectionIds' | 'fileTypes' | 'updatedAfter'>>,
+  ): Promise<SearchOutput> {
     if (!this.embedder) throw new SearchNotConfiguredError();
     const { query, limit } = input;
-    const principals = await loadUserPrincipals(this.tenantDb.tx, actor.userId);
+    const principals = await loadUserPrincipals(tx, actor.userId);
     // Nothing is readable, so there is nothing to pay for.
     if (principals.length === 0) return { results: [], reranked: false };
 
@@ -87,7 +101,7 @@ export class SearchService {
     }
 
     const reranker = input.rerank ? this.reranker : null;
-    const candidates = await hybridSearch(this.tenantDb.tx, {
+    const candidates = await hybridSearch(tx, {
       principals,
       text: query,
       embedding,

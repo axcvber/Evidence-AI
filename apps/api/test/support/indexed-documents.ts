@@ -48,5 +48,9 @@ export async function addIndexedDocument(
   await owner.execute(
     sql`update documents set current_version_id = ${versionId} where id = ${documentId}`,
   );
+  // The ACL the chunk's principals are a copy of (document endpoints read this one).
+  await owner.execute(sql`
+    insert into document_acl (tenant_id, document_id, principal_type, group_id)
+    values (${tenantId}, ${documentId}, ${groupId ? 'group' : 'workspace'}, ${groupId ?? null})`);
   return documentId;
 }

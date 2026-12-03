@@ -11,12 +11,6 @@ function useKey(...parts: string[]): string[] {
   return ['workspace', useWorkspace().workspace.id, 'dev-mocks', ...parts];
 }
 
-export function useMockAsk() {
-  return useMutation({
-    mutationFn: (question: string) => browserApi(devMocks.ask, { body: { question } }),
-  });
-}
-
 export function useMockEvalRuns(enabled: boolean) {
   return useQuery({
     queryKey: useKey('evals'),

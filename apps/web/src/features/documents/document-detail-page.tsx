@@ -1,13 +1,14 @@
 'use client';
 
 import type { DocumentChunk, DocumentDetail } from '@evidence/shared';
-import { ROUTES } from '@evidence/shared';
+import { ROUTES, uploadFileType } from '@evidence/shared';
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { ApiErrorAlert } from '@/components/api-error-alert';
 import { PageHeader } from '@/components/page-header';
+import { PassageText } from '@/components/passage-markdown';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -45,7 +46,15 @@ function pages(chunk: DocumentChunk): string | null {
     : `p. ${String(chunk.pageStart)}`;
 }
 
-function ChunkItem({ chunk, focused = false }: { chunk: DocumentChunk; focused?: boolean }) {
+function ChunkItem({
+  chunk,
+  markdown,
+  focused = false,
+}: {
+  chunk: DocumentChunk;
+  markdown: boolean;
+  focused?: boolean;
+}) {
   // The passage a search result points to opens in full.
   const [expanded, setExpanded] = useState(focused);
   const long = chunk.text.length > PREVIEW_CHARS;
@@ -69,9 +78,11 @@ function ChunkItem({ chunk, focused = false }: { chunk: DocumentChunk; focused?:
         {pages(chunk) && <span>{pages(chunk)}</span>}
         <span>{chunk.tokenCount} tokens</span>
       </div>
-      <p className="text-sm whitespace-pre-wrap">
-        {expanded || !long ? chunk.text : `${chunk.text.slice(0, PREVIEW_CHARS)}…`}
-      </p>
+      <PassageText
+        className="text-sm"
+        markdown={markdown}
+        text={expanded || !long ? chunk.text : `${chunk.text.slice(0, PREVIEW_CHARS)}…`}
+      />
       {long && (
         <button
           type="button"
@@ -98,6 +109,7 @@ function Chunks({
   onShowAll: () => void;
 }) {
   const shown = document.versions.find((version) => version.id === versionId);
+  const markdown = shown ? uploadFileType(shown.fileName, shown.mimeType) === 'md' : false;
   const isCurrent = versionId !== null && versionId === document.currentVersionId;
   const chunks = useDocumentChunks(
     document.id,
@@ -136,7 +148,12 @@ function Chunks({
             )}
             <ol>
               {items.map((chunk) => (
-                <ChunkItem key={chunk.id} chunk={chunk} focused={chunk.index === focusIndex} />
+                <ChunkItem
+                  key={chunk.id}
+                  chunk={chunk}
+                  markdown={markdown}
+                  focused={chunk.index === focusIndex}
+                />
               ))}
             </ol>
             {chunks.hasNextPage && (

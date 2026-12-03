@@ -1,5 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { appPool, asApp, authPool, documentFixtureSql, ownerPool, PG } from './helpers.js';
+import {
+  appPool,
+  asApp,
+  authPool,
+  documentFixtureSql,
+  ownerPool,
+  PG,
+  PG_CHECK_VIOLATION,
+} from './helpers.js';
 
 // Fixed ids keep failures readable.
 const tenantA = '00000000-0000-4000-8000-00000000000a';
@@ -18,6 +26,7 @@ const versionB = '00000000-0000-4000-8000-0000000e00b0';
 const aliceChat = '00000000-0000-4000-8000-0000000c4a71'; // Alice's conversation in A
 const carolChat = '00000000-0000-4000-8000-0000000c4a72'; // Carol's conversation in A
 const aliceAnswer = '00000000-0000-4000-8000-0000000a2501'; // An answer in Alice's conversation
+const aliceUnrated = '00000000-0000-4000-8000-0000000a2502'; // One she hasn't rated
 
 const tenantTables = [
   'memberships',
@@ -85,10 +94,13 @@ beforeAll(async () => {
       ('${tenantA}', '${aliceChat}', '${alice}', 'user', 'Who gets a raise?'),
       ('${tenantA}', '${carolChat}', '${carol}', 'user', 'How long is parental leave?');
     insert into messages (id, tenant_id, conversation_id, user_id, role, content, status) values
-      ('${aliceAnswer}', '${tenantA}', '${aliceChat}', '${alice}', 'assistant', 'Everyone [1].', 'answered');
+      ('${aliceAnswer}', '${tenantA}', '${aliceChat}', '${alice}', 'assistant', 'Everyone [1].', 'answered'),
+      ('${aliceUnrated}', '${tenantA}', '${aliceChat}', '${alice}', 'assistant', 'Nobody [1].', 'answered');
     insert into citations (tenant_id, message_id, user_id, source_number, sentence_start,
                            sentence_end, verdict) values
       ('${tenantA}', '${aliceAnswer}', '${alice}', 1, 0, 13, 'supported');
+    insert into feedback (tenant_id, message_id, user_id, rating, reason) values
+      ('${tenantA}', '${aliceAnswer}', '${alice}', 'down', 'incomplete');
   `);
 });
 
@@ -425,8 +437,8 @@ describe('conversations are private to their author', () => {
     await asApp({ tenantId: tenantA, userId: alice }, async (client) => {
       const { rows } = await client.query<{ id: string }>('select id from conversations');
       expect(rows.map((r) => r.id)).toEqual([aliceChat]);
-      // Her question and its answer.
-      expect(await count(client, 'messages')).toBe(2);
+      // Her question and its two answers.
+      expect(await count(client, 'messages')).toBe(3);
     });
   });
 
@@ -485,7 +497,7 @@ describe('conversations are private to their author', () => {
            values ($1, $2, $3, 'assistant', 'no status')`,
           [tenantA, carolChat, carol],
         ),
-      ).rejects.toMatchObject({ code: '23514' });
+      ).rejects.toMatchObject({ code: PG_CHECK_VIOLATION });
     });
   });
 });
@@ -522,6 +534,44 @@ describe('citations are private like their message', () => {
       await expect(
         client.query('update citations set supported = false where message_id = $1', [aliceAnswer]),
       ).rejects.toMatchObject({ code: '428C9' });
+    });
+  });
+});
+
+describe('feedback is private like its message', () => {
+  it('shows a member only their own feedback, even to the workspace owner', async () => {
+    await asApp({ tenantId: tenantA, userId: alice }, async (client) => {
+      const { rows } = await client.query('select rating, reason from feedback');
+      expect(rows).toEqual([{ rating: 'down', reason: 'incomplete' }]);
+    });
+    // Carol is a member of A; Alice owns A but Carol sees nothing of hers, nor does B.
+    await asApp({ tenantId: tenantA, userId: carol }, async (client) => {
+      expect((await client.query('select 1 from feedback')).rowCount).toBe(0);
+      const updated = await client.query("update feedback set rating = 'up', reason = null");
+      expect(updated.rowCount).toBe(0);
+    });
+    await asApp({ tenantId: tenantB, userId: alice }, async (client) => {
+      expect((await client.query('select 1 from feedback')).rowCount).toBe(0);
+    });
+  });
+
+  it("can't rate someone else's answer, as them or as yourself", async () => {
+    const insert = (userId: string) =>
+      asApp({ tenantId: tenantA, userId: carol }, (client) =>
+        client.query(
+          `insert into feedback (tenant_id, message_id, user_id, rating) values ($1, $2, $3, 'up')`,
+          [tenantA, aliceUnrated, userId],
+        ),
+      );
+    await expect(insert(alice)).rejects.toMatchObject({ code: PG.insufficientPrivilege });
+    await expect(insert(carol)).rejects.toMatchObject({ code: PG.foreignKeyViolation });
+  });
+
+  it('allows a reason only with a thumbs-down', async () => {
+    await asApp({ tenantId: tenantA, userId: alice }, async (client) => {
+      await expect(
+        client.query("update feedback set rating = 'up' where message_id = $1", [aliceAnswer]),
+      ).rejects.toMatchObject({ code: PG_CHECK_VIOLATION });
     });
   });
 });

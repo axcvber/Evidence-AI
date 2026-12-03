@@ -5,6 +5,7 @@ describe('ROUTES', () => {
   it('builds workspace paths from the slug', () => {
     const workspace = ROUTES.WORKSPACE('acme-dev');
     expect(workspace.ASK).toBe('/w/acme-dev/ask');
+    expect(workspace.HISTORY).toBe('/w/acme-dev/history');
     expect(workspace.SETTINGS.MEMBERS).toBe('/w/acme-dev/settings/members');
   });
 

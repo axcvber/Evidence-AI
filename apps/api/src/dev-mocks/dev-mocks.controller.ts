@@ -32,28 +32,6 @@ const evalRuns: Response<'listEvalRuns'>['items'] = [
 @ApiCookieAuth()
 @Controller()
 export class DevMocksController {
-  @Endpoint(devMocks.ask)
-  @Roles(minRole('ask'))
-  ask(@Input() { body }: ValidatedInput<typeof devMocks.ask>): Response<'ask'> {
-    return {
-      answer: `This is a canned answer to "${body.question}" [1]. Real retrieval arrives in Phase 3 [2].`,
-      citations: [
-        {
-          number: 1,
-          documentTitle: 'Employee handbook 2026',
-          page: 4,
-          snippet: 'Employees accrue 25 days of paid leave per year.',
-        },
-        {
-          number: 2,
-          documentTitle: 'Security policy',
-          page: 2,
-          snippet: 'Access to documents follows workspace roles and group sharing.',
-        },
-      ],
-    };
-  }
-
   @Endpoint(devMocks.inviteMember)
   @Roles(minRole('inviteMember'))
   inviteMember(

@@ -58,6 +58,10 @@ export function apiEnv(): Record<string, string> {
     EMBEDDINGS_PROVIDER: 'fake',
     // and reranks with a deterministic fake: never Cohere, even when apps/api/.env has a key.
     RERANKER: 'fake',
+    // and answers with fake chat models (one canned sentence citing [1]): never a real provider.
+    CHAT_PROVIDER: 'fake',
+    // The fake reranker scores by shared words; any overlap is relevant enough to answer.
+    ANSWER_MIN_RELEVANCE: '0.1',
     // No traces from test runs in the local Langfuse.
     LANGFUSE_ENABLED: 'false',
     API_DOCS_ENABLED: 'false',

@@ -5,6 +5,7 @@ import { can, ROUTES } from '@evidence/shared';
 import {
   FileText,
   FlaskConical,
+  History,
   MessageSquare,
   Search,
   Settings,
@@ -45,6 +46,7 @@ const sections: { label: string; items: NavItem[] }[] = [
     label: 'Workspace',
     items: [
       { label: 'Ask', href: (w) => w.ASK, icon: MessageSquare, capability: 'ask' },
+      { label: 'History', href: (w) => w.HISTORY, icon: History, capability: 'ask' },
       { label: 'Search', href: (w) => w.SEARCH, icon: Search, capability: 'search' },
       {
         label: 'Documents',

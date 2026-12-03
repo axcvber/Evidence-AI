@@ -51,6 +51,7 @@ import {
 } from '../workspace-settings/workspace-settings.service.js';
 import { ChatNotConfiguredError, ConversationNotFoundError } from './chat.errors.js';
 import type { ChatUIMessage } from './chat-message.js';
+import { excerptOf } from './excerpt.js';
 
 export type ChatInput = ValidatedInput<typeof chatEndpoints.send>['body'];
 
@@ -71,7 +72,6 @@ const ANSWER_MAX_OUTPUT_TOKENS = 1500;
  */
 const CHAT_MAX_RETRIES = 1;
 const REWRITE_MAX_OUTPUT_TOKENS = 200;
-const EXCERPT_CHARS = 300;
 const TITLE_CHARS = 80;
 
 /** One question and everything needed to answer it once the request has committed. */
@@ -119,8 +119,7 @@ function chatSource(result: SearchCandidate, n: number): ChatSource {
     headingPath: result.headingPath,
     pageStart: result.pageStart,
     pageEnd: result.pageEnd,
-    excerpt:
-      result.text.length > EXCERPT_CHARS ? `${result.text.slice(0, EXCERPT_CHARS)}…` : result.text,
+    excerpt: excerptOf(result.text),
   };
 }
 
@@ -285,6 +284,11 @@ export class ChatService {
         connection: /\bclose\b/i.test(response.req.headers.connection ?? '')
           ? 'close'
           : 'keep-alive',
+        // Compressing proxies buffer the whole stream (Next's gzip held every answer until it
+        // ended); `no-transform` tells them to pass it through as is, and
+        // `X-Accel-Buffering: no` does the same for nginx-style proxies.
+        'cache-control': 'no-cache, no-transform',
+        'x-accel-buffering': 'no',
       },
       // A comment every 15 s keeps proxies from timing out (Next's dev proxy: 30 s idle) while
       // a reasoning model thinks before its first word.

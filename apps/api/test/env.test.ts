@@ -59,6 +59,19 @@ describe('API env', () => {
     expect(testApiEnv({ EMBEDDINGS_PROVIDER: 'fake' }).EMBEDDINGS_PROVIDER).toBe('fake');
   });
 
+  it('refuses fake chat models in production', () => {
+    expect(() =>
+      testApiEnv({
+        NODE_ENV: 'production',
+        RESEND_API_KEY: 're_test',
+        CLIENT_IP_HEADER: 'x-forwarded-for',
+        OPENAI_API_KEY: 'sk-test',
+        CHAT_PROVIDER: 'fake',
+      }),
+    ).toThrow(/CHAT_PROVIDER/);
+    expect(testApiEnv({ CHAT_PROVIDER: 'fake' }).CHAT_PROVIDER).toBe('fake');
+  });
+
   it('picks the reranker: Cohere when a key is set, never fake in production', () => {
     expect(rerankerKind(testApiEnv({ COHERE_API_KEY: 'test-key', RERANKER: undefined }))).toBe(
       'cohere',

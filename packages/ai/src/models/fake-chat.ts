@@ -163,3 +163,27 @@ export function fakeCitationJudge(
       }),
   };
 }
+
+/** What every offline model answers: one sentence citing the first source. */
+export const OFFLINE_ANSWER = 'This is an offline answer from the first passage found [1].';
+
+/**
+ * Fake providers for running the app offline (`CHAT_PROVIDER=fake`, e.g. end-to-end tests):
+ * every model answers `OFFLINE_ANSWER`, rewrites a follow-up into the question as asked, and
+ * judges every citation supported. Never for production.
+ */
+export function createOfflineChatProviders(): FakeChatProviders {
+  const judge = fakeCitationJudge('supported');
+  const behaviour: FakeChatBehaviour = {
+    text: (prompt) => {
+      if (prompt.includes('<claims>') && 'text' in judge && typeof judge.text === 'function') {
+        return judge.text(prompt);
+      }
+      const followUp = /^Last question: (.*)$/m.exec(prompt);
+      if (followUp) return followUp[1] ?? '';
+      return OFFLINE_ANSWER;
+    },
+    chunkDelayMs: 15,
+  };
+  return createFakeChatProviders(Object.fromEntries(chatModels.map((m) => [m.id, behaviour])));
+}

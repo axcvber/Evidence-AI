@@ -1,4 +1,5 @@
 import type { Embedder, RegistryProvider, Reranker, Tracing } from '@evidence/ai';
+import { createOfflineChatProviders } from '@evidence/ai';
 import type { ChatProvider } from '@evidence/shared';
 import { BeforeApplicationShutdown, DynamicModule, Module } from '@nestjs/common';
 import { AuthModule } from './auth/auth.module.js';
@@ -124,7 +125,9 @@ export class AppModule {
             googleApiKey: env.GOOGLE_GENERATIVE_AI_API_KEY,
             xaiApiKey: env.XAI_API_KEY,
           },
-          providers: chatProviders,
+          providers:
+            chatProviders ??
+            (env.CHAT_PROVIDER === 'fake' ? createOfflineChatProviders().providers : undefined),
         }),
         ChatModule.forRoot({ minRelevance: env.ANSWER_MIN_RELEVANCE, maxRetries: chatMaxRetries }),
         ...(devMocksEnabled(env) ? [DevMocksModule] : []),

@@ -104,7 +104,7 @@ The API never queries without a tenant context, and Postgres Row-Level Security 
 | chunks | Searchable passages | text, embedding (vector), tsv, page, heading\_path, offsets, text\_hash, allowed\_principals\[\] |
 | conversations, messages | Chat history, private to its author (RLS) | role, content, status (answered, not\_found, failed, stopped), search\_query (the rewritten follow-up), sources (numbered chunk IDs), model, fell\_back, tokens, cost\_usd (every call of the turn), latency\_ms, first\_token\_ms |
 | citations | Links from an answer to evidence, private like their message | message\_id, chunk\_id (null for a number that matches no source), source\_number, sentence\_start/end, verdict (supported, partial, unsupported, invalid\_source, unverified), supported (generated: verdict = supported), reason |
-| feedback | Thumbs and comments on answers | message\_id, rating, reason |
+| feedback | Thumbs and comments on answers, private to their author like the message (RLS) | message\_id (one per answer), rating (up, down), reason (wrong, incomplete, bad\_source, other; thumbs-down only), comment |
 | eval\_sets, eval\_cases, eval\_runs, eval\_results | Quality measurement | question, expected\_chunk\_ids, expected\_answer, scores |
 | audit\_log, usage\_events | Compliance and billing | actor, action, target, created\_at |
 
@@ -135,7 +135,7 @@ The app has 16 screens in five areas. A public demo workspace with sample docume
 | Account | Account settings | /account/profile, /account/security, /account/sessions | Profile, password, email, connected Google/GitHub accounts, active sessions, delete account | Signed-in users |
 | Onboarding | Create workspace | /onboarding | Name, invite teammates, upload first documents | New owner |
 | Workspace | Ask (chat) | /w/\[ws\]/ask | Chat, streaming answer, citation panel with the source page highlighted | All roles |
-| Workspace | Conversations | /w/\[ws\]/history | Past chats, search, delete | All roles |
+| Workspace | History | /w/\[ws\]/history | Your past chats (private), search, delete; each opens on the Ask page (`?c=<id>`) | All roles |
 | Workspace | Search | /w/\[ws\]/search | Hybrid search results with snippets and filters | All roles |
 | Workspace | Documents | /w/\[ws\]/documents | Collections, upload, status, sharing badge | All roles (upload: Editor+) |
 | Workspace | Document detail | /w/\[ws\]/documents/\[id\] | Preview, versions, chunks, who can access, re-index | Editor+ |

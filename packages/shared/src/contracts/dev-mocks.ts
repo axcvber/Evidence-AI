@@ -2,16 +2,9 @@ import { z } from 'zod';
 import { Capability } from '../capabilities.js';
 import { defineEndpoint, EndpointDefinition } from './define.js';
 
-// Stand-ins for features that arrive in later phases (chat, evals, usage),
+// Stand-ins for features that arrive in later phases (evals, usage),
 // so every role's pages can be exercised now. The API only registers them outside production,
 // and each one is protected by the real @Roles for its capability. Responses are canned.
-
-const mockCitation = z.object({
-  number: z.number().int().min(1),
-  documentTitle: z.string(),
-  page: z.number().int().min(1),
-  snippet: z.string(),
-});
 
 const mockEvalRun = z.object({
   id: z.uuid(),
@@ -24,13 +17,6 @@ const mockEvalRun = z.object({
 export type MockEvalRun = z.output<typeof mockEvalRun>;
 
 export const devMocks = {
-  ask: defineEndpoint({
-    method: 'POST',
-    path: '/dev-mocks/ask',
-    summary: '[mock] Ask a question',
-    body: z.object({ question: z.string().trim().min(1).max(2000) }),
-    response: z.object({ answer: z.string(), citations: z.array(mockCitation) }),
-  }),
   inviteMember: defineEndpoint({
     method: 'POST',
     path: '/dev-mocks/members/invite',
@@ -82,7 +68,6 @@ export type DevMockName = keyof typeof devMocks;
 
 /** Which capability each mock endpoint exercises (and so which minimum role it requires). */
 export const devMockCapabilities: Record<DevMockName, Capability> = {
-  ask: 'ask',
   inviteMember: 'members.invite',
   createGroup: 'groups.manage',
   listEvalRuns: 'evals.run',

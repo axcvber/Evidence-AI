@@ -71,6 +71,9 @@ export const apiEnvSchema = serverEnvSchema
     // OPENAI_API_KEY above.
     GOOGLE_GENERATIVE_AI_API_KEY: optionalKey,
     XAI_API_KEY: optionalKey,
+    // `fake`: every chat model answers offline with one canned sentence citing [1] and judges
+    // every citation supported (no network or cost); e2e uses it. Refused in production.
+    CHAT_PROVIDER: z.enum(['real', 'fake']).default('real'),
     // Answers (step 3.5): when the best reranked passage scores below this, the answer is
     // "not found" without calling a chat model. Only applies when results were reranked.
     // Calibrated on the demo corpus with Cohere rerank-v4.0-pro (2026-12-02): answerable
@@ -143,6 +146,13 @@ export const apiEnvSchema = serverEnvSchema
         code: 'custom',
         path: ['EMBEDDINGS_PROVIDER'],
         message: 'Fake embeddings cannot run in production',
+      });
+    }
+    if (env.NODE_ENV === 'production' && env.CHAT_PROVIDER === 'fake') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CHAT_PROVIDER'],
+        message: 'Fake chat models cannot run in production',
       });
     }
     if (env.NODE_ENV === 'production' && env.RERANKER === 'fake') {

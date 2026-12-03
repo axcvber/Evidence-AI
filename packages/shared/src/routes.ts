@@ -26,6 +26,7 @@ export const ROUTES = {
     return {
       ROOT: root,
       ASK: `${root}/ask`,
+      HISTORY: `${root}/history`,
       SEARCH: `${root}/search`,
       DOCUMENTS: `${root}/documents`,
       DOCUMENT: (documentId: string) => `${root}/documents/${encodeURIComponent(documentId)}`,

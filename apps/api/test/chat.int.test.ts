@@ -551,6 +551,16 @@ describe('POST /chat', () => {
     expect(open.headers.connection).toBe('keep-alive');
   });
 
+  it('tells proxies not to compress or buffer the stream', async () => {
+    // Next's gzip held a whole answer back until it ended, so nothing streamed in browsers.
+    const res = await ask(viewer.agent, { message: 'How long is parental leave?' })
+      .set('Accept-Encoding', 'gzip')
+      .expect(200);
+    expect(res.headers['cache-control']).toBe('no-cache, no-transform');
+    expect(res.headers['x-accel-buffering']).toBe('no');
+    expect(res.headers['content-encoding']).toBeUndefined();
+  });
+
   it('validates the question and needs a session', async () => {
     const res = await ask(viewer.agent, { message: '   ' }).expect(400);
     expect(JSON.parse(String(res.body))).toMatchObject({ code: 'VALIDATION_FAILED' });

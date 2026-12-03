@@ -1,4 +1,11 @@
-import { answerStatuses, citationChecks, citationVerdicts } from '@evidence/shared';
+import {
+  answerStatuses,
+  citationChecks,
+  citationVerdicts,
+  feedbackRatings,
+  feedbackReasons,
+  MAX_FEEDBACK_COMMENT_LENGTH,
+} from '@evidence/shared';
 import { sql } from 'drizzle-orm';
 import {
   AnyPgColumn,
@@ -162,8 +169,43 @@ export const citations = pgTable(
   ],
 );
 
+export const feedbackRating = pgEnum('feedback_rating', feedbackRatings);
+export const feedbackReason = pgEnum('feedback_reason', feedbackReasons);
+
+/** The author's thumb on one of their answers. Private to them, like the message. */
+export const feedback = pgTable(
+  'feedback',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    tenantId: uuid().notNull(),
+    messageId: uuid().notNull(),
+    userId: uuid().notNull(),
+    rating: feedbackRating().notNull(),
+    /** Thumbs-down only. */
+    reason: feedbackReason(),
+    comment: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'feedback_message_fk',
+      columns: [t.tenantId, t.messageId, t.userId],
+      foreignColumns: [messages.tenantId, messages.id, messages.userId],
+    }).onDelete('cascade'),
+    unique('feedback_message_unique').on(t.messageId),
+    check('feedback_reason_on_down', sql`${t.reason} is null or ${t.rating} = 'down'`),
+    check(
+      'feedback_comment_length',
+      sql`char_length(${t.comment}) <= ${sql.raw(String(MAX_FEEDBACK_COMMENT_LENGTH))}`,
+    ),
+    ownerOnlyPolicy(t.tenantId, t.userId),
+  ],
+);
+
 export type Conversation = typeof conversations.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export type NewMessage = typeof messages.$inferInsert;
 export type Citation = typeof citations.$inferSelect;
 export type NewCitation = typeof citations.$inferInsert;
+export type Feedback = typeof feedback.$inferSelect;

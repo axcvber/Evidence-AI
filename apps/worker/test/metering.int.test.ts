@@ -2,6 +2,10 @@ import {
   CostLimitExceededError,
   createFakeChatProviders,
   EmptyAnswerError,
+  fakeCitationJudge,
+  generateObjectForTenant,
+  InvalidModelOutputError,
+  verifyCitations,
   createModelRegistry,
   fakeProviderError,
   FakeChatBehaviour,
@@ -15,6 +19,7 @@ import {
 import type { ChatModelId } from '@evidence/shared';
 import { createDb } from '@evidence/db';
 import { sql } from 'drizzle-orm';
+import { z } from 'zod';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { testEnv } from './support/env.js';
 
@@ -316,6 +321,38 @@ describe('streamTextForTenant', () => {
     await expect(run()).rejects.toBeInstanceOf(EmptyAnswerError);
   });
 
+  it('falls back when a model writes nothing in time, recording an estimate', async () => {
+    const fake = createFakeChatProviders({
+      'openai:gpt-6.2-sol': { text: 'slow answer', chunkDelayMs: 300 },
+    });
+    const deltas: string[] = [];
+
+    const result = await streamTextForTenant(
+      app.db,
+      createModelRegistry(fake.providers),
+      { tenantId: tenant },
+      {
+        model: 'openai:gpt-6.2-sol',
+        messages,
+        maxOutputTokens: 200,
+        maxRetries: 0,
+        operation: 'chat.answer',
+        firstTextTimeoutMs: 100,
+        onText: (delta) => deltas.push(delta),
+      },
+    );
+
+    expect(result).toMatchObject({
+      model: 'google:gemini-4-hydrogen',
+      fellBack: true,
+      aborted: false,
+    });
+    expect(deltas.join('')).toBe(result.text);
+    const events = await answerEvents();
+    expect(events.map((e) => e.provider)).toEqual(['openai', 'google']);
+    expect(events[0]?.metadata).toMatchObject({ estimated: true, aborted: true });
+  });
+
   it('does not fall back once text has been sent, and records an estimate', async () => {
     const { run, calls, deltas } = stream({
       'openai:gpt-6.2-sol': { text: 'Sixteen weeks', failAfterText: fakeProviderError(503) },
@@ -355,5 +392,142 @@ describe('streamTextForTenant', () => {
     const { run, calls } = stream();
     await expect(run()).rejects.toBeInstanceOf(CostLimitExceededError);
     expect(calls).toEqual([]);
+  });
+});
+
+describe('generateObjectForTenant', () => {
+  const schema = z.object({ answer: z.number() });
+
+  function generate(behaviours: Partial<Record<ChatModelId, FakeChatBehaviour>>) {
+    const fake = createFakeChatProviders(behaviours);
+    const run = () =>
+      generateObjectForTenant(
+        app.db,
+        createModelRegistry(fake.providers),
+        { tenantId: tenant },
+        {
+          model: 'openai:gpt-6-luna',
+          messages: [{ role: 'user', content: 'What is 6 times 7?' }],
+          schema,
+          schemaName: 'answer',
+          maxOutputTokens: 50,
+          maxRetries: 0,
+          operation: 'test.object',
+        },
+      );
+    return { run, calls: fake.calls };
+  }
+
+  async function objectEvents() {
+    const { rows } = await owner.db.execute<{
+      provider: string;
+      metadata: Record<string, unknown>;
+    }>(
+      sql`select provider, metadata from usage_events
+          where tenant_id = ${tenant} and operation = 'test.object' order by id`,
+    );
+    return rows;
+  }
+
+  it('returns the object, validated by the schema', async () => {
+    const { run } = generate({ 'openai:gpt-6-luna': { text: '{"answer":42}' } });
+    expect((await run()).object).toEqual({ answer: 42 });
+  });
+
+  it('records unusable output (billed) and lets the next model try', async () => {
+    const { run, calls } = generate({
+      'openai:gpt-6-luna': { text: '{"answer":"forty-two"}' },
+      'google:gemini-4-hydrogen': { text: '{"answer":42}' },
+    });
+
+    const result = await run();
+
+    expect(result).toMatchObject({ object: { answer: 42 }, model: 'google:gemini-4-hydrogen' });
+    expect(calls).toEqual(['openai:gpt-6-luna', 'google:gemini-4-hydrogen']);
+    const events = await objectEvents();
+    expect(events.map((e) => e.provider)).toEqual(['openai', 'google']);
+    expect(events[0]?.metadata).toMatchObject({ invalidOutput: true });
+  });
+
+  it('fails when no model gives usable output', async () => {
+    const bad = { text: 'not json' };
+    const { run } = generate({
+      'openai:gpt-6-luna': bad,
+      'google:gemini-4-hydrogen': bad,
+      'xai:grok-4.7': bad,
+      'openai:gpt-6.2-sol': bad,
+    });
+    await expect(run()).rejects.toBeInstanceOf(InvalidModelOutputError);
+  });
+});
+
+describe('verifyCitations', () => {
+  const sources = [1, 2, 3].map((n) => ({
+    n,
+    chunkId: id(`c17e${String(n)}`),
+    title: `Doc ${String(n)}`,
+    headingPath: [],
+    pageStart: null,
+    pageEnd: null,
+    text: `Passage ${String(n)}.`,
+  }));
+
+  function verify(answer: string, judge: FakeChatBehaviour) {
+    const fake = createFakeChatProviders({ 'openai:gpt-6-luna': judge });
+    const run = () =>
+      verifyCitations(
+        app.db,
+        createModelRegistry(fake.providers),
+        { tenantId: tenant },
+        {
+          question: 'How long is leave?',
+          answer,
+          sources,
+          model: 'openai:gpt-6.2-sol',
+          maxRetries: 0,
+        },
+      );
+    return { run, calls: fake.calls };
+  }
+
+  it('judges every citation in one call with the fast model', async () => {
+    const { run, calls } = verify(
+      'Leave is 16 weeks [1][2]. It is paid. [3] Which country?',
+      fakeCitationJudge('supported', (cites) => cites.filter((n) => n !== 2)),
+    );
+
+    const result = await run();
+
+    expect(calls).toEqual(['openai:gpt-6-luna']);
+    expect(result.check).toBe('verified');
+    expect(result.uncitedSentences).toBe(1);
+    expect(result.citations.map((c) => [c.n, c.verdict, c.chunkId])).toEqual([
+      [1, 'supported', sources[0]?.chunkId],
+      [2, 'unsupported', sources[1]?.chunkId],
+      [3, 'supported', sources[2]?.chunkId],
+    ]);
+    expect(result.citations[0]).toMatchObject({ sentenceStart: 0, reason: 'fake supported' });
+  });
+
+  it('marks numbers that match no source without calling a model', async () => {
+    const { run, calls } = verify('Odd claim [9].', fakeCitationJudge());
+    const result = await run();
+    expect(calls).toEqual([]);
+    expect(result.citations).toEqual([
+      expect.objectContaining({ n: 9, verdict: 'invalid_source', chunkId: null }),
+    ]);
+  });
+
+  it('needs no check when nothing is cited', async () => {
+    const { run, calls } = verify('Which country are you in?', fakeCitationJudge());
+    expect(await run()).toMatchObject({ check: 'not_needed', citations: [] });
+    expect(calls).toEqual([]);
+  });
+
+  it('leaves citations unverified when the check fails, without throwing', async () => {
+    const { run } = verify('Leave is 16 weeks [1].', { error: fakeProviderError(400) });
+    const result = await run();
+    expect(result.check).toBe('failed');
+    expect(result.citations.map((c) => c.verdict)).toEqual(['unverified']);
   });
 });

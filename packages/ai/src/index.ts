@@ -1,5 +1,7 @@
 // Every LLM and embedding call goes through this package (CLAUDE.md rule 5): it checks the
 // workspace's monthly cost limit first and records usage after.
+export * from './citations/parse.js';
+export * from './citations/verify.js';
 export * from './embeddings/batches.js';
 export * from './embeddings/embed-for-tenant.js';
 export * from './embeddings/embed-query.js';

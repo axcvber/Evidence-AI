@@ -1,9 +1,10 @@
-import { answerStatuses } from '@evidence/shared';
+import { answerStatuses, citationChecks, citationVerdicts } from '@evidence/shared';
 import { sql } from 'drizzle-orm';
 import {
   AnyPgColumn,
   boolean,
   check,
+  smallint,
   foreignKey,
   index,
   integer,
@@ -58,6 +59,8 @@ export const messageRole = pgEnum('message_role', messageRoles);
 
 /** How an assistant turn ended. */
 export const answerStatus = pgEnum('answer_status', answerStatuses);
+export const citationCheck = pgEnum('citation_check', citationChecks);
+export const citationVerdict = pgEnum('citation_verdict', citationVerdicts);
 
 /** A numbered passage given to the model; citation `[n]` refers to it. */
 export interface MessageSource {
@@ -94,6 +97,8 @@ export const messages = pgTable(
     latencyMs: integer(),
     /** From the request to the first answer text: the Phase 3 gate measures its p95. */
     firstTokenMs: integer(),
+    /** Assistant messages: whether their citations were checked (step 3.6). */
+    citationCheck: citationCheck(),
     createdAt: createdAt(),
   },
   (t) => [
@@ -104,6 +109,8 @@ export const messages = pgTable(
       foreignColumns: [conversations.tenantId, conversations.id, conversations.userId],
     }).onDelete('cascade'),
     index('messages_conversation_created_idx').on(t.conversationId, t.createdAt),
+    // Target of the citations FK, which includes the author.
+    unique('messages_tenant_id_user_unique').on(t.tenantId, t.id, t.userId),
     check(
       'messages_status_for_assistant',
       sql`(${t.role} = 'assistant') = (${t.status} is not null)`,
@@ -116,6 +123,47 @@ export const messages = pgTable(
   ],
 );
 
+/**
+ * One `[n]` of an assistant message, checked against the passage it cites. Sentence offsets
+ * are in `messages.content`. Private to the author, like the message.
+ */
+export const citations = pgTable(
+  'citations',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    tenantId: uuid().notNull(),
+    messageId: uuid().notNull(),
+    userId: uuid().notNull(),
+    sourceNumber: smallint().notNull(),
+    /** The cited passage; null when the number matches no source. */
+    chunkId: uuid(),
+    sentenceStart: integer().notNull(),
+    sentenceEnd: integer().notNull(),
+    verdict: citationVerdict().notNull(),
+    supported: boolean()
+      .notNull()
+      .generatedAlwaysAs(sql`verdict = 'supported'`),
+    /** The checker's short reason, for review and evals. */
+    reason: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'citations_message_fk',
+      columns: [t.tenantId, t.messageId, t.userId],
+      foreignColumns: [messages.tenantId, messages.id, messages.userId],
+    }).onDelete('cascade'),
+    index('citations_message_idx').on(t.messageId),
+    check(
+      'citations_sentence_range',
+      sql`${t.sentenceStart} >= 0 and ${t.sentenceEnd} > ${t.sentenceStart} and ${t.sourceNumber} >= 1`,
+    ),
+    ownerOnlyPolicy(t.tenantId, t.userId),
+  ],
+);
+
 export type Conversation = typeof conversations.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export type NewMessage = typeof messages.$inferInsert;
+export type Citation = typeof citations.$inferSelect;
+export type NewCitation = typeof citations.$inferInsert;

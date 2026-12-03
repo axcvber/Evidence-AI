@@ -9,6 +9,8 @@ import type { ModelRegistry } from './registry.js';
 export interface StreamForTenantInput extends GenerateForTenantInput {
   /** Aborting stops the generation (e.g. the client went away); the result says so. */
   abortSignal?: AbortSignal;
+  /** A model that writes no text this long is stopped and the next one tries (default 30 s). */
+  firstTextTimeoutMs?: number;
   /** Called with each piece of text as it arrives. */
   onText: (delta: string) => void;
 }
@@ -22,6 +24,21 @@ export interface StreamForTenantResult {
   inputTokens: number;
   outputTokens: number;
   costUsd: number;
+}
+
+/**
+ * Seen in real use: a model sat for three minutes before its first word. Nothing has reached
+ * the asker by then, so another model can answer. Today's slowest normal start was ~16 s.
+ */
+export const FIRST_TEXT_TIMEOUT_MS = 30_000;
+
+/** The model wrote no text within the first-text timeout. */
+export class FirstTextTimeoutError extends Error {
+  override readonly name = 'FirstTextTimeoutError';
+
+  constructor(readonly model: ChatModelId) {
+    super(`${chatModel(model).label} wrote nothing in time`);
+  }
 }
 
 /** The model finished without writing any text (e.g. it spent its output budget thinking). */
@@ -79,7 +96,11 @@ export async function streamTextForTenant(
     const next = chain[index + 1];
     if (!next) throw asError(attempt.error);
     const reason =
-      attempt.error instanceof EmptyAnswerError ? 'returned no text' : 'is unavailable';
+      attempt.error instanceof EmptyAnswerError
+        ? 'returned no text'
+        : attempt.error instanceof FirstTextTimeoutError
+          ? 'wrote nothing in time'
+          : 'is unavailable';
     console.warn(`${chatModel(id).label} ${reason}; falling back to ${chatModel(next).label}`);
   }
   throw new Error('unreachable');
@@ -107,6 +128,14 @@ async function streamOnce(
   await assertWithinLimit(db, metered);
 
   const started = performance.now();
+  // Stops a model that hasn't started writing in time; cleared by its first text.
+  const firstText = new AbortController();
+  const timer = setTimeout(() => {
+    firstText.abort(new FirstTextTimeoutError(id));
+  }, input.firstTextTimeoutMs ?? FIRST_TEXT_TIMEOUT_MS);
+  const abortSignal = input.abortSignal
+    ? AbortSignal.any([input.abortSignal, firstText.signal])
+    : firstText.signal;
   const result = streamText({
     model: registry.languageModel(id),
     system: input.system,
@@ -114,7 +143,7 @@ async function streamOnce(
     maxOutputTokens: input.maxOutputTokens,
     maxRetries: input.maxRetries ?? 2,
     providerOptions: chatProviderOptions(id),
-    abortSignal: input.abortSignal,
+    abortSignal,
     experimental_telemetry: { isEnabled: true, functionId: operation },
     // Errors arrive as stream parts and are handled below; don't also log them.
     onError: () => undefined,
@@ -127,6 +156,7 @@ async function streamOnce(
   try {
     for await (const part of result.fullStream) {
       if (part.type === 'text-delta') {
+        clearTimeout(timer);
         text += part.text;
         input.onText(part.text);
       } else if (part.type === 'finish') {
@@ -142,10 +172,14 @@ async function streamOnce(
       }
     }
   } catch (error) {
-    if (input.abortSignal?.aborted) aborted = true;
+    if (abortSignal.aborted) aborted = true;
     else failure = error;
+  } finally {
+    clearTimeout(timer);
   }
   const latencyMs = Math.round(performance.now() - started);
+  // Our timeout, not the asker: nothing was sent, so the next model can try.
+  const timedOut = firstText.signal.aborted && !input.abortSignal?.aborted && text === '';
 
   // Nothing was produced: a provider that is down or rate limited bills nothing.
   if (failure !== null && text === '' && isProviderOutage(failure)) {
@@ -170,6 +204,7 @@ async function streamOnce(
     if (text === '') throw asError(failure);
     throw new StreamInterruptedError(text, failure);
   }
+  if (timedOut) return { kind: 'retry', error: new FirstTextTimeoutError(id) };
   // Billed (recorded above) but empty: try the next model rather than show nothing.
   if (!aborted && text.trim() === '') return { kind: 'retry', error: new EmptyAnswerError(id) };
   return {

@@ -1,12 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
-import type { AnswerSource, HistoryMessage, ModelRegistry } from '@evidence/ai';
+import type {
+  AnswerSource,
+  CitationVerification,
+  HistoryMessage,
+  ModelRegistry,
+  VerifiableSource,
+} from '@evidence/ai';
 import {
   assertWithinLimit,
   buildAnswerPrompt,
   buildRewritePrompt,
   CostLimitExceededError,
   EmptyAnswerError,
+  FirstTextTimeoutError,
   generateTextForTenant,
   HISTORY_MESSAGES,
   isNotFoundAnswer,
@@ -14,14 +21,16 @@ import {
   parseRewrite,
   StreamInterruptedError,
   streamTextForTenant,
+  verifyCitations,
   withTrace,
   withUsageMetadata,
 } from '@evidence/ai';
 import type { Database, MessageSource } from '@evidence/db';
-import { conversations, messages, withTenantContext } from '@evidence/db';
+import { citations, conversations, messages, withTenantContext } from '@evidence/db';
 import type {
   AnswerStatus,
   ChatModelId,
+  CitationCheck,
   ChatSource,
   chatEndpoints,
   SearchCandidate,
@@ -87,6 +96,9 @@ interface Progress {
   fellBack: boolean;
   inputTokens: number;
   outputTokens: number;
+  /** The numbered sources with their passages, for the citation check. */
+  verifiable: VerifiableSource[];
+  verification: CitationVerification | null;
 }
 
 const TEXT_ID = 'answer';
@@ -125,10 +137,14 @@ function answerSource(result: SearchCandidate, n: number): AnswerSource {
 
 /** What the asker sees when an answer fails after the stream has started. */
 function clientMessage(error: unknown): string {
-  if (error instanceof CostLimitExceededError) return error.message;
+  // From a model call, or from retrieval's embedding (which SearchService turns into its 402).
+  if (error instanceof CostLimitExceededError || error instanceof CostLimitError) {
+    return error.message;
+  }
   if (
     error instanceof StreamInterruptedError ||
     error instanceof EmptyAnswerError ||
+    error instanceof FirstTextTimeoutError ||
     isProviderOutage(error)
   ) {
     return 'The AI provider is unavailable right now. Please try again in a moment.';
@@ -247,7 +263,11 @@ export class ChatService {
         );
       },
       onError: (error) => {
-        if (!(error instanceof CostLimitExceededError) && !isProviderOutage(error)) {
+        if (
+          !(error instanceof CostLimitExceededError) &&
+          !(error instanceof CostLimitError) &&
+          !isProviderOutage(error)
+        ) {
           this.logger.error(
             `Answer failed: ${error instanceof Error ? (error.stack ?? error.message) : 'unknown error'}`,
           );
@@ -290,6 +310,8 @@ export class ChatService {
       fellBack: false,
       inputTokens: 0,
       outputTokens: 0,
+      verifiable: [],
+      verification: null,
     };
     const metadata = { conversationId: turn.conversationId, messageId: turn.messageId };
     writer.write({ type: 'start', messageId: turn.messageId, messageMetadata: metadata });
@@ -304,10 +326,12 @@ export class ChatService {
       status = await this.generate(turn, writer, abortSignal, progress, writeText);
     } catch (error) {
       if (error instanceof StreamInterruptedError) progress.text = error.text;
-      await this.save(turn, 'failed', progress);
+      await this.save(turn, 'failed', progress, null);
       throw error;
     }
-    await this.save(turn, status, progress);
+    if (status === 'answered') await this.verify(turn, writer, progress);
+    const citationCheck = this.citationCheckOf(status, progress);
+    await this.save(turn, status, progress, citationCheck);
     writer.write({
       type: 'finish',
       messageMetadata: {
@@ -315,6 +339,7 @@ export class ChatService {
         status,
         model: progress.model ?? undefined,
         fellBack: progress.fellBack,
+        citationCheck: citationCheck ?? undefined,
       },
     });
     return status;
@@ -353,6 +378,10 @@ export class ChatService {
       return 'not_found';
     }
 
+    progress.verifiable = results.map((result, index) => ({
+      ...answerSource(result, index + 1),
+      chunkId: result.chunkId,
+    }));
     progress.sources = results.map((result, index) => ({
       n: index + 1,
       chunkId: result.chunkId,
@@ -391,6 +420,51 @@ export class ChatService {
     return isNotFoundAnswer(answer.text) ? 'not_found' : 'answered';
   }
 
+  /**
+   * Checks the answer's citations against their passages (rule 4) and streams each verdict.
+   * The judge is the fast model of the provider that answered: if the workspace's provider was
+   * down, its fast model likely is too. A failed check leaves the answer, unverified.
+   */
+  private async verify(
+    turn: Turn,
+    writer: UIMessageStreamWriter<ChatUIMessage>,
+    progress: Progress,
+  ): Promise<void> {
+    writer.write({ type: 'data-status', data: { stage: 'verifying' }, transient: true });
+    const verification = await verifyCitations(this.db, this.registry, turn.actor, {
+      question: turn.question,
+      answer: progress.text,
+      sources: progress.verifiable,
+      model: progress.model ?? turn.model,
+      maxRetries: this.options.maxRetries ?? CHAT_MAX_RETRIES,
+    });
+    progress.verification = verification;
+    if (verification.check === 'failed') {
+      this.logger.warn(
+        `Citation check failed, citations left unverified: ${verification.error instanceof Error ? verification.error.name : 'unknown error'}`,
+      );
+    }
+    if (verification.citations.length > 0) {
+      writer.write({
+        type: 'data-citations',
+        data: {
+          citations: verification.citations.map(({ n, sentenceStart, sentenceEnd, verdict }) => ({
+            n,
+            sentenceStart,
+            sentenceEnd,
+            verdict,
+          })),
+        },
+      });
+    }
+  }
+
+  /** Answers that didn't complete (failed, stopped) aren't checked: null. */
+  private citationCheckOf(status: AnswerStatus, progress: Progress): CitationCheck | null {
+    if (status === 'answered') return progress.verification?.check ?? 'not_needed';
+    return status === 'not_found' ? 'not_needed' : null;
+  }
+
   /** A follow-up as a standalone search query; the question as typed if rewriting fails. */
   private async rewrite(turn: Turn): Promise<string> {
     try {
@@ -412,7 +486,12 @@ export class ChatService {
   }
 
   /** Saves the assistant message with what the turn cost (all its usage_events rows). */
-  private async save(turn: Turn, status: AnswerStatus, progress: Progress): Promise<void> {
+  private async save(
+    turn: Turn,
+    status: AnswerStatus,
+    progress: Progress,
+    citationCheck: CitationCheck | null,
+  ): Promise<void> {
     const { actor } = turn;
     const startedAt = new Date(Date.now() - (performance.now() - turn.startedAt) - 1000);
     await withTenantContext(this.db, actor, async (tx) => {
@@ -438,7 +517,24 @@ export class ChatService {
         costUsd: cost.rows[0]?.total ?? '0',
         latencyMs: Math.round(performance.now() - turn.startedAt),
         firstTokenMs: progress.firstTokenMs,
+        citationCheck,
       });
+      const verified = progress.verification?.citations ?? [];
+      if (verified.length > 0) {
+        await tx.insert(citations).values(
+          verified.map((citation) => ({
+            tenantId: actor.tenantId,
+            messageId: turn.messageId,
+            userId: actor.userId,
+            sourceNumber: citation.n,
+            chunkId: citation.chunkId,
+            sentenceStart: citation.sentenceStart,
+            sentenceEnd: citation.sentenceEnd,
+            verdict: citation.verdict,
+            reason: citation.reason,
+          })),
+        );
+      }
     });
   }
 }

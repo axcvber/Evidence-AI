@@ -17,6 +17,7 @@ const versionA = '00000000-0000-4000-8000-0000000e00a0';
 const versionB = '00000000-0000-4000-8000-0000000e00b0';
 const aliceChat = '00000000-0000-4000-8000-0000000c4a71'; // Alice's conversation in A
 const carolChat = '00000000-0000-4000-8000-0000000c4a72'; // Carol's conversation in A
+const aliceAnswer = '00000000-0000-4000-8000-0000000a2501'; // An answer in Alice's conversation
 
 const tenantTables = [
   'memberships',
@@ -83,6 +84,11 @@ beforeAll(async () => {
     insert into messages (tenant_id, conversation_id, user_id, role, content) values
       ('${tenantA}', '${aliceChat}', '${alice}', 'user', 'Who gets a raise?'),
       ('${tenantA}', '${carolChat}', '${carol}', 'user', 'How long is parental leave?');
+    insert into messages (id, tenant_id, conversation_id, user_id, role, content, status) values
+      ('${aliceAnswer}', '${tenantA}', '${aliceChat}', '${alice}', 'assistant', 'Everyone [1].', 'answered');
+    insert into citations (tenant_id, message_id, user_id, source_number, sentence_start,
+                           sentence_end, verdict) values
+      ('${tenantA}', '${aliceAnswer}', '${alice}', 1, 0, 13, 'supported');
   `);
 });
 
@@ -419,7 +425,8 @@ describe('conversations are private to their author', () => {
     await asApp({ tenantId: tenantA, userId: alice }, async (client) => {
       const { rows } = await client.query<{ id: string }>('select id from conversations');
       expect(rows.map((r) => r.id)).toEqual([aliceChat]);
-      expect(await count(client, 'messages')).toBe(1);
+      // Her question and its answer.
+      expect(await count(client, 'messages')).toBe(2);
     });
   });
 
@@ -479,6 +486,42 @@ describe('conversations are private to their author', () => {
           [tenantA, carolChat, carol],
         ),
       ).rejects.toMatchObject({ code: '23514' });
+    });
+  });
+});
+
+describe('citations are private like their message', () => {
+  it("shows a member only their own answers' citations", async () => {
+    await asApp({ tenantId: tenantA, userId: alice }, async (client) => {
+      const { rows } = await client.query<{ verdict: string; supported: boolean }>(
+        'select verdict, supported from citations',
+      );
+      expect(rows).toEqual([{ verdict: 'supported', supported: true }]);
+    });
+    await asApp({ tenantId: tenantA, userId: carol }, async (client) => {
+      expect((await client.query('select 1 from citations')).rowCount).toBe(0);
+    });
+  });
+
+  it("can't add a citation to someone else's answer, as them or as yourself", async () => {
+    const insert = (userId: string) =>
+      asApp({ tenantId: tenantA, userId: carol }, (client) =>
+        client.query(
+          `insert into citations (tenant_id, message_id, user_id, source_number, sentence_start,
+                                  sentence_end, verdict)
+           values ($1, $2, $3, 1, 0, 5, 'supported')`,
+          [tenantA, aliceAnswer, userId],
+        ),
+      );
+    await expect(insert(alice)).rejects.toMatchObject({ code: PG.insufficientPrivilege });
+    await expect(insert(carol)).rejects.toMatchObject({ code: PG.foreignKeyViolation });
+  });
+
+  it("derives supported from the verdict, so they can't disagree", async () => {
+    await asApp({ tenantId: tenantA, userId: alice }, async (client) => {
+      await expect(
+        client.query('update citations set supported = false where message_id = $1', [aliceAnswer]),
+      ).rejects.toMatchObject({ code: '428C9' });
     });
   });
 });

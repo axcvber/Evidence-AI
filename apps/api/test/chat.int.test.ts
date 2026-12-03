@@ -1,6 +1,11 @@
-import { createFakeChatProviders, fakeProviderError, FakeChatBehaviour } from '@evidence/ai';
+import {
+  createFakeChatProviders,
+  fakeCitationJudge,
+  fakeProviderError,
+  FakeChatBehaviour,
+} from '@evidence/ai';
 import { createDb } from '@evidence/db';
-import type { ChatMessageMetadata, ChatModelId, ChatSource } from '@evidence/shared';
+import type { ChatCitation, ChatMessageMetadata, ChatModelId, ChatSource } from '@evidence/shared';
 import { NOT_FOUND_ANSWER } from '@evidence/shared';
 import { sql } from 'drizzle-orm';
 import request from 'supertest';
@@ -93,6 +98,7 @@ async function savedMessage(id: string) {
     first_token_ms: number | null;
     latency_ms: number | null;
     user_id: string;
+    citation_check: string | null;
   }>(sql`select * from messages where id = ${id}`);
   return rows[0];
 }
@@ -150,6 +156,7 @@ afterAll(async () => {
 describe('POST /chat', () => {
   it('streams a cited answer with numbered sources and saves the conversation', async () => {
     behaviours['openai:gpt-6.2-sol'] = { text: 'Parental leave lasts sixteen weeks [1].' };
+    behaviours['openai:gpt-6-luna'] = fakeCitationJudge();
 
     const { parts, text, start, finish } = await answer(viewer.agent, {
       message: 'How long is parental leave?',
@@ -160,6 +167,7 @@ describe('POST /chat', () => {
     expect(parts.filter((p) => p.type === 'data-status').map((p) => p.data)).toEqual([
       { stage: 'searching' },
       { stage: 'answering' },
+      { stage: 'verifying' },
     ]);
     const sources = (
       parts.find((p) => p.type === 'data-sources')?.data as {
@@ -174,7 +182,9 @@ describe('POST /chat', () => {
       status: 'answered',
       model: 'openai:gpt-6.2-sol',
       fellBack: false,
+      citationCheck: 'verified',
     });
+    expect(types.indexOf('data-citations')).toBeGreaterThan(types.lastIndexOf('text-delta'));
 
     const saved = await savedMessage(start.messageId);
     expect(saved).toMatchObject({
@@ -198,6 +208,125 @@ describe('POST /chat', () => {
       { role: 'user', title: 'How long is parental leave?' },
       { role: 'assistant', title: 'How long is parental leave?' },
     ]);
+  });
+
+  describe('citations', () => {
+    async function savedCitations(messageId: string) {
+      const { rows } = await owner.db.execute<{
+        source_number: number;
+        chunk_id: string | null;
+        sentence_start: number;
+        sentence_end: number;
+        verdict: string;
+        supported: boolean;
+        reason: string | null;
+      }>(
+        sql`select * from citations where message_id = ${messageId} order by sentence_start, source_number`,
+      );
+      return rows;
+    }
+
+    const citationsOf = (parts: StreamPart[]) =>
+      (parts.find((p) => p.type === 'data-citations')?.data as { citations: ChatCitation[] })
+        .citations;
+
+    it('checks each citation against its passage, and saves the verdicts with the answer', async () => {
+      const answerText = 'Parental leave lasts sixteen weeks [1][2]. It applies to all staff. [1]';
+      behaviours['openai:gpt-6.2-sol'] = { text: answerText };
+      // The judge finds that source 2 adds nothing to the first sentence.
+      behaviours['openai:gpt-6-luna'] = fakeCitationJudge('supported', (cites) =>
+        cites.filter((n) => n !== 2),
+      );
+
+      const { parts, start, finish } = await answer(viewer.agent, {
+        message: 'How long is parental leave?',
+      });
+
+      const first = answerText.indexOf('Parental');
+      const second = answerText.indexOf('It applies');
+      expect(citationsOf(parts)).toEqual([
+        {
+          n: 1,
+          sentenceStart: first,
+          sentenceEnd: answerText.indexOf(' It'),
+          verdict: 'supported',
+        },
+        {
+          n: 2,
+          sentenceStart: first,
+          sentenceEnd: answerText.indexOf(' It'),
+          verdict: 'unsupported',
+        },
+        {
+          n: 1,
+          sentenceStart: second,
+          sentenceEnd: answerText.indexOf(' [1]', second),
+          verdict: 'supported',
+        },
+      ]);
+      expect(finish.citationCheck).toBe('verified');
+
+      const sources = (
+        parts.find((p) => p.type === 'data-sources')?.data as { sources: ChatSource[] }
+      ).sources;
+      const rows = await savedCitations(start.messageId);
+      expect(rows.map((r) => [r.source_number, r.verdict, r.supported])).toEqual([
+        [1, 'supported', true],
+        [2, 'unsupported', false],
+        [1, 'supported', true],
+      ]);
+      expect(rows[0]?.chunk_id).toBe(sources[0]?.chunkId);
+      expect(rows[1]?.chunk_id).toBe(sources[1]?.chunkId);
+      expect(rows[0]?.reason).toBe('fake supported');
+      expect((await savedMessage(start.messageId))?.citation_check).toBe('verified');
+
+      // The check is part of the turn's cost.
+      const { rows: usage } = await owner.db.execute<{ operation: string }>(sql`
+        select operation from usage_events
+        where tenant_id = ${tenantId} and metadata ->> 'messageId' = ${start.messageId}`);
+      expect(usage.map((u) => u.operation)).toContain('chat.verify');
+    });
+
+    it('flags a number that matches no source without calling the judge', async () => {
+      behaviours['openai:gpt-6.2-sol'] = { text: 'Parental leave lasts sixteen weeks [9].' };
+      behaviours['openai:gpt-6-luna'] = fakeCitationJudge();
+
+      const { parts, start } = await answer(viewer.agent, {
+        message: 'How long is parental leave?',
+      });
+
+      expect(citationsOf(parts).map((c) => c.verdict)).toEqual(['invalid_source']);
+      expect(fake.calls).toEqual(['openai:gpt-6.2-sol']);
+      const [row] = await savedCitations(start.messageId);
+      expect(row).toMatchObject({ source_number: 9, chunk_id: null, verdict: 'invalid_source' });
+    });
+
+    it('keeps the answer when the check fails, with its citations unverified', async () => {
+      behaviours['openai:gpt-6.2-sol'] = { text: 'Parental leave lasts sixteen weeks [1].' };
+      behaviours['openai:gpt-6-luna'] = { error: fakeProviderError(400) };
+
+      const { parts, text, start, finish } = await answer(viewer.agent, {
+        message: 'How long is parental leave?',
+      });
+
+      expect(text).toBe('Parental leave lasts sixteen weeks [1].');
+      expect(parts.some((p) => p.type === 'error')).toBe(false);
+      expect(citationsOf(parts).map((c) => c.verdict)).toEqual(['unverified']);
+      expect(finish).toMatchObject({ status: 'answered', citationCheck: 'failed' });
+      expect(await savedMessage(start.messageId)).toMatchObject({
+        status: 'answered',
+        citation_check: 'failed',
+      });
+    });
+
+    it('checks nothing in a "not found" answer', async () => {
+      const { parts, finish } = await answer(viewer.agent, {
+        message: 'What is the dress code on Fridays?',
+      });
+      expect(parts.some((p) => p.type === 'data-citations')).toBe(false);
+      expect(finish.citationCheck).toBe('not_needed');
+      expect(fake.calls).toEqual([]);
+    });
   });
 
   it('records every paid call of the turn with its message id', async () => {
@@ -333,31 +462,50 @@ describe('POST /chat', () => {
       );
     });
 
-    it('refuses with 402 when the workspace is already at its limit', async () => {
-      await owner.db.execute(
-        sql`update tenants set monthly_cost_limit_usd = 0 where id = ${tenantId}`,
-      );
-      const res = await ask(viewer.agent, { message: 'How long is parental leave?' }).expect(402);
-      expect(JSON.parse(String(res.body))).toMatchObject({ code: 'COST_LIMIT_EXCEEDED' });
-    });
-
-    it('stops with an error part when the answer would pass the limit', async () => {
-      // Enough for the embedding, not for an answer of up to 1,500 tokens at $10 per million.
-      await owner.db.execute(
-        sql`update tenants set monthly_cost_limit_usd = 1000 where id = ${tenantId}`,
-      );
+    /**
+     * Leaves exactly `usd` of this month's budget: the limit is stored in cents, so it is
+     * rounded up and the difference is spent with a usage event (owner connection).
+     */
+    async function leaveBudget(usd: number) {
       const { rows } = await owner.db.execute<{ spent: string }>(sql`
         select coalesce(sum(cost_usd), 0)::text as spent from usage_events
         where tenant_id = ${tenantId}
           and created_at >= date_trunc('month', now() at time zone 'utc') at time zone 'utc'`);
+      const spent = Number(rows[0]?.spent ?? 0);
+      const limit = Math.ceil(spent * 100) / 100 + 0.01;
+      await owner.db.execute(
+        sql`update tenants set monthly_cost_limit_usd = ${limit} where id = ${tenantId}`,
+      );
       await owner.db.execute(sql`
-        update tenants set monthly_cost_limit_usd = ${Number(rows[0]?.spent ?? 0) + 0.001}
-        where id = ${tenantId}`);
+        insert into usage_events (tenant_id, operation, provider, model, cost_usd, latency_ms)
+        values (${tenantId}, 'test.spend', 'test', 'test', ${(limit - spent - usd).toFixed(6)}, 0)`);
+    }
 
+    it('refuses with 402 when the workspace is already over its limit', async () => {
+      await leaveBudget(-0.005);
+      const res = await ask(viewer.agent, { message: 'How long is parental leave?' }).expect(402);
+      expect(JSON.parse(String(res.body))).toMatchObject({ code: 'COST_LIMIT_EXCEEDED' });
+    });
+
+    it('stops with an error part when the search would pass the limit', async () => {
+      await leaveBudget(0);
       const { parts, start } = await answer(viewer.agent, {
         message: 'How long is parental leave?',
       });
 
+      expect(String(parts.find((p) => p.type === 'error')?.errorText)).toMatch(/cost limit/);
+      expect(fake.calls).toEqual([]);
+      expect((await savedMessage(start.messageId))?.status).toBe('failed');
+    });
+
+    it('stops with an error part when the answer would pass the limit', async () => {
+      // Enough for the embedding, not for an answer of up to 1,500 tokens at $10 per million.
+      await leaveBudget(0.001);
+      const { parts, start } = await answer(viewer.agent, {
+        message: 'How long is parental leave?',
+      });
+
+      expect(parts.some((p) => p.type === 'data-sources')).toBe(true);
       expect(String(parts.find((p) => p.type === 'error')?.errorText)).toMatch(/cost limit/);
       expect(fake.calls).toEqual([]);
       expect((await savedMessage(start.messageId))?.status).toBe('failed');

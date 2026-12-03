@@ -19,7 +19,32 @@ type StreamPart =
  * slows the stream (one word per chunk).
  */
 export type FakeChatBehaviour =
-  { text: string; failAfterText?: Error; chunkDelayMs?: number } | { error: Error };
+  | {
+      /** The answer, or a function of the prompt's text (e.g. a judge echoing claim ids). */
+      text: string | ((prompt: string) => string);
+      failAfterText?: Error;
+      chunkDelayMs?: number;
+    }
+  | { error: Error };
+
+/** The text parts of a prompt, joined: what a fake behaviour function reads. */
+function promptText(prompt: unknown): string {
+  if (!Array.isArray(prompt)) return '';
+  return prompt
+    .flatMap((message: { content?: unknown }) =>
+      typeof message.content === 'string'
+        ? [message.content]
+        : Array.isArray(message.content)
+          ? message.content.flatMap((part: { type?: string; text?: string }) =>
+              part.type === 'text' && part.text ? [part.text] : [],
+            )
+          : [],
+    )
+    .join('\n');
+}
+
+const textOf = (behaviour: { text: string | ((prompt: string) => string) }, prompt: unknown) =>
+  typeof behaviour.text === 'function' ? behaviour.text(promptText(prompt)) : behaviour.text;
 
 /**
  * Fake chat models for every catalogue model, for tests and CI: no network, no key, no cost.
@@ -56,9 +81,9 @@ export function createFakeChatProviders(
         const behaviour = behaviours[id] ?? { text: `answer from ${id}` };
         if ('error' in behaviour) return Promise.reject(behaviour.error);
         return Promise.resolve({
-          content: [{ type: 'text', text: behaviour.text }],
+          content: [{ type: 'text', text: textOf(behaviour, options.prompt) }],
           finishReason: { unified: 'stop', raw: 'stop' },
-          usage: usage(options.prompt, behaviour.text),
+          usage: usage(options.prompt, textOf(behaviour, options.prompt)),
           warnings: [],
         });
       },
@@ -66,7 +91,8 @@ export function createFakeChatProviders(
         calls.push(id);
         const behaviour = behaviours[id] ?? { text: `answer from ${id}` };
         if ('error' in behaviour) return Promise.reject(behaviour.error);
-        const words = behaviour.text.split(/(?<= )/);
+        const text = textOf(behaviour, options.prompt);
+        const words = text.split(/(?<= )/);
         const chunks: StreamPart[] = [
           { type: 'stream-start', warnings: [] },
           { type: 'text-start', id: 'text' },
@@ -77,7 +103,7 @@ export function createFakeChatProviders(
             : {
                 type: 'finish',
                 finishReason: { unified: 'stop', raw: 'stop' },
-                usage: usage(options.prompt, behaviour.text),
+                usage: usage(options.prompt, text),
               },
         ];
         return Promise.resolve({
@@ -112,4 +138,28 @@ export function fakeProviderError(statusCode: number): Error {
     statusCode,
     isRetryable: statusCode === 429 || statusCode >= 500,
   });
+}
+
+/**
+ * A fake citation judge (the `chat.verify` call): gives every claim in the prompt `verdict`,
+ * with all its cited sources as supporting unless `supporting` picks them.
+ */
+export function fakeCitationJudge(
+  verdict: 'supported' | 'partial' | 'unsupported' = 'supported',
+  supporting?: (cites: number[]) => number[],
+): FakeChatBehaviour {
+  return {
+    text: (prompt) =>
+      JSON.stringify({
+        claims: [...prompt.matchAll(/<claim id="(\d+)" cites="([\d,]+)">/g)].map((match) => {
+          const cites = (match[2] ?? '').split(',').map(Number);
+          return {
+            id: Number(match[1]),
+            verdict,
+            supportingSources: supporting ? supporting(cites) : cites,
+            reason: `fake ${verdict}`,
+          };
+        }),
+      }),
+  };
 }

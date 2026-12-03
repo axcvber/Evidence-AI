@@ -182,6 +182,13 @@ async function writeChunks(
   vectors: number[][],
 ): Promise<'written' | 'gone'> {
   return inTenant(db, job, async (tx) => {
+    // Locks the document first, like a sharing change and the ACL copy do: a sharing change
+    // waits for these chunks (then re-copies onto them), or these chunks get the new sharing.
+    await tx
+      .select({ id: documents.id })
+      .from(documents)
+      .where(eq(documents.id, job.documentId))
+      .for('update');
     // Locks the version so a concurrent delete or retry waits for this write.
     const [version] = await tx
       .select({ version: documentVersions.version })

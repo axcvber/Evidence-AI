@@ -5,7 +5,7 @@ import { tenantJobPayloadSchema } from './tenancy.js';
 export const INGESTION_QUEUE = 'ingestion';
 /** Ingestion jobs that failed for good, kept for inspection and requeueing; nothing consumes it. */
 export const INGESTION_DEAD_LETTER_QUEUE = 'ingestion-dead-letter';
-/** Scheduled housekeeping in the worker (e.g. re-queueing stuck versions). */
+/** Scheduled housekeeping in the worker (re-queueing stuck versions and sharing changes). */
 export const MAINTENANCE_QUEUE = 'maintenance';
 
 export const INGEST_DOCUMENT_JOB = 'ingest-document';
@@ -29,5 +29,30 @@ export const INGEST_JOB_OPTIONS = {
   // Frees job ids (= version ids) so a version can be queued again later, e.g. on retry.
   removeOnComplete: { age: 24 * 60 * 60, count: 1_000 },
   // The dead-letter queue keeps the lasting record of failures.
+  removeOnFail: { age: 7 * 24 * 60 * 60 },
+} as const;
+
+/** BullMQ queue that copies a document's changed sharing onto its chunks. */
+export const DOCUMENT_ACL_QUEUE = 'document-acl';
+
+export const REINDEX_ACL_JOB = 'reindex-acl';
+
+/**
+ * Copy a document's sharing (`document_acl`) onto all its chunks and make it searchable again.
+ * Idempotent: it always reads the latest sharing, so a duplicate job does no harm. These jobs
+ * get no fixed id, because BullMQ would drop a second change's job while the first one runs.
+ */
+export const reindexAclJobSchema = tenantJobPayloadSchema.extend({
+  documentId: z.uuid(),
+});
+
+export type ReindexAclJob = z.output<typeof reindexAclJobSchema>;
+
+/** The document stays hidden from search until its job succeeds, so retries come quickly. */
+export const REINDEX_ACL_JOB_OPTIONS = {
+  attempts: 5,
+  // 2 s, 4 s, 8 s, 16 s between attempts; after that the worker's sweep tries again.
+  backoff: { type: 'exponential', delay: 2_000 },
+  removeOnComplete: { age: 24 * 60 * 60, count: 1_000 },
   removeOnFail: { age: 7 * 24 * 60 * 60 },
 } as const;

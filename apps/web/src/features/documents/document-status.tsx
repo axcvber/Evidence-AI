@@ -30,6 +30,16 @@ export function StatusBadge({ status }: { status: DocumentStatus }) {
   return <Badge variant={variant}>{statusLabels[status]}</Badge>;
 }
 
+/** Shown while a sharing change is being applied: the document is left out of search. */
+export function AclPendingBadge({ document }: { document: Pick<DocumentSummary, 'aclPending'> }) {
+  if (!document.aclPending) return null;
+  return (
+    <Badge variant="outline" title="Left out of search until the new sharing is applied">
+      Updating access…
+    </Badge>
+  );
+}
+
 /** The worker's stage and a bar while a document is being indexed. */
 export function IndexingProgress({ document }: { document: DocumentSummary }) {
   if (document.status === 'ready' || document.status === 'failed') return null;

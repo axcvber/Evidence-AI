@@ -73,9 +73,9 @@ export function documentFixtureSql(f: DocumentFixture): string {
   const version = f.version ?? 1;
   const principals = `array[${f.principals.map((p) => `'${p}'`).join(',')}]::text[]`;
   return `
-    insert into documents (id, tenant_id, collection_id, title, acl_pending)
+    insert into documents (id, tenant_id, collection_id, title, acl_pending, acl_pending_since)
       values ('${f.documentId}', '${f.tenantId}', '${f.collectionId}', 'Doc ${f.documentId}',
-              ${f.aclPending ?? false})
+              ${f.aclPending ?? false}, ${f.aclPending ? 'now()' : 'null'})
       on conflict (id) do nothing;
     insert into document_versions
         (id, tenant_id, document_id, version, s3_key, file_name, mime_type, size_bytes, content_hash, status)

@@ -275,13 +275,25 @@ describe('document access helpers', () => {
 
   it('hides a document from search while its sharing change is pending', async () => {
     const hr = await principalsOf(hrUser);
-    await ownerPool.query('update documents set acl_pending = true where id = $1', [salaryDoc]);
+    await ownerPool.query(
+      'update documents set acl_pending = true, acl_pending_since = now() where id = $1',
+      [salaryDoc],
+    );
     try {
       const found = await searchableDocumentsFor(hr);
       expect(found.map((row) => row.documentId)).toEqual([handbookDoc]);
     } finally {
-      await ownerPool.query('update documents set acl_pending = false where id = $1', [salaryDoc]);
+      await ownerPool.query(
+        'update documents set acl_pending = false, acl_pending_since = null where id = $1',
+        [salaryDoc],
+      );
     }
+  });
+
+  it('refuses a pending flag without its time, so the sweep can always find it', async () => {
+    await expect(
+      ownerPool.query('update documents set acl_pending = true where id = $1', [salaryDoc]),
+    ).rejects.toMatchObject({ constraint: 'documents_acl_pending_since' });
   });
 
   it('lists only the documents shared with the caller', async () => {

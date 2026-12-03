@@ -1,13 +1,13 @@
 'use client';
 
-import type { DocumentStatus, DocumentSummary } from '@evidence/shared';
+import type { DocumentSharing, DocumentStatus, DocumentSummary } from '@evidence/shared';
 import { collectionEndpoints, documentEndpoints, inProgressStatuses } from '@evidence/shared';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useWorkspace } from '@/features/workspace/workspace-context';
 import { browserApi } from '@/lib/api/browser-api';
 
 const PAGE_SIZE = 25;
-/** How often lists and pages refresh while a document is being indexed. */
+/** How often lists and pages refresh while a document is being indexed or re-shared. */
 const POLL_MS = 2_000;
 
 export interface DocumentFilter {
@@ -24,7 +24,8 @@ function useKeys() {
   };
 }
 
-const isBusy = (doc: Pick<DocumentSummary, 'status'>) => inProgressStatuses.includes(doc.status);
+const isBusy = (doc: Pick<DocumentSummary, 'status' | 'aclPending'>) =>
+  inProgressStatuses.includes(doc.status) || doc.aclPending;
 
 /** The first 100 collections, by name. */
 export function useCollections() {
@@ -95,6 +96,15 @@ export function useRetryDocument() {
   return useMutation({
     mutationFn: (documentId: string) =>
       browserApi(documentEndpoints.retry, { params: { documentId } }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUpdateSharing(documentId: string) {
+  const invalidate = useInvalidateDocuments();
+  return useMutation({
+    mutationFn: (sharing: DocumentSharing) =>
+      browserApi(documentEndpoints.updateSharing, { params: { documentId }, body: sharing }),
     onSuccess: invalidate,
   });
 }

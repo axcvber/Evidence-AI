@@ -75,6 +75,31 @@ export class InvalidGroupError extends DomainError {
   }
 }
 
+/** A person to share with isn't a member of this workspace. */
+export class InvalidShareUserError extends DomainError {
+  override readonly name = 'InvalidShareUserError';
+  readonly status = HttpStatus.BAD_REQUEST;
+  readonly code = 'INVALID_USER';
+
+  constructor() {
+    super('Share with members of this workspace only');
+  }
+}
+
+/**
+ * The sharing would leave out whoever sets it. Admins don't bypass sharing, so nobody could
+ * undo the change from the app; include yourself or one of your groups instead.
+ */
+export class SharingExcludesYouError extends DomainError {
+  override readonly name = 'SharingExcludesYouError';
+  readonly status = HttpStatus.BAD_REQUEST;
+  readonly code = 'SHARING_EXCLUDES_YOU';
+
+  constructor() {
+    super('You would lose access to this document. Include yourself or one of your groups.');
+  }
+}
+
 /**
  * The same file is already a document the caller can read. Only readable documents count, so
  * this never reveals that a restricted document with the same content exists.

@@ -18,11 +18,12 @@ type Input<K extends keyof typeof documentEndpoints> = ValidatedInput<
 
 const UPLOAD = capabilities['documents.upload'].minRole;
 const DELETE = capabilities['documents.delete'].minRole;
+const SHARE = capabilities['documents.share'].minRole;
 
 /**
  * Members read documents shared with them; editors and above upload (documents and new
- * versions), retry and delete
- * (`documents.upload`, `documents.delete`). A document the caller can't read is a 404.
+ * versions), retry, change sharing and delete (`documents.upload`, `documents.share`,
+ * `documents.delete`). A document the caller can't read is a 404.
  */
 @ApiTags('documents')
 @ApiCookieAuth()
@@ -92,6 +93,15 @@ export class DocumentsController {
     @Input() { params }: Input<'retry'>,
   ): Promise<Response<'retry'>> {
     return this.documents.retry(actorOf(request), params.documentId);
+  }
+
+  @Endpoint(documentEndpoints.updateSharing)
+  @Roles(SHARE)
+  updateSharing(
+    @Req() request: AuthenticatedRequest,
+    @Input() { params, body }: Input<'updateSharing'>,
+  ): Promise<Response<'updateSharing'>> {
+    return this.documents.updateSharing(actorOf(request), params.documentId, body);
   }
 
   @Endpoint(documentEndpoints.delete)

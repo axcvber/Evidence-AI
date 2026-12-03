@@ -60,6 +60,8 @@ export interface DemoSeedDeps extends SeedAccounts {
   db: Database;
   storage: ObjectStorage;
   ingestion: Queue;
+  /** Sharing changes; the seed itself never changes sharing. */
+  documentAcl: Queue;
 }
 
 export type FileOutcome = 'added' | 'unchanged' | 'new-version' | 'retried' | 'skipped';
@@ -109,6 +111,7 @@ export async function seedDemo(
     collections,
     queries,
     deps.ingestion,
+    deps.documentAcl,
   );
   const as = <T>(actor: Actor, fn: () => Promise<T>) => runInTenantTransaction(deps.db, actor, fn);
   const admin: Actor = { tenantId, userId: userIds.admin };
@@ -142,7 +145,7 @@ export async function seedDemo(
   const sharingOf = (sharing: CorpusSharing): DocumentSharing =>
     sharing === 'workspace'
       ? { type: 'workspace' }
-      : { type: 'groups', groupIds: [groupIds[sharing]] };
+      : { type: 'restricted', groupIds: [groupIds[sharing]], userIds: [] };
   // Each team uploads its own documents, so the uploader can always read (and update) them.
   const uploaderOf = (sharing: CorpusSharing): Actor => ({
     tenantId,

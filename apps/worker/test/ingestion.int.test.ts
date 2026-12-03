@@ -271,6 +271,52 @@ describe('indexing a document', () => {
     expect(await found(['workspace'])).toBe(false);
   });
 
+  it('waits for a sharing change being saved, so its chunks get the new sharing', async () => {
+    const version = await queuedVersion(MD, markdown(HANDBOOK));
+    // A sharing change in progress (as DocumentsService.updateSharing makes it), on its own
+    // connection: its transaction holds the document row until released.
+    const changer = createDb(testEnv.TEST_DATABASE_URL, { max: 1 });
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let locked!: () => void;
+    const isLocked = new Promise<void>((resolve) => (locked = resolve));
+    const change = withTenantContext(changer.db, { tenantId: tenantA }, async (tx) => {
+      await tx.execute(sql`select id from documents where id = ${version.documentId} for update`);
+      await tx.execute(sql`delete from document_acl where document_id = ${version.documentId}`);
+      await tx.execute(sql`
+        insert into document_acl (tenant_id, document_id, principal_type, group_id)
+        values (${tenantA}, ${version.documentId}, 'group', ${hrGroup})`);
+      await tx.execute(sql`
+        update documents set acl_pending = true, acl_pending_since = now()
+        where id = ${version.documentId}`);
+      locked();
+      await held;
+    });
+    try {
+      await isLocked;
+      const ingest = processIngestJob(deps, payload(version));
+      // Until ingestion is blocked on the document row, about to read the sharing.
+      for (let i = 0; i < 200; i++) {
+        const { rows } = await owner.db.execute<{ n: number }>(
+          sql`select count(*)::int as n from pg_locks where not granted`,
+        );
+        if ((rows[0]?.n ?? 0) > 0) break;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      release();
+      await change;
+      await ingest;
+    } finally {
+      release();
+      await changer.pool.end();
+    }
+
+    // Read after the change committed: never the old workspace-wide sharing.
+    expect((await storedChunks(version.versionId))[0]?.allowed_principals).toEqual([
+      groupPrincipal(hrGroup),
+    ]);
+  });
+
   it('indexes a version again without duplicating its chunks', async () => {
     const version = await queuedVersion(MD, markdown(HANDBOOK));
     await processIngestJob(deps, payload(version));

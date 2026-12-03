@@ -5,9 +5,13 @@ import {
   documentVersions,
   groups,
   loadUserPrincipals,
+  memberships,
   readableDocuments,
 } from '@evidence/db';
 import {
+  AclEntry,
+  aclToPrincipals,
+  DocumentDetail,
   DocumentSharing,
   DocumentStatus,
   DocumentSummary,
@@ -16,6 +20,9 @@ import {
   INGEST_JOB_OPTIONS,
   IngestDocumentJob,
   MAX_UPLOAD_BYTES,
+  REINDEX_ACL_JOB,
+  ReindexAclJob,
+  sharingToAcl,
   titleFromFileName,
   UploadTicket,
   uploadFileType,
@@ -24,7 +31,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Queue } from 'bullmq';
 import { and, desc, eq, inArray, ne } from 'drizzle-orm';
 import { PG_UNIQUE_VIOLATION, pgErrorCode } from '../common/pg-error.js';
-import { INGESTION } from '../queue/queue.module.js';
+import { DOCUMENT_ACL, INGESTION } from '../queue/queue.module.js';
 import { ObjectStorage } from '../storage/object-storage.js';
 import { TenantDb } from '../tenancy/tenant-db.js';
 import type { Actor } from './actor.js';
@@ -35,7 +42,9 @@ import {
   DuplicateDocumentError,
   FileTooLargeError,
   InvalidGroupError,
+  InvalidShareUserError,
   NotRetryableError,
+  SharingExcludesYouError,
   UnsupportedFileTypeError,
   UploadAlreadyUsedError,
   UploadNotFoundError,
@@ -92,6 +101,7 @@ export class DocumentsService {
     private readonly collections: CollectionsService,
     private readonly queries: DocumentQueriesService,
     @Inject(INGESTION) private readonly ingestion: Queue,
+    @Inject(DOCUMENT_ACL) private readonly documentAclQueue: Queue,
   ) {}
 
   /** A presigned URL for one file. Nothing is stored until `create`. */
@@ -145,9 +155,7 @@ export class DocumentsService {
     await this.assertNotDuplicate(actor, upload.contentHash);
 
     await this.collections.assertExists(actor.tenantId, input.collectionId);
-    if (input.sharing.type === 'groups') {
-      await this.assertGroupsExist(actor.tenantId, input.sharing.groupIds);
-    }
+    const acl = await this.validSharing(actor, input.sharing);
 
     const tx = this.tenantDb.tx;
     const [document] = await tx
@@ -163,22 +171,7 @@ export class DocumentsService {
 
     const version = await this.insertVersion(actor, document.id, 1, upload);
 
-    await tx.insert(documentAcl).values(
-      input.sharing.type === 'workspace'
-        ? [
-            {
-              tenantId: actor.tenantId,
-              documentId: document.id,
-              principalType: 'workspace' as const,
-            },
-          ]
-        : [...new Set(input.sharing.groupIds)].map((groupId) => ({
-            tenantId: actor.tenantId,
-            documentId: document.id,
-            principalType: 'group' as const,
-            groupId,
-          })),
-    );
+    await this.insertAcl(actor, document.id, acl);
 
     this.enqueue(actor, document.id, version.id);
 
@@ -193,6 +186,7 @@ export class DocumentsService {
       sizeBytes: version.sizeBytes,
       version: version.version,
       currentVersion: null,
+      aclPending: false,
       createdAt: document.createdAt.toISOString(),
     };
   }
@@ -222,6 +216,53 @@ export class DocumentsService {
     const version = await this.insertVersion(actor, documentId, latest.version + 1, upload);
     this.enqueue(actor, documentId, version.id);
     return this.queries.summary(actor, documentId);
+  }
+
+  /**
+   * Changes who can see a document. The document is hidden from search (`acl_pending`) until
+   * the worker has copied the new sharing onto its chunks, so nobody retrieves a passage under
+   * the old sharing meanwhile; reading it through the document endpoints follows the new
+   * sharing at once. An unchanged sharing changes nothing.
+   */
+  async updateSharing(
+    actor: Actor,
+    documentId: string,
+    sharing: DocumentSharing,
+  ): Promise<DocumentDetail> {
+    await this.queries.assertReadable(actor, documentId);
+    const tx = this.tenantDb.tx;
+    // The worker's ACL copy and ingestion's chunk write lock the same row, so each sees the
+    // sharing either before or after this change, never half of it.
+    await tx
+      .select({ id: documents.id })
+      .from(documents)
+      .where(eq(documents.id, documentId))
+      .for('update');
+    const acl = await this.validSharing(actor, sharing);
+
+    const current = await tx
+      .select({
+        principalType: documentAcl.principalType,
+        groupId: documentAcl.groupId,
+        userId: documentAcl.userId,
+      })
+      .from(documentAcl)
+      .where(eq(documentAcl.documentId, documentId));
+    const before = aclToPrincipals(current as AclEntry[]);
+    const after = aclToPrincipals(acl);
+    if (before.join('\n') === after.join('\n')) return this.queries.get(actor, documentId);
+
+    await tx.delete(documentAcl).where(eq(documentAcl.documentId, documentId));
+    await this.insertAcl(actor, documentId, acl);
+    await tx
+      .update(documents)
+      .set({ aclPending: true, aclPendingSince: new Date() })
+      .where(eq(documents.id, documentId));
+
+    const job: ReindexAclJob = { tenantId: actor.tenantId, actorUserId: actor.userId, documentId };
+    // A lost enqueue leaves the document hidden (fail closed) until the worker's sweep.
+    this.tenantDb.afterCommit(() => this.documentAclQueue.add(REINDEX_ACL_JOB, job));
+    return this.queries.get(actor, documentId);
   }
 
   /**
@@ -396,13 +437,53 @@ export class DocumentsService {
     );
   }
 
+  /**
+   * The ACL rows for a sharing choice, once its groups and people are checked to belong to the
+   * workspace and the caller is among those who will see the document.
+   */
+  private async validSharing(actor: Actor, sharing: DocumentSharing): Promise<AclEntry[]> {
+    if (sharing.type === 'restricted') {
+      await this.assertGroupsExist(actor.tenantId, sharing.groupIds);
+      await this.assertMembers(actor.tenantId, sharing.userIds);
+    }
+    const acl = sharingToAcl(sharing);
+    const mine = new Set(await loadUserPrincipals(this.tenantDb.tx, actor.userId));
+    if (!aclToPrincipals(acl).some((principal) => mine.has(principal))) {
+      throw new SharingExcludesYouError();
+    }
+    return acl;
+  }
+
+  private async insertAcl(actor: Actor, documentId: string, acl: AclEntry[]): Promise<void> {
+    await this.tenantDb.tx.insert(documentAcl).values(
+      acl.map((entry) => ({
+        tenantId: actor.tenantId,
+        documentId,
+        principalType: entry.principalType,
+        groupId: entry.principalType === 'group' ? entry.groupId : null,
+        userId: entry.principalType === 'user' ? entry.userId : null,
+      })),
+    );
+  }
+
   private async assertGroupsExist(tenantId: string, groupIds: string[]): Promise<void> {
     const wanted = [...new Set(groupIds)];
+    if (wanted.length === 0) return;
     const found = await this.tenantDb.tx
       .select({ id: groups.id })
       .from(groups)
       .where(and(eq(groups.tenantId, tenantId), inArray(groups.id, wanted)));
     if (found.length !== wanted.length) throw new InvalidGroupError();
+  }
+
+  private async assertMembers(tenantId: string, userIds: string[]): Promise<void> {
+    const wanted = [...new Set(userIds)];
+    if (wanted.length === 0) return;
+    const found = await this.tenantDb.tx
+      .select({ userId: memberships.userId })
+      .from(memberships)
+      .where(and(eq(memberships.tenantId, tenantId), inArray(memberships.userId, wanted)));
+    if (found.length !== wanted.length) throw new InvalidShareUserError();
   }
 
   /** An upload becomes one document version only (s3_key is unique). */

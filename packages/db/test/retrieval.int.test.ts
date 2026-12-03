@@ -60,8 +60,8 @@ async function addDocument(f: ChunkFixture): Promise<string> {
   const versionId = id(`5ec${String(next).padStart(3, '0')}`);
   const run = (text: string, params: unknown[]) => ownerPool.query(text, params);
   await run(
-    `insert into documents (id, tenant_id, collection_id, title, acl_pending)
-     values ($1, $2, $3, $4, $5)`,
+    `insert into documents (id, tenant_id, collection_id, title, acl_pending, acl_pending_since)
+     values ($1, $2, $3, $4, $5, case when $5 then now() end)`,
     [
       documentId,
       tenantId,

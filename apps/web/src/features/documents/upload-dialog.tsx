@@ -31,8 +31,14 @@ import {
   useCreateCollection,
   useInvalidateDocuments,
 } from '@/features/documents/queries';
+import {
+  isCompleteChoice,
+  SharingChoice,
+  SharingPicker,
+  toSharing,
+  WORKSPACE_CHOICE,
+} from '@/features/documents/sharing-picker';
 import { UploadStep, useUploadDocument } from '@/features/documents/use-upload-document';
-import { useGroups } from '@/features/groups/queries';
 import { useWorkspace } from '@/features/workspace/workspace-context';
 import { isApiError } from '@/lib/api/api-error';
 
@@ -66,45 +72,6 @@ function failure(error: unknown): ItemState {
     return { state: 'duplicate', message, documentId };
   }
   return { state: 'failed', message };
-}
-
-function GroupPicker({
-  selected,
-  onChange,
-}: {
-  selected: string[];
-  onChange: (groupIds: string[]) => void;
-}) {
-  const groups = useGroups();
-  const items = groups.data?.pages.flatMap((page) => page.items) ?? [];
-  if (groups.isPending) return <p className="text-sm text-muted-foreground">Loading groups…</p>;
-  if (items.length === 0) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        This workspace has no groups yet. An admin can create them in settings.
-      </p>
-    );
-  }
-  return (
-    <div className="max-h-40 space-y-1 overflow-y-auto rounded-md border p-2">
-      {items.map((group) => (
-        <label key={group.id} className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={selected.includes(group.id)}
-            onChange={(e) =>
-              onChange(
-                e.target.checked
-                  ? [...selected, group.id]
-                  : selected.filter((id) => id !== group.id),
-              )
-            }
-          />
-          {group.name}
-        </label>
-      ))}
-    </div>
-  );
 }
 
 function ItemRow({
@@ -173,8 +140,7 @@ function UploadForm({
   const [items, setItems] = useState<Item[]>([]);
   const [collectionId, setCollectionId] = useState('');
   const [newCollection, setNewCollection] = useState('');
-  const [shareWith, setShareWith] = useState<'workspace' | 'groups'>('workspace');
-  const [groupIds, setGroupIds] = useState<string[]>([]);
+  const [sharing, setSharing] = useState<SharingChoice>(WORKSPACE_CHOICE);
   const [running, setRunning] = useState(false);
 
   const collections = useCollections();
@@ -190,7 +156,7 @@ function UploadForm({
   const ready =
     waiting.length > 0 &&
     (creating ? newCollection.trim() !== '' : collectionId !== '') &&
-    (shareWith === 'workspace' || groupIds.length > 0);
+    isCompleteChoice(sharing);
 
   useEffect(() => {
     onBusyChange(running);
@@ -224,8 +190,7 @@ function UploadForm({
           const document = await upload.mutateAsync({
             file: item.file,
             collectionId: targetId,
-            sharing:
-              shareWith === 'workspace' ? { type: 'workspace' } : { type: 'groups', groupIds },
+            sharing: toSharing(sharing),
           });
           setStatus(item.key, { state: 'done', documentId: document.id });
           uploaded++;
@@ -292,30 +257,7 @@ function UploadForm({
           )}
         </div>
 
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">Who can see them</legend>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="radio"
-              name="share-with"
-              checked={shareWith === 'workspace'}
-              disabled={running}
-              onChange={() => setShareWith('workspace')}
-            />
-            Everyone in the workspace
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="radio"
-              name="share-with"
-              checked={shareWith === 'groups'}
-              disabled={running}
-              onChange={() => setShareWith('groups')}
-            />
-            Only selected groups
-          </label>
-          {shareWith === 'groups' && <GroupPicker selected={groupIds} onChange={setGroupIds} />}
-        </fieldset>
+        <SharingPicker choice={sharing} disabled={running} onChange={setSharing} />
 
         {createCollection.error && (
           <ApiErrorAlert error={createCollection.error} capability="documents.upload" />

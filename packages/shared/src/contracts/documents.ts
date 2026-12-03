@@ -51,18 +51,32 @@ export const documentSchema = z.object({
   version: z.number().int().min(1),
   /** The number of the version search uses; null until one is ready. */
   currentVersion: z.number().int().min(1).nullable(),
+  /** A sharing change is being copied onto the chunks; hidden from search until it is. */
+  aclPending: z.boolean(),
   createdAt: z.iso.datetime(),
 });
 
 export type DocumentSummary = z.output<typeof documentSchema>;
 
-/** Who can see a document: everyone in the workspace, or members of the chosen groups. */
+/** At most this many groups and this many people per document. */
+export const MAX_SHARING_ENTRIES = 50;
+
+/**
+ * Who can see a document: everyone in the workspace, or only the chosen groups and people
+ * (at least one). Whoever sets it must be able to see the document afterwards.
+ */
 export const documentSharingSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('workspace') }),
-  z.object({
-    type: z.literal('groups'),
-    groupIds: z.array(z.uuid()).min(1, 'Choose at least one group').max(50),
-  }),
+  z
+    .object({
+      type: z.literal('restricted'),
+      groupIds: z.array(z.uuid()).max(MAX_SHARING_ENTRIES).default([]),
+      userIds: z.array(z.uuid()).max(MAX_SHARING_ENTRIES).default([]),
+    })
+    .refine((sharing) => sharing.groupIds.length + sharing.userIds.length > 0, {
+      message: 'Choose at least one group or person',
+      path: ['groupIds'],
+    }),
 ]);
 
 export type DocumentSharing = z.output<typeof documentSharingSchema>;
@@ -84,12 +98,13 @@ export type DocumentVersion = z.output<typeof documentVersionSchema>;
 
 export const documentDetailSchema = documentSchema.extend({
   collectionName: z.string(),
-  /** Who can see it, with group names for display. */
+  /** Who can see it, with group and people names for display. */
   sharing: z.discriminatedUnion('type', [
     z.object({ type: z.literal('workspace') }),
     z.object({
-      type: z.literal('groups'),
+      type: z.literal('restricted'),
       groups: z.array(z.object({ id: z.uuid(), name: z.string() })),
+      users: z.array(z.object({ id: z.uuid(), name: z.string() })),
     }),
   ]),
   /** The version search uses; null until one is ready. */
@@ -162,6 +177,15 @@ export const documentEndpoints = {
     summary: "Index a document's failed latest version again",
     params: documentParams,
     response: documentSchema,
+  }),
+  updateSharing: defineEndpoint({
+    method: 'PUT',
+    path: '/documents/:documentId/sharing',
+    summary:
+      'Change who can see a document; it is hidden from search until its passages carry the change',
+    params: documentParams,
+    body: documentSharingSchema,
+    response: documentDetailSchema,
   }),
   delete: defineEndpoint({
     method: 'DELETE',

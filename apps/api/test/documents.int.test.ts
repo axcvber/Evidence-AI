@@ -13,7 +13,7 @@ import type {
   DocumentSummary,
   UploadTicket,
 } from '@evidence/shared';
-import { INGESTION_QUEUE, MAX_UPLOAD_BYTES } from '@evidence/shared';
+import { DOCUMENT_ACL_QUEUE, INGESTION_QUEUE, MAX_UPLOAD_BYTES } from '@evidence/shared';
 import { Queue } from 'bullmq';
 import { sql } from 'drizzle-orm';
 import { Redis } from 'ioredis';
@@ -34,6 +34,7 @@ import { testEnv } from './support/env.js';
 
 let t: TestApp;
 let queue: Queue;
+let aclQueue: Queue;
 let queueConnection: Redis;
 const owner = createDb(testEnv.TEST_DATABASE_OWNER_URL, { max: 1 });
 const s3 = new S3Client({
@@ -50,6 +51,8 @@ let tenantId: string;
 let ownerAgent: Agent;
 let editor: JoinedMember;
 let viewer: JoinedMember;
+/** The only member of the "secret" groups: uploads documents the others can't read. */
+let insider: JoinedMember;
 let collection: Collection;
 let groupId: string;
 // A second workspace, for cross-tenant attempts.
@@ -108,6 +111,10 @@ beforeAll(async () => {
   t = await createTestApp();
   queueConnection = new Redis(testEnv.TEST_REDIS_URL);
   queue = new Queue(INGESTION_QUEUE, { connection: queueConnection, prefix: t.env.QUEUE_PREFIX });
+  aclQueue = new Queue(DOCUMENT_ACL_QUEUE, {
+    connection: queueConnection,
+    prefix: t.env.QUEUE_PREFIX,
+  });
 
   const ownerEmail = uniqueEmail('doc-owner');
   ownerAgent = await signUpVerified(t.server, t.emails, ownerEmail);
@@ -115,6 +122,7 @@ beforeAll(async () => {
   await expectSignedIn(ownerAgent);
   editor = await inviteAndJoin(t.server, t.emails, ownerAgent, 'editor');
   viewer = await inviteAndJoin(t.server, t.emails, ownerAgent, 'viewer');
+  insider = await inviteAndJoin(t.server, t.emails, ownerAgent, 'editor');
 
   collection = (await ownerAgent.post('/api/collections').send({ name: 'Policies' }).expect(201))
     .body as Collection;
@@ -152,6 +160,8 @@ afterAll(async () => {
   }
   await queue.obliterate({ force: true });
   await queue.close();
+  await aclQueue.obliterate({ force: true });
+  await aclQueue.close();
   await queueConnection.quit();
   s3.destroy();
   await owner.pool.end();
@@ -163,7 +173,7 @@ describe('uploading a document', () => {
     const { ticket, file } = await upload(editor.agent, markdown('# Handbook\n\nWelcome.'));
 
     const res = await createDocument(editor.agent, ticket.uploadId, {
-      sharing: { type: 'groups', groupIds: [groupId] },
+      sharing: { type: 'restricted', groupIds: [groupId], userIds: [editor.userId] },
     }).expect(201);
     const document = res.body as DocumentSummary;
 
@@ -184,7 +194,8 @@ describe('uploading a document', () => {
       acl: string;
     }>(sql`
       select v.version, v.status, v.s3_key, v.content_hash, v.mime_type,
-             (select string_agg(a.principal_type || ':' || coalesce(a.group_id::text, ''), ',')
+             (select string_agg(a.principal_type || ':' || coalesce(a.group_id, a.user_id)::text,
+                                ',' order by a.principal_type)
                 from document_acl a where a.document_id = v.document_id) as acl
       from document_versions v where v.document_id = ${document.id}
     `);
@@ -195,7 +206,7 @@ describe('uploading a document', () => {
         s3_key: `tenants/${tenantId}/uploads/${editor.userId}/${ticket.uploadId}`,
         content_hash: sha256Hex(file.body),
         mime_type: 'text/markdown',
-        acl: `group:${groupId}`,
+        acl: `group:${groupId},user:${editor.userId}`,
       },
     ]);
 
@@ -316,23 +327,40 @@ describe('creating the document', () => {
   it("rejects sharing with another workspace's group", async () => {
     const { ticket } = await upload(editor.agent);
     const res = await createDocument(editor.agent, ticket.uploadId, {
-      sharing: { type: 'groups', groupIds: [groupId, otherGroupId] },
+      sharing: { type: 'restricted', groupIds: [groupId, otherGroupId], userIds: [editor.userId] },
     }).expect(400);
     expect(res.body).toMatchObject({ code: 'INVALID_GROUP' });
   });
 
-  it('requires at least one group when sharing with groups', async () => {
+  it('requires at least one group or person when sharing is restricted', async () => {
     const { ticket } = await upload(editor.agent);
     await createDocument(editor.agent, ticket.uploadId, {
-      sharing: { type: 'groups', groupIds: [] },
+      sharing: { type: 'restricted', groupIds: [], userIds: [] },
     }).expect(400);
+  });
+
+  it("rejects sharing with someone who isn't a member of the workspace", async () => {
+    const outsider = randomUUID();
+    const { ticket } = await upload(editor.agent);
+    const res = await createDocument(editor.agent, ticket.uploadId, {
+      sharing: { type: 'restricted', userIds: [editor.userId, outsider] },
+    }).expect(400);
+    expect(res.body).toMatchObject({ code: 'INVALID_USER' });
+  });
+
+  it('refuses sharing that leaves out the uploader', async () => {
+    const { ticket } = await upload(editor.agent);
+    const res = await createDocument(editor.agent, ticket.uploadId, {
+      sharing: { type: 'restricted', groupIds: [groupId], userIds: [viewer.userId] },
+    }).expect(400);
+    expect(res.body).toMatchObject({ code: 'SHARING_EXCLUDES_YOU' });
   });
 
   it('writes nothing and queues nothing when the request fails', async () => {
     const before = await queue.getJobCounts();
     const { ticket } = await upload(editor.agent);
     await createDocument(editor.agent, ticket.uploadId, {
-      sharing: { type: 'groups', groupIds: [otherGroupId] },
+      sharing: { type: 'restricted', groupIds: [otherGroupId], userIds: [editor.userId] },
     }).expect(400);
 
     const { rows } = await owner.db.execute<{ n: number }>(
@@ -390,7 +418,7 @@ describe('duplicate uploads', () => {
   });
 
   it("allows the same file when the existing copy is one the uploader can't read", async () => {
-    // A group the editor is not in; the owner shares a document only with it.
+    // A group only the insider is in; they share a document only with it.
     const secret = (
       (
         await ownerAgent
@@ -399,10 +427,11 @@ describe('duplicate uploads', () => {
           .expect(201)
       ).body as { id: string }
     ).id;
+    await ownerAgent.put(`/api/groups/${secret}/members/${insider.userId}`).expect(200);
     const file = markdown(`# Salary bands ${randomUUID()}`);
-    const restricted = await upload(ownerAgent, file);
-    await createDocument(ownerAgent, restricted.ticket.uploadId, {
-      sharing: { type: 'groups', groupIds: [secret] },
+    const restricted = await upload(insider.agent, file);
+    await createDocument(insider.agent, restricted.ticket.uploadId, {
+      sharing: { type: 'restricted', groupIds: [secret] },
     }).expect(201);
 
     // Revealing the duplicate would tell the editor that a restricted copy exists.
@@ -478,7 +507,7 @@ describe('reading documents', () => {
       title: 'Shared handbook',
       collectionId: library.id,
     });
-    // Shared only with a group neither the editor nor the viewer is in.
+    // Shared only with a group only the insider is in (not the editor, viewer or owner).
     const secret = (
       (
         await ownerAgent
@@ -487,10 +516,11 @@ describe('reading documents', () => {
           .expect(201)
       ).body as { id: string }
     ).id;
-    restricted = await newDocument(ownerAgent, {
+    await ownerAgent.put(`/api/groups/${secret}/members/${insider.userId}`).expect(200);
+    restricted = await newDocument(insider.agent, {
       title: 'Board minutes',
       collectionId: library.id,
-      sharing: { type: 'groups', groupIds: [secret] },
+      sharing: { type: 'restricted', groupIds: [secret] },
     });
   });
 
@@ -507,7 +537,7 @@ describe('reading documents', () => {
       .get('/api/documents')
       .query({ collectionId: library.id })
       .expect(200);
-    // The owner uploaded it but isn't in the group either: sharing, not role, decides.
+    // The owner isn't in the group: sharing, not role, decides.
     expect((asOwnerOfSecret.body as Page<DocumentSummary>).items.map((d) => d.title)).toEqual([
       'Shared handbook',
     ]);
@@ -593,12 +623,13 @@ describe('reading documents', () => {
     ).id;
     await ownerAgent.put(`/api/groups/${readers}/members/${editor.userId}`).expect(200);
     const grouped = await newDocument(editor.agent, {
-      sharing: { type: 'groups', groupIds: [readers] },
+      sharing: { type: 'restricted', groupIds: [readers], userIds: [viewer.userId] },
     });
     const groupedDetail = await editor.agent.get(`/api/documents/${grouped.id}`).expect(200);
     expect((groupedDetail.body as DocumentDetail).sharing).toEqual({
-      type: 'groups',
+      type: 'restricted',
       groups: [{ id: readers, name }],
+      users: [{ id: viewer.userId, name: expect.any(String) as string }],
     });
   });
 
@@ -837,8 +868,9 @@ describe('new versions', () => {
           .expect(201)
       ).body as { id: string }
     ).id;
-    const hidden = await newDocument(ownerAgent, {
-      sharing: { type: 'groups', groupIds: [secret] },
+    await ownerAgent.put(`/api/groups/${secret}/members/${insider.userId}`).expect(200);
+    const hidden = await newDocument(insider.agent, {
+      sharing: { type: 'restricted', groupIds: [secret] },
     });
     const theirs = randomUUID();
     await owner.db.execute(sql`
@@ -880,6 +912,192 @@ describe('new versions', () => {
       .query({ versionId: other.v1.id })
       .expect(404);
     expect(res.body).toMatchObject({ code: 'VERSION_NOT_FOUND' });
+  });
+});
+
+describe('changing who can see a document', () => {
+  const share = (agent: Agent, documentId: string, sharing: object) =>
+    agent.put(`/api/documents/${documentId}/sharing`).send(sharing);
+
+  /** A workspace-shared document, indexed (as the worker would) with one passage on `word`. */
+  async function indexedDocument(word: string) {
+    const doc = await newDocument(editor.agent);
+    const version = await latestVersion(doc.id);
+    await owner.db.execute(sql`
+      insert into chunks (tenant_id, document_id, version_id, chunk_index, text, text_hash,
+                          token_count, char_start, char_end, embedding, embedding_model,
+                          allowed_principals)
+      values (${tenantId}, ${doc.id}, ${version.id}, 0, ${`The ${word} pay bands.`},
+              repeat('a', 64), 4, 0, 20, array_fill(0.1::real, array[1536])::vector, 'test',
+              array['workspace'])`);
+    await owner.db.execute(
+      sql`update document_versions set status = 'ready' where id = ${version.id}`,
+    );
+    await owner.db.execute(
+      sql`update documents set current_version_id = ${version.id} where id = ${doc.id}`,
+    );
+    return doc;
+  }
+
+  async function finds(agent: Agent, word: string, documentId: string): Promise<boolean> {
+    const res = await agent
+      .post('/api/search')
+      .send({ query: `${word} pay bands` })
+      .expect(200);
+    return (res.body as { results: { documentId: string }[] }).results.some(
+      (result) => result.documentId === documentId,
+    );
+  }
+
+  async function aclJobs(documentId: string) {
+    const jobs = await aclQueue.getJobs(['waiting', 'delayed', 'active', 'completed', 'failed']);
+    return jobs.filter((job) => (job.data as { documentId: string }).documentId === documentId);
+  }
+
+  async function aclOf(documentId: string) {
+    const { rows } = await owner.db.execute<{ principal: string }>(sql`
+      select principal_type || coalesce(':' || coalesce(group_id, user_id)::text, '') as principal
+      from document_acl where document_id = ${documentId} order by 1`);
+    return rows.map((row) => row.principal);
+  }
+
+  /** What the worker's ACL job does (the worker's own tests cover the real one). */
+  async function applyAcl(documentId: string) {
+    await owner.db.execute(sql`
+      update chunks set allowed_principals = array(
+        select principal_type || coalesce(':' || coalesce(group_id, user_id)::text, '')
+        from document_acl where document_id = ${documentId})
+      where document_id = ${documentId}`);
+    await owner.db.execute(sql`
+      update documents set acl_pending = false, acl_pending_since = null
+      where id = ${documentId}`);
+  }
+
+  it('restricts a document: readers change at once, search waits for the ACL copy', async () => {
+    const word = `wombat${randomUUID().slice(0, 8)}`;
+    const doc = await indexedDocument(word);
+    expect(await finds(viewer.agent, word, doc.id)).toBe(true);
+
+    const res = await share(editor.agent, doc.id, {
+      type: 'restricted',
+      userIds: [editor.userId],
+    }).expect(200);
+    expect(res.body).toMatchObject({
+      id: doc.id,
+      aclPending: true,
+      sharing: {
+        type: 'restricted',
+        groups: [],
+        users: [{ id: editor.userId, name: expect.any(String) as string }],
+      },
+    });
+    expect(await aclOf(doc.id)).toEqual([`user:${editor.userId}`]);
+    const jobs = await aclJobs(doc.id);
+    expect(jobs.map((job) => [job.name, job.data as unknown])).toEqual([
+      ['reindex-acl', { tenantId, actorUserId: editor.userId, documentId: doc.id }],
+    ]);
+
+    // The viewer can no longer open it, list it or read its passages.
+    await viewer.agent.get(`/api/documents/${doc.id}`).expect(404);
+    await viewer.agent.get(`/api/documents/${doc.id}/chunks`).expect(404);
+    const listed = await viewer.agent.get('/api/documents').query({ limit: 100 }).expect(200);
+    expect((listed.body as Page<DocumentSummary>).items.map((d) => d.id)).not.toContain(doc.id);
+
+    // Until the chunks carry the new sharing, nobody's search finds it (fail closed).
+    expect(await finds(viewer.agent, word, doc.id)).toBe(false);
+    expect(await finds(editor.agent, word, doc.id)).toBe(false);
+
+    await applyAcl(doc.id);
+    expect(await finds(editor.agent, word, doc.id)).toBe(true);
+    expect(await finds(viewer.agent, word, doc.id)).toBe(false);
+    const detail = await editor.agent.get(`/api/documents/${doc.id}`).expect(200);
+    expect((detail.body as DocumentDetail).aclPending).toBe(false);
+  });
+
+  it('shares a restricted document with the workspace again', async () => {
+    const doc = await newDocument(editor.agent, {
+      sharing: { type: 'restricted', userIds: [editor.userId] },
+    });
+    await viewer.agent.get(`/api/documents/${doc.id}`).expect(404);
+
+    await share(editor.agent, doc.id, { type: 'workspace' }).expect(200);
+    expect(await aclOf(doc.id)).toEqual(['workspace']);
+    await viewer.agent.get(`/api/documents/${doc.id}`).expect(200);
+  });
+
+  it('changes nothing and queues nothing when the sharing is the same', async () => {
+    const doc = await newDocument(editor.agent, {
+      sharing: { type: 'restricted', groupIds: [groupId], userIds: [editor.userId] },
+    });
+    const res = await share(editor.agent, doc.id, {
+      type: 'restricted',
+      // Same entries, another order and a duplicate.
+      userIds: [editor.userId, editor.userId],
+      groupIds: [groupId],
+    }).expect(200);
+    expect((res.body as DocumentDetail).aclPending).toBe(false);
+    expect(await aclJobs(doc.id)).toEqual([]);
+  });
+
+  it('is for editors and above', async () => {
+    const doc = await newDocument(editor.agent);
+    await share(viewer.agent, doc.id, { type: 'restricted', userIds: [viewer.userId] }).expect(403);
+    expect(await aclOf(doc.id)).toEqual(['workspace']);
+  });
+
+  it("is a 404 for a document the caller can't read, or another workspace's", async () => {
+    const secret = (
+      (
+        await ownerAgent
+          .post('/api/groups')
+          .send({ name: `Secret ${randomUUID()}` })
+          .expect(201)
+      ).body as { id: string }
+    ).id;
+    await ownerAgent.put(`/api/groups/${secret}/members/${insider.userId}`).expect(200);
+    const hidden = await newDocument(insider.agent, {
+      sharing: { type: 'restricted', groupIds: [secret] },
+    });
+    const theirs = randomUUID();
+    await owner.db.execute(sql`
+      insert into documents (id, tenant_id, collection_id, title)
+      values (${theirs}, ${otherTenantId}, ${otherCollectionId}, 'Theirs')`);
+
+    for (const documentId of [hidden.id, theirs]) {
+      // Even sharing with the whole workspace, which would include the caller.
+      const res = await share(editor.agent, documentId, { type: 'workspace' }).expect(404);
+      expect(res.body).toMatchObject({ code: 'DOCUMENT_NOT_FOUND' });
+    }
+    expect(await aclOf(hidden.id)).toEqual([`group:${secret}`]);
+  });
+
+  it.each([
+    [
+      "another workspace's group",
+      () => ({ type: 'restricted', groupIds: [otherGroupId], userIds: [editor.userId] }),
+      'INVALID_GROUP',
+    ],
+    [
+      'someone outside the workspace',
+      () => ({ type: 'restricted', userIds: [editor.userId, randomUUID()] }),
+      'INVALID_USER',
+    ],
+    [
+      'a sharing that leaves out the caller',
+      () => ({ type: 'restricted', groupIds: [groupId], userIds: [viewer.userId] }),
+      'SHARING_EXCLUDES_YOU',
+    ],
+    ['an empty restricted sharing', () => ({ type: 'restricted' }), 'VALIDATION_FAILED'],
+  ])('refuses %s and changes nothing', async (_, sharing, code) => {
+    const doc = await newDocument(editor.agent);
+    const res = await share(editor.agent, doc.id, sharing()).expect(400);
+    expect(res.body).toMatchObject({ code });
+    expect(await aclOf(doc.id)).toEqual(['workspace']);
+    expect(await aclJobs(doc.id)).toEqual([]);
+    const { rows } = await owner.db.execute<{ acl_pending: boolean }>(
+      sql`select acl_pending from documents where id = ${doc.id}`,
+    );
+    expect(rows[0]?.acl_pending).toBe(false);
   });
 });
 

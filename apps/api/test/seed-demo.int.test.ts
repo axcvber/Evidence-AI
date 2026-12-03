@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AUTH } from '../src/auth/auth.constants.js';
 import type { Auth } from '../src/auth/better-auth/auth.js';
 import { DATABASE } from '../src/database/database.module.js';
-import { INGESTION } from '../src/queue/queue.module.js';
+import { DOCUMENT_ACL, INGESTION } from '../src/queue/queue.module.js';
 import {
   DemoConfig,
   DemoFile,
@@ -95,6 +95,7 @@ beforeAll(async () => {
     db: t.app.get<Database>(DATABASE),
     storage: t.app.get(ObjectStorage),
     ingestion: t.app.get<Queue>(INGESTION),
+    documentAcl: t.app.get<Queue>(DOCUMENT_ACL),
   };
 });
 

@@ -2,7 +2,14 @@ import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { createDb } from '@evidence/db';
 import { CORPUS, CORPUS_SOURCE, fetchCorpus } from '@evidence/evals';
-import { INGEST_JOB_OPTIONS, INGESTION_QUEUE, inProgressStatuses, ROUTES } from '@evidence/shared';
+import {
+  DOCUMENT_ACL_QUEUE,
+  INGEST_JOB_OPTIONS,
+  INGESTION_QUEUE,
+  inProgressStatuses,
+  REINDEX_ACL_JOB_OPTIONS,
+  ROUTES,
+} from '@evidence/shared';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { ApiEnv, loadApiEnv } from '../env.js';
@@ -71,6 +78,11 @@ async function main(): Promise<void> {
     prefix: env.QUEUE_PREFIX,
     defaultJobOptions: INGEST_JOB_OPTIONS,
   });
+  const documentAcl = new Queue(DOCUMENT_ACL_QUEUE, {
+    connection: queueConnection,
+    prefix: env.QUEUE_PREFIX,
+    defaultJobOptions: REINDEX_ACL_JOB_OPTIONS,
+  });
   const storage = new ObjectStorage({
     endpoint: env.S3_ENDPOINT,
     region: env.S3_REGION,
@@ -88,6 +100,7 @@ async function main(): Promise<void> {
         db: app.db,
         storage,
         ingestion,
+        documentAcl,
       },
       corpus.map((file) => ({
         collection: file.entry.collection,
@@ -123,7 +136,7 @@ async function main(): Promise<void> {
 
     if (options.wait) await waitForIndexing(app.db, result.tenantId);
   } finally {
-    await ingestion.close();
+    await Promise.all([ingestion.close(), documentAcl.close()]);
     await queueConnection.quit();
     redis.disconnect();
     storage.destroy();

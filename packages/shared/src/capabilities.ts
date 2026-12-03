@@ -11,6 +11,7 @@ export const capabilities = {
   search: { label: 'Search', minRole: 'viewer' },
   'documents.upload': { label: 'Upload documents', minRole: 'editor' },
   'documents.delete': { label: 'Delete documents', minRole: 'editor' },
+  'documents.share': { label: 'Change who can see documents', minRole: 'editor' },
   'members.invite': { label: 'Invite members', minRole: 'admin' },
   'members.manage': { label: 'Change roles and remove members', minRole: 'admin' },
   'groups.manage': { label: 'Manage groups', minRole: 'admin' },

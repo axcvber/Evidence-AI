@@ -14,6 +14,22 @@ export type AclEntry =
   | { principalType: 'group'; groupId: string }
   | { principalType: 'user'; userId: string };
 
+/** The ACL rows for a sharing choice (see `documentSharingSchema`), without duplicates. */
+export function sharingToAcl(
+  sharing:
+    | { type: 'workspace' }
+    | { type: 'restricted'; groupIds: readonly string[]; userIds: readonly string[] },
+): AclEntry[] {
+  if (sharing.type === 'workspace') return [{ principalType: 'workspace' }];
+  return [
+    ...[...new Set(sharing.groupIds)].map((groupId) => ({
+      principalType: 'group' as const,
+      groupId,
+    })),
+    ...[...new Set(sharing.userIds)].map((userId) => ({ principalType: 'user' as const, userId })),
+  ];
+}
+
 /** The `allowed_principals` copied onto each chunk of a document. Empty means nobody. */
 export function aclToPrincipals(entries: readonly AclEntry[]): string[] {
   const principals = entries.map((entry) => {

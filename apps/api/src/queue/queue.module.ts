@@ -1,4 +1,9 @@
-import { INGEST_JOB_OPTIONS, INGESTION_QUEUE } from '@evidence/shared';
+import {
+  DOCUMENT_ACL_QUEUE,
+  INGEST_JOB_OPTIONS,
+  INGESTION_QUEUE,
+  REINDEX_ACL_JOB_OPTIONS,
+} from '@evidence/shared';
 import {
   DynamicModule,
   Global,
@@ -12,6 +17,8 @@ import { Redis } from 'ioredis';
 
 /** Injection token for the BullMQ ingestion queue (the worker processes it). */
 export const INGESTION = Symbol('INGESTION_QUEUE');
+/** Injection token for the queue that copies sharing changes onto chunks (the worker). */
+export const DOCUMENT_ACL = Symbol('DOCUMENT_ACL_QUEUE');
 const QUEUE_CONNECTION = Symbol('QUEUE_CONNECTION');
 
 export interface QueueModuleOptions {
@@ -24,11 +31,12 @@ export interface QueueModuleOptions {
 class QueueShutdown implements OnApplicationShutdown {
   constructor(
     @Inject(INGESTION) private readonly ingestion: Queue,
+    @Inject(DOCUMENT_ACL) private readonly documentAcl: Queue,
     @Inject(QUEUE_CONNECTION) private readonly connection: Redis,
   ) {}
 
   async onApplicationShutdown(): Promise<void> {
-    await this.ingestion.close();
+    await Promise.all([this.ingestion.close(), this.documentAcl.close()]);
     // BullMQ doesn't close a connection it was given.
     await this.connection.quit().catch(() => {
       this.connection.disconnect();
@@ -55,9 +63,19 @@ export class QueueModule {
               defaultJobOptions: INGEST_JOB_OPTIONS,
             }),
         },
+        {
+          provide: DOCUMENT_ACL,
+          inject: [QUEUE_CONNECTION],
+          useFactory: (connection: Redis) =>
+            new Queue(DOCUMENT_ACL_QUEUE, {
+              connection,
+              prefix: options.prefix,
+              defaultJobOptions: REINDEX_ACL_JOB_OPTIONS,
+            }),
+        },
         QueueShutdown,
       ],
-      exports: [INGESTION],
+      exports: [INGESTION, DOCUMENT_ACL],
     };
   }
 }

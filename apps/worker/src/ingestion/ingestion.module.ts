@@ -2,10 +2,12 @@ import { createOpenAIEmbedder } from '@evidence/ai';
 import { usageLimitsFromEnv } from '@evidence/shared';
 import { createDb } from '@evidence/db';
 import {
+  DOCUMENT_ACL_QUEUE,
   INGEST_JOB_OPTIONS,
   INGESTION_DEAD_LETTER_QUEUE,
   INGESTION_QUEUE,
   MAINTENANCE_QUEUE,
+  REINDEX_ACL_JOB_OPTIONS,
 } from '@evidence/shared';
 import {
   DynamicModule,
@@ -18,7 +20,9 @@ import {
 } from '@nestjs/common';
 import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
+import { createReindexAclWorker } from '../acl/reindex-acl.worker.js';
 import type { WorkerEnv } from '../env.js';
+import { sweepAclPending } from '../maintenance/sweep-acl-pending.js';
 import {
   SWEEP_EVERY_MS,
   SWEEP_JOB,
@@ -28,10 +32,13 @@ import { ObjectReader } from '../storage/object-reader.js';
 import { createIngestionWorker, DeadLetter } from './ingestion.worker.js';
 
 const ENV = Symbol('WORKER_ENV');
+/** Sharing changes are short single-transaction jobs; a couple at a time is plenty. */
+const ACL_CONCURRENCY = 2;
 
 /**
- * Owns the ingestion and maintenance workers and everything they hold open: Postgres, Redis
- * and S3 clients, the dead-letter queue and the queue the sweep re-adds jobs to.
+ * Owns the ingestion, sharing (ACL copy) and maintenance workers and everything they hold
+ * open: Postgres, Redis and S3 clients, the dead-letter queue and the queues the sweep
+ * re-adds jobs to.
  */
 @Injectable()
 class IngestionRunner implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -47,7 +54,9 @@ class IngestionRunner implements OnApplicationBootstrap, OnApplicationShutdown {
   async onApplicationBootstrap(): Promise<void> {
     const env = this.env;
     // Connects as evidence_app, so every job query is subject to RLS.
-    this.database = createDb(env.DATABASE_URL, { max: env.INGESTION_CONCURRENCY + 2 });
+    this.database = createDb(env.DATABASE_URL, {
+      max: env.INGESTION_CONCURRENCY + ACL_CONCURRENCY + 2,
+    });
     const db = this.database.db;
     this.reader = new ObjectReader({
       endpoint: env.S3_ENDPOINT,
@@ -74,8 +83,13 @@ class IngestionRunner implements OnApplicationBootstrap, OnApplicationShutdown {
       prefix,
       defaultJobOptions: INGEST_JOB_OPTIONS,
     });
+    const documentAcl = new Queue(DOCUMENT_ACL_QUEUE, {
+      connection: connection(),
+      prefix,
+      defaultJobOptions: REINDEX_ACL_JOB_OPTIONS,
+    });
     const maintenance = new Queue(MAINTENANCE_QUEUE, { connection: connection(), prefix });
-    this.queues.push(deadLetter, ingestion, maintenance);
+    this.queues.push(deadLetter, ingestion, documentAcl, maintenance);
 
     this.workers.push(
       createIngestionWorker(
@@ -97,6 +111,14 @@ class IngestionRunner implements OnApplicationBootstrap, OnApplicationShutdown {
       ),
     );
 
+    this.workers.push(
+      createReindexAclWorker(db, {
+        connection: connection(),
+        prefix,
+        concurrency: ACL_CONCURRENCY,
+      }),
+    );
+
     // One schedule however many worker processes run (BullMQ keeps a single scheduler by id).
     await maintenance.upsertJobScheduler(SWEEP_JOB, { every: SWEEP_EVERY_MS }, { name: SWEEP_JOB });
     this.workers.push(
@@ -106,7 +128,9 @@ class IngestionRunner implements OnApplicationBootstrap, OnApplicationShutdown {
           if (job.name !== SWEEP_JOB) throw new Error(`Unknown job ${job.name}`);
           const added = await sweepStaleVersions(db, ingestion);
           if (added > 0) this.logger.log(`Sweep re-queued ${added} stuck version(s)`);
-          return { added };
+          const aclAdded = await sweepAclPending(db, documentAcl);
+          if (aclAdded > 0) this.logger.log(`Sweep re-queued ${aclAdded} sharing change(s)`);
+          return { added, aclAdded };
         },
         { connection: connection(), prefix, concurrency: 1 },
       ),

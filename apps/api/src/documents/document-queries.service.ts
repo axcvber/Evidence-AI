@@ -38,6 +38,7 @@ interface LatestRow extends Record<string, unknown> {
   version_id: string;
   version: number;
   current_version: number | null;
+  acl_pending: boolean;
   status: DocumentStatus;
   error: string | null;
   file_name: string;
@@ -114,11 +115,18 @@ export class DocumentQueriesService {
       .innerJoin(collections, eq(collections.id, documents.collectionId))
       .where(eq(documents.id, documentId));
     const acl = await tx
-      .select({ type: documentAcl.principalType, groupId: groups.id, groupName: groups.name })
+      .select({
+        type: documentAcl.principalType,
+        groupId: groups.id,
+        groupName: groups.name,
+        userId: users.id,
+        userName: users.name,
+      })
       .from(documentAcl)
       .leftJoin(groups, eq(groups.id, documentAcl.groupId))
+      .leftJoin(users, eq(users.id, documentAcl.userId))
       .where(eq(documentAcl.documentId, documentId))
-      .orderBy(asc(groups.name));
+      .orderBy(asc(groups.name), asc(users.name));
     const versions = await tx
       .select({
         id: documentVersions.id,
@@ -142,12 +150,17 @@ export class DocumentQueriesService {
         ? [{ id: entry.groupId, name: entry.groupName }]
         : [],
     );
+    const userEntries = acl.flatMap((entry) =>
+      entry.type === 'user' && entry.userId && entry.userName !== null
+        ? [{ id: entry.userId, name: entry.userName }]
+        : [],
+    );
     return {
       ...summary,
       collectionName: meta?.collectionName ?? '',
       sharing: acl.some((entry) => entry.type === 'workspace')
         ? { type: 'workspace' }
-        : { type: 'groups', groups: groupEntries },
+        : { type: 'restricted', groups: groupEntries, users: userEntries },
       currentVersionId: meta?.currentVersionId ?? null,
       versions: versions.map((v) => ({
         ...v,
@@ -229,7 +242,7 @@ export class DocumentQueriesService {
     const result = await tx.execute<LatestRow>(sql`
       select ${documents.id} as id, ${documents.title} as title,
              ${documents.collectionId} as collection_id, ${documents.createdAt} as created_at,
-             ${documents.createdAt}::text as cursor_at,
+             ${documents.createdAt}::text as cursor_at, ${documents.aclPending} as acl_pending,
              latest.id as version_id, latest.version, latest.status, latest.error,
              latest.file_name, latest.size_bytes,
              (select c.version from ${documentVersions} c
@@ -263,6 +276,7 @@ export class DocumentQueriesService {
       sizeBytes: Number(row.size_bytes),
       version: row.version,
       currentVersion: row.current_version,
+      aclPending: row.acl_pending,
       createdAt: row.created_at.toISOString(),
     };
   }

@@ -22,6 +22,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
+  AclPendingBadge,
   DeleteDocumentButton,
   IndexingProgress,
   RetryButton,
@@ -30,6 +31,7 @@ import {
 } from '@/features/documents/document-status';
 import { NewVersionDialog } from '@/features/documents/new-version-dialog';
 import { useDocument, useDocumentChunks } from '@/features/documents/queries';
+import { SharingDialog, sharingSummary } from '@/features/documents/sharing-dialog';
 import { useWorkspace } from '@/features/workspace/workspace-context';
 import { isApiError } from '@/lib/api/api-error';
 
@@ -291,21 +293,19 @@ export function DocumentDetailPage({ documentId }: { documentId: string }) {
   const shownId = (known ? shownVersionId : null) ?? doc.currentVersionId;
   const focusIndex =
     passage !== null && shownId === (focusVersion ?? doc.currentVersionId) ? passage : null;
-  const sharing =
-    doc.sharing.type === 'workspace'
-      ? 'Everyone in the workspace'
-      : `Groups: ${doc.sharing.groups.map((group) => group.name).join(', ')}`;
 
   return (
     <div className="space-y-6">
       {back}
       <PageHeader
         title={doc.title}
-        description={`${doc.collectionName} · ${sharing}`}
+        description={`${doc.collectionName} · ${sharingSummary(doc.sharing)}`}
         actions={
           <div className="flex items-center gap-2">
             <StatusBadge status={doc.status} />
+            <AclPendingBadge document={doc} />
             <RetryButton document={doc} />
+            <SharingDialog document={doc} />
             <NewVersionDialog document={doc} />
             <DeleteDocumentButton document={doc} onDeleted={() => router.push(routes.DOCUMENTS)} />
           </div>

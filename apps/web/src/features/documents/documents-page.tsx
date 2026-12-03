@@ -33,6 +33,7 @@ import {
   DeleteDocumentButton,
   IndexingProgress,
   RetryButton,
+  AclPendingBadge,
   StatusBadge,
   VersionNote,
 } from '@/features/documents/document-status';
@@ -79,6 +80,7 @@ function DocumentCard({
               {document.title}
             </Link>
             <StatusBadge status={document.status} />
+            <AclPendingBadge document={document} />
           </div>
           <p className="text-xs text-muted-foreground">
             {[collectionName, fileType(document.fileName), formatSize(document.sizeBytes)]

@@ -69,6 +69,8 @@ export const documents = pgTable(
     currentVersionId: uuid(),
     /** True while a sharing change is being copied onto the chunks: hidden from search. */
     aclPending: boolean().notNull().default(false),
+    /** When the pending sharing change was made; the worker's sweep re-queues old ones. */
+    aclPendingSince: timestamp({ withTimezone: true }),
     createdBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -93,6 +95,11 @@ export const documents = pgTable(
       t.collectionId,
       t.createdAt.desc(),
     ),
+    check('documents_acl_pending_since', sql`${t.aclPending} = (${t.aclPendingSince} is not null)`),
+    // For the sweep that re-queues sharing changes (stale_acl_pending_documents, 0013).
+    index('documents_acl_pending_since_idx')
+      .on(t.aclPendingSince)
+      .where(sql`${t.aclPending}`),
     tenantIsolationPolicy(t.tenantId),
   ],
 );

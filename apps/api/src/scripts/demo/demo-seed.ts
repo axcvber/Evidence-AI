@@ -126,8 +126,8 @@ export async function seedDemo(
       hr: await ensure(DEMO_GROUPS.hr),
       engineering: await ensure(DEMO_GROUPS.engineering),
     };
-    await groups.addMember(tenantId, ids.hr, userIds.hr);
-    await groups.addMember(tenantId, ids.engineering, userIds.engineering);
+    await groups.addMember(admin, ids.hr, userIds.hr);
+    await groups.addMember(admin, ids.engineering, userIds.engineering);
     return ids;
   });
 

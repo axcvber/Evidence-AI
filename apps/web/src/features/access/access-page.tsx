@@ -16,7 +16,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { useWorkspace } from '@/features/workspace/workspace-context';
+import { AuditLog } from '@/features/access/audit-log';
+import { Can, useWorkspace } from '@/features/workspace/workspace-context';
 import { isApiError } from '@/lib/api/api-error';
 import { callEndpoint } from '@/lib/api/call-endpoint';
 
@@ -120,6 +121,9 @@ export function AccessPage() {
           </Table>
         </CardContent>
       </Card>
+      <Can capability="audit.view">
+        <AuditLog />
+      </Can>
     </>
   );
 }

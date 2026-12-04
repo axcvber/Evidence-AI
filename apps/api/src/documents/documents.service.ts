@@ -30,6 +30,7 @@ import {
 import { Inject, Injectable } from '@nestjs/common';
 import { Queue } from 'bullmq';
 import { and, desc, eq, inArray, ne } from 'drizzle-orm';
+import { principalLabels, recordAudit } from '../audit/audit.js';
 import { PG_UNIQUE_VIOLATION, pgErrorCode } from '../common/pg-error.js';
 import { DOCUMENT_ACL, INGESTION } from '../queue/queue.module.js';
 import { ObjectStorage } from '../storage/object-storage.js';
@@ -258,6 +259,18 @@ export class DocumentsService {
       .update(documents)
       .set({ aclPending: true, aclPendingSince: new Date() })
       .where(eq(documents.id, documentId));
+    await recordAudit(
+      tx,
+      { tenantId: actor.tenantId, actorUserId: actor.userId },
+      {
+        action: 'document.sharing_changed',
+        targetId: documentId,
+        metadata: {
+          before: await principalLabels(tx, before),
+          after: await principalLabels(tx, after),
+        },
+      },
+    );
 
     const job: ReindexAclJob = { tenantId: actor.tenantId, actorUserId: actor.userId, documentId };
     // A lost enqueue leaves the document hidden (fail closed) until the worker's sweep.

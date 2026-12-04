@@ -162,6 +162,9 @@ afterAll(async () => {
   await queue.close();
   await aclQueue.obliterate({ force: true });
   await aclQueue.close();
+  // Its versions stay `queued` (no worker runs here); left behind, they would pile up in the
+  // shared test database and crowd the stale-version sweep tests out of its row limit.
+  await owner.db.execute(sql`delete from tenants where id in ${[tenantId, otherTenantId]}`);
   await queueConnection.quit();
   s3.destroy();
   await owner.pool.end();

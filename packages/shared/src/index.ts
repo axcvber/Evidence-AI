@@ -1,4 +1,5 @@
 export * from './account.js';
+export * from './audit.js';
 export * from './capabilities.js';
 export * from './contracts/index.js';
 export * from './documents.js';

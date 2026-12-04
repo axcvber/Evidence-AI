@@ -2,8 +2,10 @@ import { groupMembers, groups, memberships, users } from '@evidence/db';
 import type { Group, GroupMember } from '@evidence/shared';
 import { Injectable } from '@nestjs/common';
 import { and, asc, eq, gt, sql } from 'drizzle-orm';
+import { recordAudit } from '../audit/audit.js';
 import { decodeCursor, toPage } from '../common/cursor.js';
 import { PG_UNIQUE_VIOLATION, pgErrorCode } from '../common/pg-error.js';
+import type { Actor } from '../documents/actor.js';
 import { TenantDb } from '../tenancy/tenant-db.js';
 import {
   GroupMemberNotFoundError,
@@ -43,6 +45,7 @@ const toMember = (row: MemberRow): GroupMember => ({ ...row, addedAt: row.addedA
  * Groups of the active workspace. Every query runs in the request's tenant transaction, so RLS
  * limits it to that workspace: an ID from another workspace simply isn't found.
  */
+
 @Injectable()
 export class GroupsService {
   constructor(private readonly tenantDb: TenantDb) {}
@@ -128,7 +131,9 @@ export class GroupsService {
     return { items: page.items.map(toMember), nextCursor: page.nextCursor };
   }
 
-  async addMember(tenantId: string, groupId: string, userId: string): Promise<GroupMember> {
+  /** Adds a workspace member to a group; `actor` is recorded in the audit log. */
+  async addMember(actor: Actor, groupId: string, userId: string): Promise<GroupMember> {
+    const { tenantId } = actor;
     await this.get(groupId);
     const [membership] = await this.tenantDb.tx
       .select({ userId: memberships.userId })
@@ -137,10 +142,19 @@ export class GroupsService {
       .where(and(eq(memberships.tenantId, tenantId), eq(memberships.userId, userId)));
     if (!membership) throw new NotWorkspaceMemberError();
 
-    await this.tenantDb.tx
+    const added = await this.tenantDb.tx
       .insert(groupMembers)
       .values({ tenantId, groupId, userId })
-      .onConflictDoNothing();
+      .onConflictDoNothing()
+      .returning({ userId: groupMembers.userId });
+    // Group membership decides who sees documents shared with the group.
+    if (added.length > 0) {
+      await recordAudit(
+        this.tenantDb.tx,
+        { tenantId, actorUserId: actor.userId },
+        { action: 'group.member_added', targetId: groupId, metadata: { userId } },
+      );
+    }
     const [member] = await this.tenantDb.tx
       .select(memberColumns)
       .from(groupMembers)
@@ -150,13 +164,18 @@ export class GroupsService {
     return toMember(member);
   }
 
-  async removeMember(groupId: string, userId: string): Promise<void> {
+  async removeMember(actor: Actor, groupId: string, userId: string): Promise<void> {
     await this.get(groupId);
     const removed = await this.tenantDb.tx
       .delete(groupMembers)
       .where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.userId, userId)))
       .returning({ userId: groupMembers.userId });
     if (removed.length === 0) throw new GroupMemberNotFoundError();
+    await recordAudit(
+      this.tenantDb.tx,
+      { tenantId: actor.tenantId, actorUserId: actor.userId },
+      { action: 'group.member_removed', targetId: groupId, metadata: { userId } },
+    );
   }
 
   /** Group names are unique per workspace (a constraint, so concurrent requests are safe too). */

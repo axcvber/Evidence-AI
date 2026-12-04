@@ -5,6 +5,7 @@ import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedRequest } from '../auth/interfaces/authenticated-request.interface.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { Endpoint, Input } from '../contracts/endpoint.decorator.js';
+import { actorOf } from '../documents/actor.js';
 import { MissingTenantContextError } from '../tenancy/tenant-db.js';
 import { GroupsService } from './groups.service.js';
 
@@ -70,15 +71,16 @@ export class GroupsController {
     @Req() request: AuthenticatedRequest,
     @Input() { params }: Input<'addMember'>,
   ): Promise<Response<'addMember'>> {
-    return this.groups.addMember(tenantId(request), params.groupId, params.userId);
+    return this.groups.addMember(actorOf(request), params.groupId, params.userId);
   }
 
   @Endpoint(groupEndpoints.removeMember)
   @Roles(MANAGE)
   async removeMember(
+    @Req() request: AuthenticatedRequest,
     @Input() { params }: Input<'removeMember'>,
   ): Promise<Response<'removeMember'>> {
-    await this.groups.removeMember(params.groupId, params.userId);
+    await this.groups.removeMember(actorOf(request), params.groupId, params.userId);
     return { removed: true };
   }
 }

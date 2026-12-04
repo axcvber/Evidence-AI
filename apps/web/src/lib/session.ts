@@ -4,6 +4,7 @@ import { SessionData, sessionDataSchema } from '@evidence/shared';
 import { cookies } from 'next/headers';
 import { cache } from 'react';
 import { getServerEnv } from '@/env';
+import { apiUnavailable } from '@/lib/api/api-unavailable';
 import { authClient } from '@/lib/auth-client';
 
 /**
@@ -13,12 +14,14 @@ import { authClient } from '@/lib/auth-client';
  * Cached per request, so a layout and its page share one call.
  */
 export const getServerSession = cache(async (): Promise<SessionData | null> => {
-  const { data, error } = await authClient.getSession({
-    fetchOptions: {
-      baseURL: `${getServerEnv().API_URL}/api/auth`,
-      headers: { cookie: (await cookies()).toString() },
-    },
-  });
+  const apiUrl = getServerEnv().API_URL;
+  const cookie = (await cookies()).toString();
+  const { data, error } = await authClient
+    .getSession({ fetchOptions: { baseURL: `${apiUrl}/api/auth`, headers: { cookie } } })
+    .catch((cause: unknown) => {
+      // fetch itself failed: the API isn't running or is restarting.
+      throw apiUnavailable(apiUrl, cause);
+    });
   if (error) throw new Error(`Could not load the session: ${error.status} ${error.message ?? ''}`);
   // get-session answers null when signed out, although the client's type doesn't say so.
   return sessionDataSchema.nullable().parse(data);

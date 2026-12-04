@@ -1,6 +1,7 @@
 import type { EndpointDefinition, EndpointInput, EndpointResponse } from '@evidence/shared';
 import { buildPath } from '@evidence/shared';
 import { ApiError } from './api-error';
+import { fetchApi } from './api-unavailable';
 
 export interface Transport {
   /** Origin the request goes to; empty for same-origin calls from the browser. */
@@ -23,7 +24,7 @@ function queryString(query: object | undefined): string {
 /**
  * Calls one API endpoint from its shared contract: builds the URL from the contract path,
  * sends the body as JSON, and parses the response with the contract's schema. Error responses
- * become ApiError. Server and browser code use this through `serverApi` and `browserApi`.
+ * become ApiError, and an unreachable API an `API_UNAVAILABLE` one. Server and browser code use this through `serverApi` and `browserApi`.
  */
 export async function callEndpoint<T extends EndpointDefinition>(
   transport: Transport,
@@ -38,7 +39,7 @@ export async function callEndpoint<T extends EndpointDefinition>(
   const url = `${transport.baseUrl}/api${buildPath(contract.path, parts.params)}${queryString(parts.query)}`;
   const hasBody = parts.body !== undefined;
 
-  const response = await fetch(url, {
+  const response = await fetchApi(url, {
     method: contract.method,
     headers: {
       Accept: 'application/json',

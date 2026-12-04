@@ -14,16 +14,33 @@ import { authClient } from '@/lib/auth-client';
  */
 export function ActivateWorkspace({ slug }: { slug: string }) {
   const router = useRouter();
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<'not-member' | 'server' | null>(null);
 
   useEffect(() => {
-    void authClient.organization.setActive({ organizationSlug: slug }).then(({ error }) => {
-      if (error) setFailed(true);
-      else router.refresh();
-    });
+    void authClient.organization
+      .setActive({ organizationSlug: slug })
+      .then(({ error }) => {
+        // 4xx: not a member (or no such workspace). Anything else: the server is the problem.
+        if (error) setFailed(error.status >= 400 && error.status < 500 ? 'not-member' : 'server');
+        else router.refresh();
+      })
+      .catch(() => setFailed('server'));
   }, [slug, router]);
 
-  if (failed) {
+  if (failed === 'server') {
+    return (
+      <main className="mx-auto max-w-md p-8">
+        <Alert>
+          <AlertTitle>Can&apos;t reach the server</AlertTitle>
+          <AlertDescription>
+            It may be restarting. Reload the page in a moment, or{' '}
+            <Link href={ROUTES.HOME}>go to your workspaces</Link>.
+          </AlertDescription>
+        </Alert>
+      </main>
+    );
+  }
+  if (failed === 'not-member') {
     return (
       <main className="mx-auto max-w-md p-8">
         <Alert>

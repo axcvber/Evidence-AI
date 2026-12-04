@@ -1,9 +1,10 @@
 'use client';
 
 import { capabilities, type Capability } from '@evidence/shared';
-import { Clock, ShieldAlert, TriangleAlert, Wallet } from 'lucide-react';
+import { Clock, ShieldAlert, TriangleAlert, Wallet, WifiOff } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { isApiError } from '@/lib/api/api-error';
+import { API_UNAVAILABLE } from '@/lib/api/api-unavailable';
 
 /** Shows an API error; a 403 explains which role is needed instead of a generic failure. */
 export function ApiErrorAlert({ error, capability }: { error: unknown; capability?: Capability }) {
@@ -26,6 +27,15 @@ export function ApiErrorAlert({ error, capability }: { error: unknown; capabilit
       <Alert>
         <Clock />
         <AlertTitle>Please wait a moment</AlertTitle>
+        <AlertDescription>{error.message}</AlertDescription>
+      </Alert>
+    );
+  }
+  if (isApiError(error, API_UNAVAILABLE)) {
+    return (
+      <Alert>
+        <WifiOff />
+        <AlertTitle>Can&apos;t reach the server</AlertTitle>
         <AlertDescription>{error.message}</AlertDescription>
       </Alert>
     );

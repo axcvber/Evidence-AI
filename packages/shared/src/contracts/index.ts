@@ -1,4 +1,5 @@
 export * from './common.js';
+export * from './audit.js';
 export * from './auth.js';
 export * from './chat.js';
 export * from './define.js';

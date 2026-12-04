@@ -89,6 +89,7 @@ The API never queries without a tenant context, and Postgres Row-Level Security 
 - **Document ACL:** each document is visible to everyone in the workspace, or to selected groups and users. The allowed group and user IDs are copied onto each chunk and indexed. Editors and above change a document's sharing if they can read it; a change that would leave them out is refused, because no role bypasses sharing and nobody could undo it.
 - **Pre-filter, never post-filter:** permissions are applied inside the retrieval SQL. Filtering after retrieval can leak text through the LLM and also leaves too few results.
 - **ACL changes:** editing a document's sharing replaces its ACL, sets `acl_pending` and, after commit, enqueues a job on the `document-acl` queue that copies the ACL onto the chunks of every version; until it finishes, the document is hidden from search (fail closed). Opening the document follows the new ACL at once. Every writer of a document's ACL or of its chunks' principals (the sharing change, the ACL job, ingestion's chunk write) locks the document row first, so none of them can act on an ACL another is still changing. A job that is lost or keeps failing leaves the document hidden until the maintenance sweep queues it again (pending for more than 2 minutes).
+- **Audit log:** append-only for the app role, readable by admins (Access settings page). Document sharing changes (who could see it before and after) and group membership changes are written in the same transaction as the change. Names of people who are no longer members are hidden by the users RLS, so the log shows them as former members.
 - **Proof:** an automated test suite where one user asks about another group's secret documents and must get zero citations to them.
 
 ### Data model
@@ -117,7 +118,7 @@ The MVP is the complete core loop: upload, search, cited answer, eval. v1 comple
 | --- | --- | --- | --- |
 | Workspaces | Sign up, create workspace, invite by email, 4 roles | Groups, workspace settings | SAML/OIDC SSO, SCIM user sync |
 | Documents | Upload PDF, DOCX, MD, TXT; status, errors and retry; duplicate detection; collections | Versions, re-index, bulk upload, document preview with page view | Connectors: Google Drive, Notion, Confluence with sync |
-| Permissions | Workspace-wide or group-restricted documents | Per-user sharing, access-review page, audit log | Inherited permissions from connected sources |
+| Permissions | Workspace-wide or group-restricted documents | Per-user sharing, audit log of sharing and group changes | Inherited permissions from connected sources |
 | Search | Hybrid search with filters (collection, type, date) | Reranking, highlighted snippets, search analytics | Semantic "similar documents" |
 | Chat | Streaming answers with numbered citations; follow-ups | Citation side panel jumping to the exact page and span; "not found" answers; unsupported-claim flags | Multi-step agentic search for complex questions |
 | Models | OpenAI, Google and xAI behind one provider interface, chosen in settings | Per-workspace model choice, automatic fallback, side-by-side model evals | Self-hosted or Bedrock models |
@@ -143,7 +144,7 @@ The app has 16 screens in five areas. A public demo workspace with sample docume
 | Admin | Members and groups | /w/\[ws\]/settings/members, /w/\[ws\]/settings/groups | Members, roles, invitations, groups | View: all roles (pending invitations: Admin+); changes: Admin+ (owners only by owners) |
 | Admin | Workspace settings | /w/\[ws\]/settings/workspace | Rename, leave, delete workspace | Leave: all roles; rename: Admin+; delete: Owner |
 | Account | Invitations | /invitations | Accept or decline invitations sent to your email | Signed-in users |
-| Admin | Access review | /w/\[ws\]/settings/access | Which groups can see which documents; "view as user" check | Admin+ |
+| Admin | Access | /w/\[ws\]/settings/access | What your role can do; for admins, the audit log of sharing and group changes | All roles (audit log: Admin+) |
 | Admin | Usage and costs | /w/\[ws\]/settings/usage | Questions, tokens, cost, p95 latency, top unanswered questions | Admin+ |
 | Quality | Evals | /w/\[ws\]/evals | Datasets, runs, metric trends, run comparison | Admin+ |
 | Quality | Eval run detail | /w/\[ws\]/evals/runs/\[id\] | Per-question results, retrieved vs expected chunks, judge reasoning | Admin+ |
@@ -180,7 +181,7 @@ Five flows cover the whole product. Each one has a Playwright end-to-end test.
 2. The document is hidden from search until re-indexing finishes (fail closed).
 3. An Engineering user asks about salary bands and gets "not found" with no citation.
 4. An HR user asks the same question and gets a cited answer.
-5. The Admin uses "view as user" on the Access review page to confirm, and the change is recorded in the audit log.
+5. The change is recorded in the audit log on the Access page; the leakage tests (4.3) prove the restriction holds.
 
 ### 5. Improve quality
 

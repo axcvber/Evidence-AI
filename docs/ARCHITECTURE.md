@@ -107,7 +107,7 @@ The API never queries without a tenant context, and Postgres Row-Level Security 
 | conversations, messages | Chat history, private to its author (RLS) | role, content, status (answered, not\_found, failed, stopped), search\_query (the rewritten follow-up), sources (numbered chunk IDs), model, fell\_back, tokens, cost\_usd (every call of the turn), latency\_ms, first\_token\_ms |
 | citations | Links from an answer to evidence, private like their message | message\_id, chunk\_id (null for a number that matches no source), source\_number, sentence\_start/end, verdict (supported, partial, unsupported, invalid\_source, unverified), supported (generated: verdict = supported), reason |
 | feedback | Thumbs and comments on answers, private to their author like the message (RLS) | message\_id (one per answer), rating (up, down), reason (wrong, incomplete, bad\_source, other; thumbs-down only), comment |
-| eval\_sets, eval\_cases, eval\_runs, eval\_results | Quality measurement | question, expected\_chunk\_ids, expected\_answer, scores |
+| eval\_sets, eval\_cases, eval\_runs, eval\_results | Quality measurement | question, evidence (document title + verbatim quote), reference answer, type, asker's groups, smoke flag; run config and per-case scores |
 | audit\_log, usage\_events | Compliance and billing | actor, action, target, created\_at |
 | cost\_reservations | Budget held by AI calls in flight, so concurrent calls can't overshoot the monthly usage limits | tenant\_id, operation, amount\_usd (the call's upper-bound estimate), expires\_at (15 min) |
 
@@ -195,7 +195,7 @@ Five flows cover the whole product. Each one has a Playwright end-to-end test.
 
 Quality is measured offline with a labelled eval set, in CI with a smoke set, and online with user feedback.
 
-**Eval dataset:** 150–300 questions over a public corpus you can publish (for example, company handbooks, open government policies, or technical docs). Each case stores the question, the chunk IDs that contain the answer, a reference answer, and a type: factual, multi-hop, follow-up, unanswerable, or permission-restricted.
+**Eval dataset:** 150–300 questions over a public corpus you can publish (for example, company handbooks, open government policies, or technical docs). Each case stores the question, the evidence for the answer, a reference answer, who asks (their groups), and a type: factual, multi-hop, follow-up, unanswerable, or permission-restricted. Evidence is a document title plus a short verbatim quote, not chunk IDs: chunk IDs change with every re-index and with the chunk size (an experiment below), so a retrieved chunk counts as relevant when its text contains the quote. The set over the demo corpus is `packages/evals/datasets/handbook.json` (190 hand-written cases, 39 in the CI smoke subset), imported and exported as JSON (`POST /eval-sets/import`, `GET /eval-sets/:id/export`).
 
 | Metric | What it measures | How it is computed |
 | --- | --- | --- |

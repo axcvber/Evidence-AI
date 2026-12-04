@@ -2,6 +2,7 @@ export * from './audit-log.js';
 export * from './auth.js';
 export * from './chat.js';
 export * from './documents.js';
+export * from './evals.js';
 export * from './groups.js';
 export * from './invitations.js';
 export * from './memberships.js';

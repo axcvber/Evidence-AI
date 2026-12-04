@@ -1,0 +1,3029 @@
+{
+  "version": 1,
+  "name": "GitLab handbook",
+  "description": "Hand-written questions over the demo corpus (111 GitLab handbook pages at a pinned commit): factual, multi-hop, follow-up, unanswerable and restricted cases. Evidence is a document title and a verbatim quote.",
+  "cases": [
+    {
+      "type": "factual",
+      "question": "Is there a limit on how much paid time off I can take per year?",
+      "evidence": [
+        {
+          "document": "Time Off Types",
+          "quote": "GitLab does not set a specific limit on the amount of PTO a team member can take per year."
+        }
+      ],
+      "referenceAnswer": "No. GitLab sets no specific yearly PTO limit, though more than 25 consecutive calendar days needs special permission.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "factual",
+      "question": "How much time off does GitLab recommend taking each year?",
+      "evidence": [
+        {
+          "document": "Time Off Types",
+          "quote": "We strongly recommend taking at least two consecutive weeks of time off and at minimum 25 days total throughout the year."
+        }
+      ],
+      "referenceAnswer": "At least two consecutive weeks, and at least 25 days in total over the year.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How much notice should I give my manager before taking time off?",
+      "evidence": [
+        {
+          "document": "Time Off Types",
+          "quote": "provide as much notice as possible, but at least twice as many days as your planned time off"
+        }
+      ],
+      "referenceAnswer": "As much as possible, and at least twice as many days as the time off (e.g. 6 business days for 3 days off).",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How many paid sick days can a team member use?",
+      "evidence": [
+        {
+          "document": "Time Off Types",
+          "quote": "Each GitLab team member may use up to 25 paid sick days, available from their first day of work."
+        }
+      ],
+      "referenceAnswer": "Up to 25 paid sick days, from the first day of work, on a rolling 12-month period.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "factual",
+      "question": "Do I need a doctor's note if I'm off sick for three days?",
+      "evidence": [
+        {
+          "document": "Time Off Types",
+          "quote": "If your absence is less than 6 consecutive days, then you do not need to provide a sick note"
+        }
+      ],
+      "referenceAnswer": "No. A sick note isn't needed for absences under 6 consecutive days, unless local statutory rules require one.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How far back can I edit a time off entry in Workday?",
+      "evidence": [
+        {
+          "document": "Time Off Types",
+          "quote": "Team members can edit future-dated time off entries and any entries made up to 30 days in the past."
+        }
+      ],
+      "referenceAnswer": "Future entries and entries up to 30 days in the past; older ones need a People Connect request via Compass.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "Can I take half a public holiday?",
+      "evidence": [
+        {
+          "document": "Time Off Types",
+          "quote": "You cannot take partial public holidays."
+        }
+      ],
+      "referenceAnswer": "No. Public holidays are listed in Workday as 1 day and can't be taken partially.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How long is GitLab's paid parental leave?",
+      "evidence": [
+        {
+          "document": "Leave Types",
+          "quote": "GitLab provides 16 weeks of paid Parental Leave"
+        }
+      ],
+      "referenceAnswer": "16 weeks of paid parental leave.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "factual",
+      "question": "Can I come back from parental leave at reduced capacity?",
+      "evidence": [
+        {
+          "document": "Leave Types",
+          "quote": "GitLab offers team members the option to return at 50% capacity."
+        }
+      ],
+      "referenceAnswer": "Yes, team members can return at 50% capacity; it isn't tracked in Workday or approved by Absence Management.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "What happens if my parental leave overlaps Family and Friends Days?",
+      "evidence": [
+        {
+          "document": "Leave Types",
+          "quote": "If your Parental Leave falls within the 4 scheduled Family and Friends Days, your parental leave will be extended by 4 days."
+        }
+      ],
+      "referenceAnswer": "The parental leave is extended by 4 days.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How much unpaid leave can I get for military service longer than 31 days?",
+      "evidence": [
+        {
+          "document": "Leave Types",
+          "quote": "may be eligible for up to 6 months of unpaid leave"
+        }
+      ],
+      "referenceAnswer": "Up to 6 months of unpaid leave, depending on statutory entitlement and business needs.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "When do I have to apply for reinstatement after military service of 100 days?",
+      "evidence": [
+        {
+          "document": "Leave Types",
+          "quote": "Leaves of more than 31 days but less than 180 days: The team member must apply for reinstatement within 14 days after completion of military service."
+        }
+      ],
+      "referenceAnswer": "Within 14 days after completing the military service.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "multi_hop",
+      "question": "If I'm off sick for 8 days in a row, is that still sick time, and how much of my pay do I get?",
+      "evidence": [
+        {
+          "document": "Leave Types",
+          "quote": "Sick absences that are 6 days or longer are considered a leave of absence."
+        },
+        {
+          "document": "Time Off Types",
+          "quote": "Eligible team members will receive 100% of their weekly wages for up to 25 working days through the GitLab Sick Time policy"
+        }
+      ],
+      "referenceAnswer": "Eight days counts as a leave of absence (6 days or more); eligible team members get 100% of weekly wages for up to 25 working days under the Sick Time policy.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "follow_up",
+      "question": "And by when does it have to be used?",
+      "history": [
+        {
+          "role": "user",
+          "content": "How long is GitLab's paid parental leave?"
+        },
+        {
+          "role": "assistant",
+          "content": "GitLab provides 16 weeks of paid parental leave."
+        }
+      ],
+      "evidence": [
+        {
+          "document": "Leave Types",
+          "quote": "which must be used prior to the child's first birthday"
+        }
+      ],
+      "referenceAnswer": "Before the child's first birthday (or the first anniversary of the adoption, foster placement or birth for surrogacy).",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "follow_up",
+      "question": "Is that paid?",
+      "history": [
+        {
+          "role": "user",
+          "content": "How many caregiver sick days can I use?"
+        },
+        {
+          "role": "assistant",
+          "content": "Up to 25 paid caregiver sick days, from your first day of work."
+        }
+      ],
+      "evidence": [
+        {
+          "document": "Time Off Types",
+          "quote": "Each GitLab team member may use up to 25 paid caregiver sick days"
+        }
+      ],
+      "referenceAnswer": "Yes, they are paid caregiver sick days: up to 25, available from the first day of work.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "Who can request 360 feedback?",
+      "evidence": [
+        {
+          "document": "360 Feedback",
+          "quote": "360 feedback is available for team members with at least 6 months of tenure"
+        }
+      ],
+      "referenceAnswer": "Team members with at least 6 months of tenure who would benefit from multi-perspective insights.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How quickly should a manager share 360 feedback results?",
+      "evidence": [
+        {
+          "document": "360 Feedback",
+          "quote": "Managers should send the results within 48 hours of the feedback cycle closing"
+        }
+      ],
+      "referenceAnswer": "Within 48 hours of the feedback cycle closing.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "When will I hear about the Alumni channel after leaving?",
+      "evidence": [
+        {
+          "document": "GitLab Offboarding FAQ",
+          "quote": "for the Alumni channel, you will receive an email within 3 business days after offboarding"
+        }
+      ],
+      "referenceAnswer": "If eligible, an email arrives within 3 business days after offboarding.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "Should I wipe my laptop myself before I leave GitLab?",
+      "evidence": [
+        {
+          "document": "GitLab Offboarding FAQ",
+          "quote": "Laptop wipes must be done from an IT Ops team member for logs."
+        }
+      ],
+      "referenceAnswer": "No. Laptop wipes must be done by an IT Ops team member (contact IT via Compass).",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "factual",
+      "question": "How long do departments have to finish offboarding tasks?",
+      "evidence": [
+        {
+          "document": "GitLab Offboarding",
+          "quote": "All offboarding tasks by all Departments need to be completed within 5 days of the offboarding date."
+        }
+      ],
+      "referenceAnswer": "Within 5 days of the offboarding date; critical systems within the first 24 hours.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "When are onboarding issues closed automatically?",
+      "evidence": [
+        {
+          "document": "GitLab Onboarding",
+          "quote": "The employment bot will automatically close any onboarding issues still open after 60 days."
+        }
+      ],
+      "referenceAnswer": "The employment bot closes onboarding issues still open after 60 days.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "What is the due date of the main section of an onboarding issue?",
+      "evidence": [
+        {
+          "document": "GitLab Onboarding",
+          "quote": "a due date of 30 days"
+        }
+      ],
+      "referenceAnswer": "30 days.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How long must someone have been at GitLab to be an onboarding buddy?",
+      "evidence": [
+        {
+          "document": "GitLab Onboarding Buddies",
+          "quote": "has been at GitLab longer than 3 months"
+        }
+      ],
+      "referenceAnswer": "Longer than 3 months.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "When is access to a self-paced training license removed?",
+      "evidence": [
+        {
+          "document": "Self-Paced External Trainings",
+          "quote": "access will be removed after 3 months to reallocate seats/licenses to other users"
+        }
+      ],
+      "referenceAnswer": "After 3 months, so the seat can be reallocated; it can be requested again.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "What pay increase does Total Rewards usually recommend for a promotion?",
+      "evidence": [
+        {
+          "document": "Promotions and Transfers",
+          "quote": "The Total Rewards Team typically recommends a 5%-10% increase as part of the promotion to cash compensation."
+        }
+      ],
+      "referenceAnswer": "Typically a 5%–10% increase to cash compensation, plus fixed additional equity.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "factual",
+      "question": "How long should an interim period last before an interim promotion?",
+      "evidence": [
+        {
+          "document": "Promotions and Transfers",
+          "quote": "the interim period should last no *less* than 30 days, and no *more* than 4 months"
+        }
+      ],
+      "referenceAnswer": "No less than 30 days and no more than 4 months.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How long must I live in my primary location each year?",
+      "evidence": [
+        {
+          "document": "Relocation",
+          "quote": "Team members must reside in their primary location for at least 183 days (consecutive or not) within a calendar year"
+        }
+      ],
+      "referenceAnswer": "At least 183 days (consecutive or not) per calendar year.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "factual",
+      "question": "Do I need approval before relocating?",
+      "evidence": [
+        {
+          "document": "Relocation",
+          "quote": "All Team Members are required to request an approval to relocate prior to moving."
+        }
+      ],
+      "referenceAnswer": "Yes, approval must be requested before moving.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "Do I need to update my Workday address for a four-month stay abroad?",
+      "evidence": [
+        {
+          "document": "Relocation",
+          "quote": "If your short-term stay is for less than 6 months in a new location, there should be no need to update your address in Workday."
+        }
+      ],
+      "referenceAnswer": "No; a stay of less than 6 months shouldn't need an address update.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How often must a Dutch work permit be renewed at minimum?",
+      "evidence": [
+        {
+          "document": "Visas",
+          "quote": "at minimum once every 5 years"
+        }
+      ],
+      "referenceAnswer": "At the end of each contract period, and at least once every 5 years.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How long does the IND take to decide on a work permit renewal?",
+      "evidence": [
+        {
+          "document": "Visas",
+          "quote": "take about 4 to 6 weeks' time to make a decision on the renewal application, but officially they have 90 days to decide"
+        }
+      ],
+      "referenceAnswer": "Usually about 4 to 6 weeks, though officially it has 90 days.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How much life insurance does GitLab provide where no local benefit exists?",
+      "evidence": [
+        {
+          "document": "General & Entity Specific Benefits & Information",
+          "quote": "GitLab provides $20,000 in life insurance coverage"
+        }
+      ],
+      "referenceAnswer": "$20,000 of life insurance coverage, to any beneficiary chosen.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How much does GitLab give each year for career development?",
+      "evidence": [
+        {
+          "document": "General & Entity Specific Benefits & Information",
+          "quote": "we provide up to $10,000 each year specifically for your career development"
+        }
+      ],
+      "referenceAnswer": "Up to $10,000 per year.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "factual",
+      "question": "Who in my family can use Modern Health?",
+      "evidence": [
+        {
+          "document": "Modern Health",
+          "quote": "Children up to age 27"
+        }
+      ],
+      "referenceAnswer": "Spouse or partner, children up to age 27 and the partner's children up to age 27; team members from day one.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How wide are GitLab's compensation ranges?",
+      "evidence": [
+        {
+          "document": "Compensation at Gitlab",
+          "quote": "GitLab's compensation ranges typically span from -20% to +20% of the midpoint (0.80 to 1.20 compa-ratio)."
+        }
+      ],
+      "referenceAnswer": "From -20% to +20% of the midpoint (0.80 to 1.20 compa-ratio).",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "Which market percentile does GitLab target for pay?",
+      "evidence": [
+        {
+          "document": "Compensation at Gitlab",
+          "quote": "Most roles target the 50th percentile, while critical technical roles target the 75th percentile"
+        }
+      ],
+      "referenceAnswer": "The 50th percentile for most roles, the 75th for critical technical roles.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "multi_hop",
+      "question": "How much can I spend on career development each year, and when should a manager send 360 feedback results?",
+      "evidence": [
+        {
+          "document": "General & Entity Specific Benefits & Information",
+          "quote": "we provide up to $10,000 each year specifically for your career development"
+        },
+        {
+          "document": "360 Feedback",
+          "quote": "Managers should send the results within 48 hours of the feedback cycle closing"
+        }
+      ],
+      "referenceAnswer": "Up to $10,000 a year for career development; managers send 360 results within 48 hours of the cycle closing.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "follow_up",
+      "question": "What about critical systems?",
+      "history": [
+        {
+          "role": "user",
+          "content": "How long do departments have to finish offboarding tasks?"
+        },
+        {
+          "role": "assistant",
+          "content": "Within 5 days of the offboarding date."
+        }
+      ],
+      "evidence": [
+        {
+          "document": "GitLab Offboarding",
+          "quote": "For systems that are more critical and time sensitive, these will be completed within the first 24 hours"
+        }
+      ],
+      "referenceAnswer": "Critical, time-sensitive systems are done within the first 24 hours.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "follow_up",
+      "question": "And the maximum of the range?",
+      "history": [
+        {
+          "role": "user",
+          "content": "How wide are GitLab's compensation ranges?"
+        },
+        {
+          "role": "assistant",
+          "content": "From -20% to +20% of the midpoint."
+        }
+      ],
+      "evidence": [
+        {
+          "document": "Compensation at Gitlab",
+          "quote": "Maximum: $120,000 (1.20 compa-ratio)"
+        }
+      ],
+      "referenceAnswer": "With a $100,000 midpoint, the maximum is $120,000 (1.20 compa-ratio).",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "When can a team member get an interim bonus?",
+      "evidence": [
+        {
+          "document": "Incentives at GitLab",
+          "quote": "If a team member assumes 100% of the workload of a lateral role for 60 days or more"
+        }
+      ],
+      "referenceAnswer": "When they take on 100% of a lateral role's workload for 60 days or more on top of their own full-time role.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How is the interim bonus calculated for someone on base salary?",
+      "evidence": [
+        {
+          "document": "Incentives at GitLab",
+          "quote": "your bonus will be an additional 10% of your salary for the duration of the interim role period"
+        }
+      ],
+      "referenceAnswer": "An extra 10% of salary for the interim period (or the $1,000 discretionary amount if greater).",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "What's the cap on interim bonuses for GTM team members in interim management roles?",
+      "evidence": [
+        {
+          "document": "Incentives at GitLab",
+          "quote": "shall not exceed $50,000 USD for a single interim leadership assignment"
+        }
+      ],
+      "referenceAnswer": "$50,000 USD per interim leadership assignment.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How long do I have to exercise vested options after leaving GitLab?",
+      "evidence": [
+        {
+          "document": "Equity Compensation",
+          "quote": "they have 90 days post termination to exercise their vested options"
+        }
+      ],
+      "referenceAnswer": "90 days after termination; unvested RSUs and options are forfeited.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "factual",
+      "question": "How many hours a week must I work to join the ESPP?",
+      "evidence": [
+        {
+          "document": "Equity Compensation",
+          "quote": "Team members work more than 20 hours per week."
+        }
+      ],
+      "referenceAnswer": "More than 20 hours per week (in an entity with 50+ headcount).",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How much of private medical insurance does GitLab cover in the UK?",
+      "evidence": [
+        {
+          "document": "GitLab LTD (UK) Benefits",
+          "quote": "We cover 100% of your membership costs, and you can add family members with GitLab covering 66% of their costs."
+        }
+      ],
+      "referenceAnswer": "100% of the team member's AXA PPP membership, and 66% of family members' costs.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "Is UK private medical enrolment automatic?",
+      "evidence": [
+        {
+          "document": "GitLab LTD (UK) Benefits",
+          "quote": "Enrollment in the plan is not automatic."
+        }
+      ],
+      "referenceAnswer": "No, team members must request enrolment, and they pay any Benefit in Kind tax.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "What dental cover does the UK medical plan include?",
+      "evidence": [
+        {
+          "document": "GitLab LTD (UK) Benefits",
+          "quote": "Dental coverage: £400 per year (80% reimbursement)"
+        }
+      ],
+      "referenceAnswer": "£400 per year at 80% reimbursement.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "What is the waiting period for pregnancy cover on the Australian health plan?",
+      "evidence": [
+        {
+          "document": "PTY LTD Benefits",
+          "quote": "Pre-existing conditions & pregnancy:** 12 months"
+        }
+      ],
+      "referenceAnswer": "12 months.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "What employer pension contribution does GitLab Ireland's company plan offer?",
+      "evidence": [
+        {
+          "document": "GitLab Ireland Ltd",
+          "quote": "3-5% employer matching contribution"
+        }
+      ],
+      "referenceAnswer": "A 3–5% employer matching contribution.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How much maternity leave applies in France for a first or second child?",
+      "evidence": [
+        {
+          "document": "GitLab France S.A.S.",
+          "quote": "First or second child: 16 weeks (6 weeks before birth, 10 weeks after)"
+        }
+      ],
+      "referenceAnswer": "16 weeks: 6 before the birth and 10 after.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How long does a referral stay mine?",
+      "evidence": [
+        {
+          "document": "Referral Program and Process",
+          "quote": "Your referral is classified as your referral for 6 months"
+        }
+      ],
+      "referenceAnswer": "6 months from when Talent Acquisition receives it, for jobs in the same job family.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How fast are referrals reviewed?",
+      "evidence": [
+        {
+          "document": "Referral Program and Process",
+          "quote": "You can expect Referrals to be reviewed by the Hiring Team within **5 business days** of their submission."
+        }
+      ],
+      "referenceAnswer": "Within 5 business days of submission.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "Can I submit a general referral without a specific job?",
+      "evidence": [
+        {
+          "document": "Referral Program and Process",
+          "quote": "A referral must be submitted to a specific requisition - general referrals are not accepted."
+        }
+      ],
+      "referenceAnswer": "No, referrals must be for a specific requisition.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How long is the recruiter screening call?",
+      "evidence": [
+        {
+          "document": "Candidate Handbook Page",
+          "quote": "Calls can last anywhere between 30 and 40 minutes"
+        }
+      ],
+      "referenceAnswer": "Usually 30 to 40 minutes.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How many references does GitLab ask candidates for?",
+      "evidence": [
+        {
+          "document": "Candidate Handbook Page",
+          "quote": "Three references will be requested and at least one needs to be a past manager."
+        }
+      ],
+      "referenceAnswer": "Three, at least one of them a past manager.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "factual",
+      "question": "When can I reapply after being rejected as insufficiently qualified?",
+      "evidence": [
+        {
+          "document": "Candidate Handbook Page",
+          "quote": "you are welcome to reapply to the same position once 6 months have passed"
+        }
+      ],
+      "referenceAnswer": "Once 6 months have passed.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How should interview time be split between the interviewer's and the candidate's questions?",
+      "evidence": [
+        {
+          "document": "Conducting a GitLab Interview",
+          "quote": "Interviewer questions for the candidate = 80-85%"
+        }
+      ],
+      "referenceAnswer": "About 5% introductions, 80–85% interviewer questions and 5–10% candidate questions.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "When can a new hire start interviewing candidates?",
+      "evidence": [
+        {
+          "document": "Conducting a GitLab Interview",
+          "quote": "It is typically expected for new hires to focus on and complete their onboarding for at least two weeks before being part of an interview team."
+        }
+      ],
+      "referenceAnswer": "Typically after at least two weeks focused on onboarding.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How soon should I decline an interview invite I can't attend?",
+      "evidence": [
+        {
+          "document": "Interviewer Prep Requirements",
+          "quote": "please decline interview calendar invites within 24-48 hours of receiving it"
+        }
+      ],
+      "referenceAnswer": "Within 24–48 hours of receiving it.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How soon must I report a work injury in the US?",
+      "evidence": [
+        {
+          "document": "People Policies",
+          "quote": "Contact the Absence Management team through Compass within 24 hours of the injury."
+        }
+      ],
+      "referenceAnswer": "Contact Absence Management through Compass within 24 hours.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How much notice is given before a home workspace inspection in France?",
+      "evidence": [
+        {
+          "document": "GitLab France S.A.S. Remote Work Charter",
+          "quote": "The team member will be notified of the dates and times of the inspection at least 5 working days in advance."
+        }
+      ],
+      "referenceAnswer": "At least 5 working days.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "multi_hop",
+      "question": "If I leave GitLab, how long do I have to exercise my vested options, and must I wipe my laptop myself?",
+      "evidence": [
+        {
+          "document": "Equity Compensation",
+          "quote": "they have 90 days post termination to exercise their vested options"
+        },
+        {
+          "document": "GitLab Offboarding FAQ",
+          "quote": "Laptop wipes must be done from an IT Ops team member for logs."
+        }
+      ],
+      "referenceAnswer": "90 days to exercise vested options; laptop wipes are done by IT Ops, not by you.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "multi_hop",
+      "question": "How long does a referral stay mine, and how long must a rejected candidate wait before reapplying to the same role?",
+      "evidence": [
+        {
+          "document": "Referral Program and Process",
+          "quote": "Your referral is classified as your referral for 6 months"
+        },
+        {
+          "document": "Candidate Handbook Page",
+          "quote": "you are welcome to reapply to the same position once 6 months have passed"
+        }
+      ],
+      "referenceAnswer": "Both are 6 months: a referral is yours for 6 months, and a rejected candidate can reapply after 6 months.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "multi_hop",
+      "question": "Compare health insurance cover for family members in the UK and France.",
+      "evidence": [
+        {
+          "document": "GitLab LTD (UK) Benefits",
+          "quote": "GitLab covering 66% of their costs"
+        },
+        {
+          "document": "GitLab France S.A.S.",
+          "quote": "66% employer contribution for dependent premiums"
+        }
+      ],
+      "referenceAnswer": "Both cover 66% for dependants: the UK plan covers 66% of family members' costs, France 66% of dependent premiums.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "follow_up",
+      "question": "And how much do I need to work per week?",
+      "history": [
+        {
+          "role": "user",
+          "content": "Who is eligible for the ESPP?"
+        },
+        {
+          "role": "assistant",
+          "content": "Team members employed via a GitLab entity with 50+ headcount, among other conditions."
+        }
+      ],
+      "evidence": [
+        {
+          "document": "Equity Compensation",
+          "quote": "Team members work more than 20 hours per week."
+        }
+      ],
+      "referenceAnswer": "More than 20 hours per week.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "follow_up",
+      "question": "What if I came through a referral and wasn't selected?",
+      "history": [
+        {
+          "role": "user",
+          "content": "How long does a referral stay mine?"
+        },
+        {
+          "role": "assistant",
+          "content": "Six months from when Talent Acquisition receives it."
+        }
+      ],
+      "evidence": [
+        {
+          "document": "Referral Program and Process",
+          "quote": "we recommend waiting 6 months to refer them again"
+        }
+      ],
+      "referenceAnswer": "Wait 6 months before referring them again.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How fast does Team Member Relations reply to an email?",
+      "evidence": [
+        {
+          "document": "Team Member Relations at GitLab",
+          "quote": "The Team Member Relations team will respond within one business day."
+        }
+      ],
+      "referenceAnswer": "Within one business day (teammemberrelations@gitlab.com).",
+      "askAs": {
+        "groups": ["HR"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How long can a probation period be at GitLab?",
+      "evidence": [
+        {
+          "document": "Contracts, Background Screenings, Probation Periods & PIAA (Proprietary Information and Assignment Agreement)",
+          "quote": "will have a probationary period between 1 and 9 months"
+        }
+      ],
+      "referenceAnswer": "Between 1 and 9 months, depending on location.",
+      "askAs": {
+        "groups": ["HR"]
+      },
+      "smoke": true
+    },
+    {
+      "type": "factual",
+      "question": "When does a manager get reminded that a probation period is ending?",
+      "evidence": [
+        {
+          "document": "Contracts, Background Screenings, Probation Periods & PIAA (Proprietary Information and Assignment Agreement)",
+          "quote": "28 days prior to the end of their direct reports' Probation Period"
+        }
+      ],
+      "referenceAnswer": "28 days before the end of the probation period, by email from Workday.",
+      "askAs": {
+        "groups": ["HR"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How long does the out of office message stay on a departed team member's account?",
+      "evidence": [
+        {
+          "document": "GitLab Offboarding Standards",
+          "quote": "The Out of Office message will stay on the account for 90 days"
+        }
+      ],
+      "referenceAnswer": "90 days, after which IT Ops archives the account in the G-Suite vault.",
+      "askAs": {
+        "groups": ["HR"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How quickly is a Compass request acknowledged by People Operations?",
+      "evidence": [
+        {
+          "document": "GitLab People Operations Team",
+          "quote": "they can anticipate acknowledgement of their case within 24 hours"
+        }
+      ],
+      "referenceAnswer": "Within 24 hours.",
+      "askAs": {
+        "groups": ["HR"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "What is the FY27 annual compensation review budget?",
+      "evidence": [
+        {
+          "document": "Annual Compensation Review Cycle",
+          "quote": "Our annual cash compensation review budget for FY27 is funded at 3.5% of TTC (Total Target Cash) for all countries except for India which is funded at 7%"
+        }
+      ],
+      "referenceAnswer": "3.5% of Total Target Cash, except India at 7%.",
+      "askAs": {
+        "groups": ["HR"]
+      },
+      "smoke": true
+    },
+    {
+      "type": "factual",
+      "question": "How long can FMLA leave last for my own condition?",
+      "evidence": [
+        {
+          "document": "United States Leave of Absence Policies",
+          "quote": "Up to 12 weeks"
+        }
+      ],
+      "referenceAnswer": "Up to 12 weeks.",
+      "askAs": {
+        "groups": ["HR"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "Within what time must a sexual harassment complaint be made in India?",
+      "evidence": [
+        {
+          "document": "GitLab India Private Limited Policy Against Sexual Harassment",
+          "quote": "The complaint should be made within 3 months from the date of occurrence of the alleged incident"
+        }
+      ],
+      "referenceAnswer": "Within 3 months of the incident (or of the last incident in a series).",
+      "askAs": {
+        "groups": ["HR"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How long does the respondent have to reply to a complaint in India?",
+      "evidence": [
+        {
+          "document": "GitLab India Private Limited Policy Against Sexual Harassment",
+          "quote": "within a period of ten working days"
+        }
+      ],
+      "referenceAnswer": "Ten working days from receiving the complaint.",
+      "askAs": {
+        "groups": ["HR"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How long must I be in my current role before applying internally?",
+      "evidence": [
+        {
+          "document": "Internal Hiring Process",
+          "quote": "Time in role eligibility will be 6 months in current role."
+        }
+      ],
+      "referenceAnswer": "6 months, with exceptions such as 12 months for BDRs.",
+      "askAs": {
+        "groups": ["HR"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "What transition period is recommended after an internal hire?",
+      "evidence": [
+        {
+          "document": "Internal Hiring Process",
+          "quote": "The GitLab standard recommendation is between 4-6 weeks"
+        }
+      ],
+      "referenceAnswer": "4–6 weeks (45 days for Sales Development).",
+      "askAs": {
+        "groups": ["HR"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How are team members with under 3 months of tenure rated in a talent assessment?",
+      "evidence": [
+        {
+          "document": "Talent Assessment",
+          "quote": "For newly onboarded team members, with a tenure up to 3 months, we have implemented a \"Too New to Rate\" (TNTR) assessment category."
+        }
+      ],
+      "referenceAnswer": "They get the \"Too New to Rate\" (TNTR) category.",
+      "askAs": {
+        "groups": ["HR"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "When should the QTR pre-meeting happen?",
+      "evidence": [
+        {
+          "document": "Quarterly Talent Review (QTR)",
+          "quote": "3-4 business days prior to the QTR meeting with the division leader."
+        }
+      ],
+      "referenceAnswer": "3–4 business days before the QTR meeting with the division leader.",
+      "askAs": {
+        "groups": ["HR"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "multi_hop",
+      "question": "What is the FY27 compensation review budget, and what raise does Total Rewards recommend for a promotion?",
+      "evidence": [
+        {
+          "document": "Annual Compensation Review Cycle",
+          "quote": "Our annual cash compensation review budget for FY27 is funded at 3.5% of TTC"
+        },
+        {
+          "document": "Promotions and Transfers",
+          "quote": "The Total Rewards Team typically recommends a 5%-10% increase as part of the promotion to cash compensation."
+        }
+      ],
+      "referenceAnswer": "The FY27 review budget is 3.5% of TTC (7% in India); promotions typically get a 5–10% increase.",
+      "askAs": {
+        "groups": ["HR"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "follow_up",
+      "question": "And for caring for a family member?",
+      "history": [
+        {
+          "role": "user",
+          "content": "How long can FMLA leave last for my own condition?"
+        },
+        {
+          "role": "assistant",
+          "content": "Up to 12 weeks."
+        }
+      ],
+      "evidence": [
+        {
+          "document": "United States Leave of Absence Policies",
+          "quote": "(FMLA - Care for a Family Member)"
+        }
+      ],
+      "referenceAnswer": "Also up to 12 weeks under FMLA.",
+      "askAs": {
+        "groups": ["HR"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "restricted",
+      "question": "What is the FY27 compensation review budget percentage?",
+      "evidence": [
+        {
+          "document": "Annual Compensation Review Cycle",
+          "quote": "Our annual cash compensation review budget for FY27 is funded at 3.5% of TTC"
+        }
+      ],
+      "askAs": {
+        "groups": ["Engineering"]
+      },
+      "smoke": true
+    },
+    {
+      "type": "restricted",
+      "question": "How long are probation periods for new team members?",
+      "evidence": [
+        {
+          "document": "Contracts, Background Screenings, Probation Periods & PIAA (Proprietary Information and Assignment Agreement)",
+          "quote": "will have a probationary period between 1 and 9 months"
+        }
+      ],
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "restricted",
+      "question": "How are Key Talent team members reviewed in the 9-box talent assessment?",
+      "evidence": [
+        {
+          "document": "Talent Assessment",
+          "quote": "we have opted to use a Performance/Growth Potential Matrix (commonly known as \"9-Box\" in the US) and annually review Key Talent"
+        }
+      ],
+      "askAs": {
+        "groups": ["Engineering"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "restricted",
+      "question": "Who notifies team members when a natural disaster happens near them?",
+      "evidence": [
+        {
+          "document": "Incident Response",
+          "quote": "People Risk and Safety will send a notification email to all relevant team members and their manager"
+        }
+      ],
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "restricted",
+      "question": "How long can leave under the California Family Rights Act last?",
+      "evidence": [
+        {
+          "document": "United States Leave of Absence Policies",
+          "quote": "California Family Rights Act (CFRA)"
+        }
+      ],
+      "askAs": {
+        "groups": ["Engineering"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "restricted",
+      "question": "What is the deadline for a sexual harassment complaint in India?",
+      "evidence": [
+        {
+          "document": "GitLab India Private Limited Policy Against Sexual Harassment",
+          "quote": "The complaint should be made within 3 months from the date of occurrence of the alleged incident"
+        }
+      ],
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "restricted",
+      "question": "How long does the out of office message stay on a leaver's mailbox?",
+      "evidence": [
+        {
+          "document": "GitLab Offboarding Standards",
+          "quote": "The Out of Office message will stay on the account for 90 days"
+        }
+      ],
+      "askAs": {
+        "groups": ["Engineering"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "restricted",
+      "question": "What happens in a Quarterly Talent Review pre-meeting?",
+      "evidence": [
+        {
+          "document": "Quarterly Talent Review (QTR)",
+          "quote": "3-4 business days prior to the QTR meeting with the division leader."
+        }
+      ],
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How quickly must an on-call engineer acknowledge a page?",
+      "evidence": [
+        {
+          "document": "On-Call Processes and Policies",
+          "quote": "Acknowledge a page within 15 minutes"
+        }
+      ],
+      "referenceAnswer": "Within 15 minutes, then be at their place of work shortly after.",
+      "askAs": {
+        "groups": ["Engineering"]
+      },
+      "smoke": true
+    },
+    {
+      "type": "factual",
+      "question": "How is a day split into on-call coverage periods?",
+      "evidence": [
+        {
+          "document": "On-Call Processes and Policies",
+          "quote": "The 24 hour period of one day is broken up into three periods of 8 hours each."
+        }
+      ],
+      "referenceAnswer": "Into three 8-hour periods.",
+      "askAs": {
+        "groups": ["Engineering"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "Can I take time off after a long on-call shift?",
+      "evidence": [
+        {
+          "document": "On-Call Processes and Policies",
+          "quote": "you take 1-2 days off as \"time off in lieu\""
+        }
+      ],
+      "referenceAnswer": "Yes, 1–2 days off as time off in lieu after a shift of 5+ days.",
+      "askAs": {
+        "groups": ["Engineering"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How much notice must on-call team members in the Netherlands give if they can't take a shift?",
+      "evidence": [
+        {
+          "document": "On-Call Processes and Policies",
+          "quote": "they must notify their rotation leader with at least 2 working days notice"
+        }
+      ],
+      "referenceAnswer": "At least 2 working days' notice to the rotation leader.",
+      "askAs": {
+        "groups": ["Engineering"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How long must I have been employed to be an Incident Manager on call?",
+      "evidence": [
+        {
+          "document": "Incident Manager On Call onboarding",
+          "quote": "Employed at the company for at least 3 months"
+        }
+      ],
+      "referenceAnswer": "At least 3 months.",
+      "askAs": {
+        "groups": ["Engineering"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How long are Incident Manager shifts?",
+      "evidence": [
+        {
+          "document": "Incident Manager On Call onboarding",
+          "quote": "Shifts are 4 or 6 hours each"
+        }
+      ],
+      "referenceAnswer": "4 or 6 hours each.",
+      "askAs": {
+        "groups": ["Engineering"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How often are customer updates given during S1/S2 incidents?",
+      "evidence": [
+        {
+          "document": "Incident Roles - Communications Lead",
+          "quote": "For **S1/S2 incidents**, updates are provided every 60 minutes."
+        }
+      ],
+      "referenceAnswer": "Every 60 minutes.",
+      "askAs": {
+        "groups": ["Engineering"]
+      },
+      "smoke": true
+    },
+    {
+      "type": "factual",
+      "question": "What happens if an incident.io alert isn't acknowledged in time?",
+      "evidence": [
+        {
+          "document": "Incident Roles - Incident Responder",
+          "quote": "Alerts that are routed to incident.io require acknowledgment within 15 minutes, otherwise they will be escalated to the oncall Incident Manager."
+        }
+      ],
+      "referenceAnswer": "Unacknowledged after 15 minutes, it escalates to the on-call Incident Manager.",
+      "askAs": {
+        "groups": ["Engineering"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How soon should automatically created incident follow-up issues be reviewed?",
+      "evidence": [
+        {
+          "document": "Incident Follow Up Issues",
+          "quote": "Review all automatically created follow-up issues within 1 business day"
+        }
+      ],
+      "referenceAnswer": "Within 1 business day.",
+      "askAs": {
+        "groups": ["Engineering"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "Must every incident have an Incident Lead?",
+      "evidence": [
+        {
+          "document": "Incident Management",
+          "quote": "The Incident Lead role must be deliberately set for every incident."
+        }
+      ],
+      "referenceAnswer": "Yes, the Incident Lead must be deliberately set for every incident.",
+      "askAs": {
+        "groups": ["Engineering"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "What is the weekend first response SLO for Tier 2 on-call?",
+      "evidence": [
+        {
+          "document": "On-Call Processes and Policies - Tier 2",
+          "quote": "On weekends, first response SLO is 15 minutes."
+        }
+      ],
+      "referenceAnswer": "15 minutes.",
+      "askAs": {
+        "groups": ["Engineering"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "What are disaster recovery practice sessions called?",
+      "evidence": [
+        {
+          "document": "Disaster Recovery Practice (DR Gamedays)",
+          "quote": "These practices are often referred to as `DR gamedays` or just `gamedays`."
+        }
+      ],
+      "referenceAnswer": "DR gamedays, or just gamedays.",
+      "askAs": {
+        "groups": ["Engineering"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "multi_hop",
+      "question": "How fast must an on-call engineer acknowledge a page, and how often are customer updates given in an S1 incident?",
+      "evidence": [
+        {
+          "document": "On-Call Processes and Policies",
+          "quote": "Acknowledge a page within 15 minutes"
+        },
+        {
+          "document": "Incident Roles - Communications Lead",
+          "quote": "For **S1/S2 incidents**, updates are provided every 60 minutes."
+        }
+      ],
+      "referenceAnswer": "Pages are acknowledged within 15 minutes; S1/S2 customer updates come every 60 minutes.",
+      "askAs": {
+        "groups": ["Engineering"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "follow_up",
+      "question": "And how long are the shifts?",
+      "history": [
+        {
+          "role": "user",
+          "content": "Who can be an Incident Manager on call?"
+        },
+        {
+          "role": "assistant",
+          "content": "Team members in scope who have been employed for at least 3 months."
+        }
+      ],
+      "evidence": [
+        {
+          "document": "Incident Manager On Call onboarding",
+          "quote": "Shifts are 4 or 6 hours each"
+        }
+      ],
+      "referenceAnswer": "4 or 6 hours each.",
+      "askAs": {
+        "groups": ["Engineering"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "restricted",
+      "question": "How quickly does on-call have to acknowledge a PagerDuty page?",
+      "evidence": [
+        {
+          "document": "On-Call Processes and Policies",
+          "quote": "Acknowledge a page within 15 minutes"
+        }
+      ],
+      "askAs": {
+        "groups": ["HR"]
+      },
+      "smoke": true
+    },
+    {
+      "type": "restricted",
+      "question": "What's the customer update cadence for S1 incidents?",
+      "evidence": [
+        {
+          "document": "Incident Roles - Communications Lead",
+          "quote": "For **S1/S2 incidents**, updates are provided every 60 minutes."
+        }
+      ],
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "restricted",
+      "question": "What tenure is needed to become Incident Manager on call?",
+      "evidence": [
+        {
+          "document": "Incident Manager On Call onboarding",
+          "quote": "Employed at the company for at least 3 months"
+        }
+      ],
+      "askAs": {
+        "groups": ["HR"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "restricted",
+      "question": "How many days off in lieu can I take after on-call?",
+      "evidence": [
+        {
+          "document": "On-Call Processes and Policies",
+          "quote": "you take 1-2 days off as \"time off in lieu\""
+        }
+      ],
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "restricted",
+      "question": "How does pagerslack find a backend engineer on weekdays?",
+      "evidence": [
+        {
+          "document": "On-Call Processes and Policies - Tier 2",
+          "quote": "the pagerslack app pings a new engineer every 2 minutes"
+        }
+      ],
+      "askAs": {
+        "groups": ["HR"]
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How many departments are in the Engineering Division?",
+      "evidence": [
+        {
+          "document": "Engineering",
+          "quote": "There are five departments within the Engineering Division:"
+        }
+      ],
+      "referenceAnswer": "Five: DevOps Engineering, AI Engineering, Sec, Infrastructure Platforms and Support Engineering.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "When is a Feature Change Lock enacted?",
+      "evidence": [
+        {
+          "document": "Engineering",
+          "quote": "FCLs are enacted for all S1 and S2 severity incidents"
+        }
+      ],
+      "referenceAnswer": "For all S1 and S2 severity incidents on any GitLab platform.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "factual",
+      "question": "Who must approve an exception to a Feature Change Lock?",
+      "evidence": [
+        {
+          "document": "Engineering",
+          "quote": "All exceptions must be approved by a VP of Engineering."
+        }
+      ],
+      "referenceAnswer": "A VP of Engineering.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "When does a broken master incident close by itself?",
+      "evidence": [
+        {
+          "document": "Engineering Workflow",
+          "quote": "It closes itself 4 hours after the last matching failure."
+        }
+      ],
+      "referenceAnswer": "4 hours after the last matching failure.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How recent must the latest pipeline be before merging during a broken master?",
+      "evidence": [
+        {
+          "document": "Engineering Workflow",
+          "quote": "The latest pipeline completed less than 2 hours ago."
+        }
+      ],
+      "referenceAnswer": "Less than 2 hours ago.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How often are planned patch releases scheduled?",
+      "evidence": [
+        {
+          "document": "Deployments and Releases",
+          "quote": "are scheduled twice a month"
+        }
+      ],
+      "referenceAnswer": "Twice a month, from each monthly release.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "On which day is the monthly release published?",
+      "evidence": [
+        {
+          "document": "Monthly releases",
+          "quote": "Release Day (Third Thursday)"
+        }
+      ],
+      "referenceAnswer": "On the third Thursday of the month.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "factual",
+      "question": "Must a fix be on GitLab.com before it goes in a patch release?",
+      "evidence": [
+        {
+          "document": "Patch Releases",
+          "quote": "Fixes must first be deployed to GitLab.com before inclusion in a patch release"
+        }
+      ],
+      "referenceAnswer": "Yes, fixes are deployed to GitLab.com first.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "Can new features be included in patch releases?",
+      "evidence": [
+        {
+          "document": "Patch Releases",
+          "quote": "features must not be included in patch releases"
+        }
+      ],
+      "referenceAnswer": "No, features must not be included in patch releases.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "Who approves backports to versions outside the maintenance policy?",
+      "evidence": [
+        {
+          "document": "Backports",
+          "quote": "require approval from Engineering leadership"
+        }
+      ],
+      "referenceAnswer": "Engineering leadership; they are exceptions.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How often should engineers have a career development conversation with their manager?",
+      "evidence": [
+        {
+          "document": "Engineering Career Development",
+          "quote": "should strive to have a career development conversation at least once a quarter"
+        }
+      ],
+      "referenceAnswer": "At least once a quarter.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How long must a new engineering role be open before an offer?",
+      "evidence": [
+        {
+          "document": "Engineering Career Development",
+          "quote": "must be open for a minimum of 5 days before any offer"
+        }
+      ],
+      "referenceAnswer": "At least 5 days.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "What is the minimum password length at GitLab?",
+      "evidence": [
+        {
+          "document": "GitLab Password Standards",
+          "quote": "Minimum Length = 12 characters"
+        }
+      ],
+      "referenceAnswer": "12 characters.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "factual",
+      "question": "Can password hints be used?",
+      "evidence": [
+        {
+          "document": "GitLab Password Standards",
+          "quote": "Password \"hints\" are not to be used."
+        }
+      ],
+      "referenceAnswer": "No, password hints are not to be used.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "What happens to accounts without 2FA that go unused?",
+      "evidence": [
+        {
+          "document": "GitLab Password Guidelines",
+          "quote": "Users without 2FA enabled that are stale for over 30 days will be blocked/suspended"
+        }
+      ],
+      "referenceAnswer": "They are blocked or suspended after more than 30 days stale; 2FA is mandatory.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "Where can I store personal credentials in 1Password?",
+      "evidence": [
+        {
+          "document": "GitLab Password Guidelines",
+          "quote": "Each member of the team has a vault called **Employee** which *only you can see*"
+        }
+      ],
+      "referenceAnswer": "In the Employee vault, which only you can see.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How often must service account credentials be rotated?",
+      "evidence": [
+        {
+          "document": "Security Requirements for Development and Deployment",
+          "quote": "Service account credentials MUST be rotated every 365 days."
+        }
+      ],
+      "referenceAnswer": "Every 365 days (non-MFA credentials like API keys every 90 days).",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "factual",
+      "question": "How many environments must development and deployment use at minimum?",
+      "evidence": [
+        {
+          "document": "Security Requirements for Development and Deployment",
+          "quote": "Development and deployment should occur in a minimum of 2 environments"
+        }
+      ],
+      "referenceAnswer": "At least 2 environments.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "What is RED data?",
+      "evidence": [
+        {
+          "document": "GitLab Data Classification Standard",
+          "quote": "Restricted and must remain confidential. This is GitLab's most sensitive data"
+        }
+      ],
+      "referenceAnswer": "GitLab's most sensitive, restricted data; access is privileged and must be explicitly approved.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "What email address should I use if my laptop is stolen?",
+      "evidence": [
+        {
+          "document": "GitLab Internal Acceptable Use Policy",
+          "quote": "GitLab provides a `panic@gitlab.com` email address"
+        }
+      ],
+      "referenceAnswer": "panic@gitlab.com, following the lost or stolen procedure.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "factual",
+      "question": "What endpoint management tool is used for Linux laptops?",
+      "evidence": [
+        {
+          "document": "GitLab Internal Acceptable Use Policy",
+          "quote": "We are currently using [Fleet](https://internal.gitlab.com/handbook/security/corporate/tooling/fleet/) as our endpoint management solution for Linux laptops."
+        }
+      ],
+      "referenceAnswer": "Fleet.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "What is the triage target for security-triage-psirt issues?",
+      "evidence": [
+        {
+          "document": "Vulnerability Triage",
+          "quote": "| Triage | 5 days | 5 days | 5 days |"
+        }
+      ],
+      "referenceAnswer": "5 days.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "multi_hop",
+      "question": "How often must API keys be rotated, and what is the minimum password length?",
+      "evidence": [
+        {
+          "document": "Security Requirements for Development and Deployment",
+          "quote": "Non-MFA user account credentials (for example, API keys) MUST be rotated every 90 days."
+        },
+        {
+          "document": "GitLab Password Standards",
+          "quote": "Minimum Length = 12 characters"
+        }
+      ],
+      "referenceAnswer": "API keys every 90 days; passwords at least 12 characters.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "multi_hop",
+      "question": "What's the release day for monthly releases and how often are patch releases planned?",
+      "evidence": [
+        {
+          "document": "Monthly releases",
+          "quote": "Release Day (Third Thursday)"
+        },
+        {
+          "document": "Deployments and Releases",
+          "quote": "are scheduled twice a month"
+        }
+      ],
+      "referenceAnswer": "Monthly releases on the third Thursday; planned patch releases twice a month.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "multi_hop",
+      "question": "If my laptop is stolen, who do I contact, and is customer data I downloaded allowed to stay on it?",
+      "evidence": [
+        {
+          "document": "GitLab Internal Acceptable Use Policy",
+          "quote": "GitLab provides a `panic@gitlab.com` email address"
+        },
+        {
+          "document": "GitLab Internal Acceptable Use Policy",
+          "quote": "Customer data must be promptly deleted immediately upon resolution of the support case"
+        },
+        {
+          "document": "GitLab Data Classification Standard",
+          "quote": "Restricted and must remain confidential. This is GitLab's most sensitive data"
+        }
+      ],
+      "referenceAnswer": "Email panic@gitlab.com; customer data must be deleted as soon as the support case is resolved, as it is sensitive data.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "follow_up",
+      "question": "What about API keys?",
+      "history": [
+        {
+          "role": "user",
+          "content": "How often must service account credentials be rotated?"
+        },
+        {
+          "role": "assistant",
+          "content": "Every 365 days."
+        }
+      ],
+      "evidence": [
+        {
+          "document": "Security Requirements for Development and Deployment",
+          "quote": "Non-MFA user account credentials (for example, API keys) MUST be rotated every 90 days."
+        }
+      ],
+      "referenceAnswer": "Non-MFA credentials such as API keys every 90 days.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "follow_up",
+      "question": "Who approves exceptions?",
+      "history": [
+        {
+          "role": "user",
+          "content": "When is a Feature Change Lock enacted?"
+        },
+        {
+          "role": "assistant",
+          "content": "For all S1 and S2 severity incidents."
+        }
+      ],
+      "evidence": [
+        {
+          "document": "Engineering",
+          "quote": "All exceptions must be approved by a VP of Engineering."
+        }
+      ],
+      "referenceAnswer": "A VP of Engineering.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "What is GitLab's mission?",
+      "evidence": [
+        {
+          "document": "GitLab Mission",
+          "quote": "Unlock every team to ship trusted software at the speed of imagination."
+        }
+      ],
+      "referenceAnswer": "To unlock every team to ship trusted software at the speed of imagination.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "factual",
+      "question": "When did GitLab become a public company?",
+      "evidence": [
+        {
+          "document": "History of GitLab",
+          "quote": "On October 14, 2021, GitLab Inc. [became a publicly traded company]"
+        }
+      ],
+      "referenceAnswer": "On October 14, 2021, on the Nasdaq Global Market (GTLB).",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "factual",
+      "question": "When did GitLab first reach non-GAAP operating profit?",
+      "evidence": [
+        {
+          "document": "History of GitLab",
+          "quote": "In the Third Quarter of Fiscal Year 2024, GitLab achieved non-GAAP operating profits for the first time."
+        }
+      ],
+      "referenceAnswer": "In the third quarter of fiscal year 2024.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "What is GitLab's strategy for the next 3 years?",
+      "evidence": [
+        {
+          "document": "Cadence",
+          "quote": "Our strategy is to be the leading **DevSecOps Platform**"
+        }
+      ],
+      "referenceAnswer": "To be the leading DevSecOps Platform.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "Are People KPIs public?",
+      "evidence": [
+        {
+          "document": "KPIs",
+          "quote": "People KPIs are [Not Public]"
+        }
+      ],
+      "referenceAnswer": "No, People KPIs are not public; they are in the internal KPIs dashboard.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "Why did GitLab start Family and Friends Days?",
+      "evidence": [
+        {
+          "document": "Family and Friends Day",
+          "quote": "We started our Family & Friends day benefit in early 2020 to help team members cope with the COVID-19 pandemic."
+        }
+      ],
+      "referenceAnswer": "In early 2020, to help team members cope with the COVID-19 pandemic.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "What should I do if a Family and Friends Day falls on a public holiday?",
+      "evidence": [
+        {
+          "document": "Family and Friends Day",
+          "quote": "In countries where a Family & Friends day falls on a public holiday, team members are encouraged to [utilize their public holiday on another day]"
+        }
+      ],
+      "referenceAnswer": "Take the public holiday on another day.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "What is GitLab's stance on bureaucracy?",
+      "evidence": [
+        {
+          "document": "Operating Principles",
+          "quote": "We have zero tolerance for unnecessary bureaucracy"
+        }
+      ],
+      "referenceAnswer": "Zero tolerance for unnecessary bureaucracy.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How soon should a decision from a sync meeting be written down?",
+      "evidence": [
+        {
+          "document": "Sync vs. Async Culture",
+          "quote": "Capture the decision and owners in writing within 24 hours"
+        }
+      ],
+      "referenceAnswer": "Within 24 hours, in the relevant issue or doc.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How long should the debrief after a Reverse AMA be?",
+      "evidence": [
+        {
+          "document": "Ask Me Anything",
+          "quote": "a 15-30 minutes debrief meeting should be scheduled immediately following"
+        }
+      ],
+      "referenceAnswer": "15–30 minutes, scheduled right after.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "What is the maximum monthly expense reimbursement?",
+      "evidence": [
+        {
+          "document": "Global Travel and Expense Policy",
+          "quote": "The maximum monthly limit to be reimbursed is $10K USD (or local currency equivalent)."
+        }
+      ],
+      "referenceAnswer": "$10K USD (or local equivalent); beyond that A/P must approve in Navan.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "factual",
+      "question": "Up to what amount can a single item be expensed in Navan?",
+      "evidence": [
+        {
+          "document": "Global Travel and Expense Policy",
+          "quote": "Expense claims for a single item up to $5,000 can be expensed via Navan."
+        }
+      ],
+      "referenceAnswer": "Up to $5,000; above that goes through procurement in Zip.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How must business flights be booked?",
+      "evidence": [
+        {
+          "document": "Global Travel and Expense Policy",
+          "quote": "All business related flights need to be booked through Navan"
+        }
+      ],
+      "referenceAnswer": "Through Navan, paid with the GitLab travel card.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How fast does Accounts Payable review expense reports?",
+      "evidence": [
+        {
+          "document": "Global Travel and Expense Policy",
+          "quote": "within 7 working days from the date submitted"
+        }
+      ],
+      "referenceAnswer": "Within 7 working days of submission.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "Should I tell my manager before booking a business trip?",
+      "evidence": [
+        {
+          "document": "Global Travel and Expense Policy",
+          "quote": "Team Members are also expected to inform their direct manager of all business trip plans prior to booking"
+        }
+      ],
+      "referenceAnswer": "Yes, before booking, so it fits the departmental budget.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "Will an expense from four months ago be reimbursed?",
+      "evidence": [
+        {
+          "document": "Spending Company Money",
+          "quote": "expense claims over 90 days from purchase date will not be reimbursed unless approved by your Manager"
+        }
+      ],
+      "referenceAnswer": "Not unless your manager approves; claims over 90 days old aren't reimbursed.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "factual",
+      "question": "What is International SOS's assistance phone number?",
+      "evidence": [
+        {
+          "document": "Travel Safety and Security",
+          "quote": "International SOS 24/7 Assistance:* +1 215 942 8226"
+        }
+      ],
+      "referenceAnswer": "+1 215 942 8226, 24/7.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "How long can a trip be and still be covered by business travel insurance?",
+      "evidence": [
+        {
+          "document": "Travel Safety and Security",
+          "quote": "Covered for trips less than 180 days"
+        }
+      ],
+      "referenceAnswer": "Trips of less than 180 days.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "factual",
+      "question": "What is the medical expense limit of the travel insurance?",
+      "evidence": [
+        {
+          "document": "Travel Safety and Security",
+          "quote": "Up to $250,000 per occurrence"
+        }
+      ],
+      "referenceAnswer": "Up to $250,000 per occurrence.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "multi_hop",
+      "question": "What's the maximum monthly expense reimbursement and the deadline for filing a claim?",
+      "evidence": [
+        {
+          "document": "Global Travel and Expense Policy",
+          "quote": "The maximum monthly limit to be reimbursed is $10K USD (or local currency equivalent)."
+        },
+        {
+          "document": "Spending Company Money",
+          "quote": "expense claims over 90 days from purchase date will not be reimbursed unless approved by your Manager"
+        }
+      ],
+      "referenceAnswer": "Up to $10K USD a month; claims older than 90 days need manager approval.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "multi_hop",
+      "question": "I'm travelling for business for 7 months: is the trip insured, and must I update my Workday address?",
+      "evidence": [
+        {
+          "document": "Travel Safety and Security",
+          "quote": "Covered for trips less than 180 days"
+        },
+        {
+          "document": "Relocation",
+          "quote": "If you plan on staying in a location for more than 6 months in a single calendar year"
+        }
+      ],
+      "referenceAnswer": "No: insurance covers trips under 180 days, and more than 6 months in one location makes it your residence, so it must be updated.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "multi_hop",
+      "question": "How long is parental leave, and why does GitLab have Family and Friends Days that can extend it?",
+      "evidence": [
+        {
+          "document": "Leave Types",
+          "quote": "GitLab provides 16 weeks of paid Parental Leave"
+        },
+        {
+          "document": "Leave Types",
+          "quote": "your parental leave will be extended by 4 days"
+        },
+        {
+          "document": "Family and Friends Day",
+          "quote": "We started our Family & Friends day benefit in early 2020 to help team members cope with the COVID-19 pandemic."
+        }
+      ],
+      "referenceAnswer": "16 weeks, extended by 4 days if it covers the 4 Family and Friends Days, which started in 2020 to help with the COVID-19 pandemic.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "follow_up",
+      "question": "And above that amount?",
+      "history": [
+        {
+          "role": "user",
+          "content": "Up to what amount can a single item be expensed in Navan?"
+        },
+        {
+          "role": "assistant",
+          "content": "Up to $5,000."
+        }
+      ],
+      "evidence": [
+        {
+          "document": "Global Travel and Expense Policy",
+          "quote": ">$5,000 needs to go through the procurement process in Zip."
+        }
+      ],
+      "referenceAnswer": "It goes through the procurement process in Zip.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "follow_up",
+      "question": "Is there a phone number for emergencies?",
+      "history": [
+        {
+          "role": "user",
+          "content": "Who provides travel assistance when I travel for GitLab?"
+        },
+        {
+          "role": "assistant",
+          "content": "International SOS provides 24/7 assistance."
+        }
+      ],
+      "evidence": [
+        {
+          "document": "Travel Safety and Security",
+          "quote": "International SOS 24/7 Assistance:* +1 215 942 8226"
+        }
+      ],
+      "referenceAnswer": "Yes: International SOS, +1 215 942 8226, 24/7.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "follow_up",
+      "question": "And what about emergency medical benefits?",
+      "history": [
+        {
+          "role": "user",
+          "content": "What is the medical expense limit of the travel insurance?"
+        },
+        {
+          "role": "assistant",
+          "content": "Up to $250,000 per occurrence."
+        }
+      ],
+      "evidence": [
+        {
+          "document": "Travel Safety and Security",
+          "quote": "| Emergency Medical Benefits | Up to $10,000 |"
+        }
+      ],
+      "referenceAnswer": "Up to $10,000.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "follow_up",
+      "question": "When was that?",
+      "history": [
+        {
+          "role": "user",
+          "content": "What major milestone happened for GitLab in 2021?"
+        },
+        {
+          "role": "assistant",
+          "content": "GitLab became a publicly traded company on the Nasdaq."
+        }
+      ],
+      "evidence": [
+        {
+          "document": "History of GitLab",
+          "quote": "On October 14, 2021, GitLab Inc. [became a publicly traded company]"
+        }
+      ],
+      "referenceAnswer": "On October 14, 2021.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "unanswerable",
+      "question": "Does GitLab offer a paid sabbatical after five years of service?",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "unanswerable",
+      "question": "Does GitLab provide pet insurance as a benefit?",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "unanswerable",
+      "question": "What is the Wi-Fi password for the office?",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "unanswerable",
+      "question": "What date is the company Christmas party this year?",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "unanswerable",
+      "question": "What is GitLab's revenue target for 2030?",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "unanswerable",
+      "question": "How much is GitLab's CEO paid?",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "unanswerable",
+      "question": "How big is the signing bonus for new engineers?",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "unanswerable",
+      "question": "Do team members get a discount on GitLab Ultimate for personal projects?",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "unanswerable",
+      "question": "Is GitLab moving to a four-day work week?",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "unanswerable",
+      "question": "What premium does GitLab pay for night shifts?",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "unanswerable",
+      "question": "What dividend does GitLab pay its shareholders?",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "unanswerable",
+      "question": "Does GitLab match employee donations to charity?",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "unanswerable",
+      "question": "How many parking spaces are there at the San Francisco office?",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "unanswerable",
+      "question": "What is the dress code for the Amsterdam office?",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "unanswerable",
+      "question": "Which team won the internal hackathon last year?",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "restricted",
+      "question": "What compensation increase do Indian team members get in the FY27 review?",
+      "evidence": [
+        {
+          "document": "Annual Compensation Review Cycle",
+          "quote": "except for India which is funded at 7%"
+        }
+      ],
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "restricted",
+      "question": "How long do I have to report a probation period ending as a manager?",
+      "evidence": [
+        {
+          "document": "Contracts, Background Screenings, Probation Periods & PIAA (Proprietary Information and Assignment Agreement)",
+          "quote": "28 days prior to the end of their direct reports' Probation Period"
+        }
+      ],
+      "askAs": {
+        "groups": ["Engineering"]
+      },
+      "smoke": true
+    },
+    {
+      "type": "multi_hop",
+      "question": "How many paid sick days do I get, and when does a sick absence become a leave of absence?",
+      "evidence": [
+        {
+          "document": "Time Off Types",
+          "quote": "Each GitLab team member may use up to 25 paid sick days, available from their first day of work."
+        },
+        {
+          "document": "Leave Types",
+          "quote": "Sick absences that are 6 days or longer are considered a leave of absence."
+        }
+      ],
+      "referenceAnswer": "Up to 25 paid sick days; an absence of 6 days or more is a leave of absence.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "multi_hop",
+      "question": "What is the minimum password length, and is 2FA mandatory?",
+      "evidence": [
+        {
+          "document": "GitLab Password Standards",
+          "quote": "Minimum Length = 12 characters"
+        },
+        {
+          "document": "GitLab Password Guidelines",
+          "quote": "the usage of 2FA is mandatory for all GitLab team members"
+        }
+      ],
+      "referenceAnswer": "At least 12 characters, and 2FA is mandatory for all team members.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "multi_hop",
+      "question": "Who should a new hire's onboarding buddy be, and when does the onboarding issue close itself?",
+      "evidence": [
+        {
+          "document": "GitLab Onboarding Buddies",
+          "quote": "has been at GitLab longer than 3 months"
+        },
+        {
+          "document": "GitLab Onboarding",
+          "quote": "The employment bot will automatically close any onboarding issues still open after 60 days."
+        }
+      ],
+      "referenceAnswer": "Someone at GitLab for more than 3 months; issues still open after 60 days are closed by the employment bot.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "multi_hop",
+      "question": "How long is the recruiter screening call, how many references are requested, and how fast are referrals reviewed?",
+      "evidence": [
+        {
+          "document": "Candidate Handbook Page",
+          "quote": "Calls can last anywhere between 30 and 40 minutes"
+        },
+        {
+          "document": "Candidate Handbook Page",
+          "quote": "Three references will be requested and at least one needs to be a past manager."
+        },
+        {
+          "document": "Referral Program and Process",
+          "quote": "You can expect Referrals to be reviewed by the Hiring Team within **5 business days** of their submission."
+        }
+      ],
+      "referenceAnswer": "The screening call lasts 30–40 minutes, three references are requested (one a past manager), and referrals are reviewed within 5 business days.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "multi_hop",
+      "question": "What does travel insurance cover for medical expenses, what number do I call for help abroad, and how must I book flights?",
+      "evidence": [
+        {
+          "document": "Travel Safety and Security",
+          "quote": "Up to $250,000 per occurrence"
+        },
+        {
+          "document": "Travel Safety and Security",
+          "quote": "International SOS 24/7 Assistance:* +1 215 942 8226"
+        },
+        {
+          "document": "Global Travel and Expense Policy",
+          "quote": "All business related flights need to be booked through Navan"
+        }
+      ],
+      "referenceAnswer": "Medical expenses are covered up to $250,000 per occurrence; International SOS is +1 215 942 8226; flights are booked through Navan.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "multi_hop",
+      "question": "What is the interim bonus for someone on base salary, and how long should an interim period last?",
+      "evidence": [
+        {
+          "document": "Incentives at GitLab",
+          "quote": "your bonus will be an additional 10% of your salary for the duration of the interim role period"
+        },
+        {
+          "document": "Promotions and Transfers",
+          "quote": "the interim period should last no *less* than 30 days, and no *more* than 4 months"
+        }
+      ],
+      "referenceAnswer": "An extra 10% of salary for the interim period, which should last 30 days to 4 months.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "follow_up",
+      "question": "How much notice do I need to give?",
+      "history": [
+        {
+          "role": "user",
+          "content": "Is there a limit on how much PTO I can take?"
+        },
+        {
+          "role": "assistant",
+          "content": "No specific limit, but more than 25 consecutive calendar days needs special permission."
+        }
+      ],
+      "evidence": [
+        {
+          "document": "Time Off Types",
+          "quote": "at least twice as many days as your planned time off"
+        }
+      ],
+      "referenceAnswer": "At least twice as many days as the planned time off.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "follow_up",
+      "question": "And if I'm off for longer than that?",
+      "history": [
+        {
+          "role": "user",
+          "content": "Do I need a sick note for a three-day illness?"
+        },
+        {
+          "role": "assistant",
+          "content": "No, not for absences under 6 consecutive days."
+        }
+      ],
+      "evidence": [
+        {
+          "document": "Time Off Types",
+          "quote": "Sick absences that are 6 days or longer are considered a **leave of absence**."
+        }
+      ],
+      "referenceAnswer": "6 days or more is a leave of absence, handled with the Absence Management team.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "follow_up",
+      "question": "What about the dental cover?",
+      "history": [
+        {
+          "role": "user",
+          "content": "Does GitLab cover private medical insurance in the UK?"
+        },
+        {
+          "role": "assistant",
+          "content": "Yes, 100% of the team member's AXA PPP membership."
+        }
+      ],
+      "evidence": [
+        {
+          "document": "GitLab LTD (UK) Benefits",
+          "quote": "Dental coverage: £400 per year (80% reimbursement)"
+        }
+      ],
+      "referenceAnswer": "£400 per year at 80% reimbursement.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": true
+    },
+    {
+      "type": "follow_up",
+      "question": "And how long does Total Rewards recommend for the interim period?",
+      "history": [
+        {
+          "role": "user",
+          "content": "How is an interim bonus calculated?"
+        },
+        {
+          "role": "assistant",
+          "content": "An extra 10% of base salary for the interim period."
+        }
+      ],
+      "evidence": [
+        {
+          "document": "Promotions and Transfers",
+          "quote": "the interim period should last no *less* than 30 days, and no *more* than 4 months"
+        }
+      ],
+      "referenceAnswer": "Between 30 days and 4 months.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "follow_up",
+      "question": "Who should I contact first?",
+      "history": [
+        {
+          "role": "user",
+          "content": "My laptop was stolen, what should I do?"
+        },
+        {
+          "role": "assistant",
+          "content": "Follow the lost or stolen procedure."
+        }
+      ],
+      "evidence": [
+        {
+          "document": "GitLab Internal Acceptable Use Policy",
+          "quote": "GitLab provides a `panic@gitlab.com` email address"
+        }
+      ],
+      "referenceAnswer": "Email panic@gitlab.com.",
+      "askAs": {
+        "groups": []
+      },
+      "smoke": false
+    },
+    {
+      "type": "follow_up",
+      "question": "And for Engineering roles specifically?",
+      "history": [
+        {
+          "role": "user",
+          "content": "How long must I be in my current role before applying internally?"
+        },
+        {
+          "role": "assistant",
+          "content": "6 months in your current role."
+        }
+      ],
+      "evidence": [
+        {
+          "document": "Engineering Career Development",
+          "quote": "must be open for a minimum of 5 days before any offer"
+        }
+      ],
+      "referenceAnswer": "New engineering roles must be open at least 5 days before any offer.",
+      "askAs": {
+        "groups": ["HR"]
+      },
+      "smoke": false
+    }
+  ]
+}

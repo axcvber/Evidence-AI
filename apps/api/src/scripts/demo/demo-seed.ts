@@ -8,6 +8,7 @@ import {
   withTenantContext,
 } from '@evidence/db';
 import type { CorpusSharing } from '@evidence/evals';
+import type { EvalSetFile } from '@evidence/shared';
 import { DocumentSharing, DocumentStatus, inProgressStatuses } from '@evidence/shared';
 import { HttpStatus } from '@nestjs/common';
 import { Queue } from 'bullmq';
@@ -17,6 +18,7 @@ import type { Actor } from '../../documents/actor.js';
 import { CollectionsService } from '../../documents/collections.service.js';
 import { DocumentQueriesService } from '../../documents/document-queries.service.js';
 import { DocumentsService } from '../../documents/documents.service.js';
+import { EvalsService } from '../../evals/evals.service.js';
 import { GroupsService } from '../../groups/groups.service.js';
 import { ObjectStorage } from '../../storage/object-storage.js';
 import { runInTenantTransaction } from '../../tenancy/run-in-tenant-transaction.js';
@@ -72,6 +74,8 @@ export interface DemoSeedResult {
   counts: Record<FileOutcome, number>;
   /** Files left alone, and why. */
   skipped: { title: string; reason: string }[];
+  /** The eval set: imported, already there (left as it is), or none given. */
+  evalSet: 'added' | 'exists' | null;
 }
 
 interface ExistingDocument {
@@ -89,7 +93,13 @@ export async function seedDemo(
   {
     config = DEMO_CONFIG,
     onFile,
-  }: { config?: DemoConfig; onFile?: (done: number, total: number) => void } = {},
+    evalSet,
+  }: {
+    config?: DemoConfig;
+    onFile?: (done: number, total: number) => void;
+    /** Imported once: an existing set with its name is left as it is. */
+    evalSet?: EvalSetFile;
+  } = {},
 ): Promise<DemoSeedResult> {
   const { people } = config;
   const userIds = {
@@ -179,7 +189,15 @@ export async function seedDemo(
     }
     onFile?.(++done, files.length);
   }
-  return { tenantId, userIds, counts, skipped };
+  const evalSetOutcome = evalSet
+    ? await as(admin, async () => {
+        const evals = new EvalsService(tenantDb);
+        if (await evals.findSetByName(evalSet.name)) return 'exists' as const;
+        await evals.importSet(admin, evalSet);
+        return 'added' as const;
+      })
+    : null;
+  return { tenantId, userIds, counts, skipped, evalSet: evalSetOutcome };
 }
 
 async function seedFile(

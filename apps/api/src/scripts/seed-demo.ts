@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { createDb } from '@evidence/db';
-import { CORPUS, CORPUS_SOURCE, fetchCorpus } from '@evidence/evals';
+import { CORPUS, CORPUS_SOURCE, fetchCorpus, handbookEvalSet } from '@evidence/evals';
 import {
   DOCUMENT_ACL_QUEUE,
   INGEST_JOB_OPTIONS,
@@ -111,6 +111,7 @@ async function main(): Promise<void> {
       })),
       password,
       {
+        evalSet: handbookEvalSet(),
         onFile: (done, total) =>
           process.stdout.write(`\r  uploaded ${String(done)}/${String(total)}`),
       },
@@ -123,6 +124,11 @@ async function main(): Promise<void> {
         `${String(counts.skipped)} skipped`,
     );
     for (const { title, reason } of result.skipped) console.log(`  skipped "${title}": ${reason}`);
+    console.log(
+      result.evalSet === 'added'
+        ? 'Eval set imported'
+        : 'Eval set already there (DELETE /api/eval-sets/:id to import it again)',
+    );
 
     console.log(
       `\nDemo workspace "${DEMO_WORKSPACE.name}" at ${env.BETTER_AUTH_URL}${ROUTES.LOGIN}`,

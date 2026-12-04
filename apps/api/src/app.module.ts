@@ -11,6 +11,7 @@ import type { ChatProvider } from '@evidence/shared';
 import { usageLimitsFromEnv } from '@evidence/shared';
 import { BeforeApplicationShutdown, DynamicModule, Module } from '@nestjs/common';
 import { AuditModule } from './audit/audit.module.js';
+import { EvalsModule } from './evals/evals.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { ChatModule } from './chat/chat.module.js';
 import { ContractsModule } from './contracts/contracts.module.js';
@@ -140,6 +141,7 @@ export class AppModule {
         GroupsModule,
         DocumentsModule,
         AuditModule,
+        EvalsModule,
         SearchModule.forRoot({
           openAiApiKey: env.OPENAI_API_KEY,
           fake: env.EMBEDDINGS_PROVIDER === 'fake',

@@ -8,6 +8,7 @@ import {
   readableDocuments,
   withTenantContext,
 } from '@evidence/db';
+import { handbookEvalSet } from '@evidence/evals';
 import { Queue } from 'bullmq';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -68,7 +69,9 @@ const paging: DemoFile = {
 };
 const corpus = [leave, salaries, paging];
 
-const seed = (files: DemoFile[] = corpus) => seedDemo(deps, files, PASSWORD, { config });
+// The real handbook eval set: it must import into a workspace with the demo groups.
+const evalSet = handbookEvalSet();
+const seed = (files: DemoFile[] = corpus) => seedDemo(deps, files, PASSWORD, { config, evalSet });
 
 async function count(query: ReturnType<typeof sql>): Promise<number> {
   const { rows } = await owner.db.execute<{ n: number }>(query);
@@ -135,6 +138,10 @@ describe('the demo seed', () => {
     tenantId = result.tenantId;
 
     expect(result.counts).toMatchObject({ added: 3, unchanged: 0, skipped: 0 });
+    expect(result.evalSet).toBe('added');
+    expect(
+      await count(sql`select count(*)::int as n from eval_cases where tenant_id = ${tenantId}`),
+    ).toBe(evalSet.cases.length);
     const { rows: members } = await owner.db.execute<{ email: string; role: string }>(sql`
       select u.email, m.role from memberships m join users u on u.id = m.user_id
       where m.tenant_id = ${tenantId} order by u.email`);
@@ -172,6 +179,10 @@ describe('the demo seed', () => {
     const result = await seed();
 
     expect(result.counts).toMatchObject({ added: 0, unchanged: 3, 'new-version': 0 });
+    expect(result.evalSet).toBe('exists');
+    expect(
+      await count(sql`select count(*)::int as n from eval_sets where tenant_id = ${tenantId}`),
+    ).toBe(1);
     expect(
       await count(
         sql`select count(*)::int as n from document_versions where tenant_id = ${tenantId}`,

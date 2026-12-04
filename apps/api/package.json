@@ -10,6 +10,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:leakage": "vitest run test/leakage.int.test.ts",
     "seed:dev": "nest build && node --env-file-if-exists=.env dist/scripts/seed-dev.js",
     "seed:demo": "nest build && node --env-file-if-exists=.env dist/scripts/seed-demo.js"
   },

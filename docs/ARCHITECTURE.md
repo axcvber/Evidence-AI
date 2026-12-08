@@ -147,8 +147,10 @@ The app has 16 screens in five areas. A public demo workspace with sample docume
 | Account | Invitations | /invitations | Accept or decline invitations sent to your email | Signed-in users |
 | Admin | Access | /w/\[ws\]/settings/access | What your role can do; for admins, the audit log of sharing and group changes | All roles (audit log: Admin+) |
 | Admin | Usage and costs | /w/\[ws\]/settings/usage | Questions, tokens, cost, p95 latency, top unanswered questions | Admin+ |
-| Quality | Evals | /w/\[ws\]/evals | Datasets, runs, metric trends, run comparison | Admin+ |
-| Quality | Eval run detail | /w/\[ws\]/evals/runs/\[id\] | Per-question results, retrieved vs expected chunks, judge reasoning | Admin+ |
+| Quality | Evals | /w/\[ws\]/evals | Runs tab: metric trends per set (recall@10, MRR, faithfulness, correctness, abstention; setup changes and leaks marked), runs list with progress, start a run, pick two to compare. Datasets tab: sets with counts per type, import/export JSON, delete | Admin+ |
+| Quality | Eval run detail | /w/\[ws\]/evals/runs/\[id\] | Config and index, metrics per type, per-question results: expected evidence (found at rank N / not retrieved) vs retrieved passages, answer, reference, judge reasoning; filters by type and outcome | Admin+ |
+| Quality | Compare runs | /w/\[ws\]/evals/compare?base=&target= | Setups side by side, metric deltas (better/worse in words), cases improved, regressed and unchanged, linked to both runs | Admin+ |
+| Quality | Eval set | /w/\[ws\]/evals/sets/\[id\] | The set's cases: question, history, evidence, reference answer, who asks | Admin+ |
 
 ## End-to-end flows
 

@@ -9,3 +9,4 @@ export * from './metrics/aggregate.js';
 export * from './metrics/evidence.js';
 export * from './metrics/scores.js';
 export * from './runner/run-eval.js';
+export * from './metrics/compare.js';

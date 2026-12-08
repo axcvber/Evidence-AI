@@ -12,18 +12,6 @@ const minRole = (name: DevMockName): WorkspaceRole =>
 
 type Response<N extends DevMockName> = EndpointResponse<(typeof devMocks)[N]>;
 
-const evalRuns: Response<'listEvalRuns'>['items'] = [
-  { name: 'Baseline: vector only', recallAt10: 0.71 },
-  { name: 'Hybrid search', recallAt10: 0.82 },
-  { name: 'Hybrid + rerank', recallAt10: 0.89 },
-].map((run, i) => ({
-  id: `00000000-0000-4000-8000-0000000e7a1${i}`,
-  name: run.name,
-  status: 'completed',
-  recallAt10: run.recallAt10,
-  startedAt: new Date(Date.UTC(2026, 9, 10 + i)).toISOString(),
-}));
-
 /**
  * Canned stand-ins for features from later phases, protected by the real @Roles so each role's
  * pages can be tried now. Only registered outside production (see DEV_MOCKS_ENABLED).
@@ -46,24 +34,6 @@ export class DevMocksController {
     @Input() { body }: ValidatedInput<typeof devMocks.createGroup>,
   ): Response<'createGroup'> {
     return { id: crypto.randomUUID(), name: body.name };
-  }
-
-  @Endpoint(devMocks.listEvalRuns)
-  @Roles(minRole('listEvalRuns'))
-  listEvalRuns(): Response<'listEvalRuns'> {
-    return { items: evalRuns };
-  }
-
-  @Endpoint(devMocks.startEvalRun)
-  @Roles(minRole('startEvalRun'))
-  startEvalRun(): Response<'startEvalRun'> {
-    return {
-      id: crypto.randomUUID(),
-      name: 'Manual run',
-      status: 'running',
-      recallAt10: null,
-      startedAt: new Date().toISOString(),
-    };
   }
 
   @Endpoint(devMocks.usage)

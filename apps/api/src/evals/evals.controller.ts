@@ -59,6 +59,18 @@ export class EvalsController {
     return this.runs.listRuns(query);
   }
 
+  // Before getRun: `/eval-runs/compare` would otherwise match `/eval-runs/:evalRunId`.
+  @Endpoint(evalEndpoints.compareRuns)
+  compareRuns(@Input() { query }: Input<'compareRuns'>): Promise<Response<'compareRuns'>> {
+    return this.runs.compareRuns(query.base, query.target);
+  }
+
+  @Endpoint(evalEndpoints.deleteRun)
+  async deleteRun(@Input() { params }: Input<'deleteRun'>): Promise<Response<'deleteRun'>> {
+    await this.runs.deleteRun(params.evalRunId);
+    return { deleted: true };
+  }
+
   @Endpoint(evalEndpoints.getRun)
   getRun(@Input() { params }: Input<'getRun'>): Promise<Response<'getRun'>> {
     return this.runs.getRun(params.evalRunId);

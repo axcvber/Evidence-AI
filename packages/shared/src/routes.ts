@@ -31,6 +31,10 @@ export const ROUTES = {
       DOCUMENTS: `${root}/documents`,
       DOCUMENT: (documentId: string) => `${root}/documents/${encodeURIComponent(documentId)}`,
       EVALS: `${root}/evals`,
+      EVAL_RUN: (runId: string) => `${root}/evals/runs/${encodeURIComponent(runId)}`,
+      EVAL_SET: (setId: string) => `${root}/evals/sets/${encodeURIComponent(setId)}`,
+      /** With `?base=<run>&target=<run>` (withQuery). */
+      EVAL_COMPARE: `${root}/evals/compare`,
       SETTINGS: {
         WORKSPACE: `${root}/settings/workspace`,
         MEMBERS: `${root}/settings/members`,

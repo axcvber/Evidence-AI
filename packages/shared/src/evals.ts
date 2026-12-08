@@ -194,3 +194,13 @@ export const evalRetrievedSchema = z.object({
   excerpt: z.string(),
 });
 export type EvalRetrieved = z.output<typeof evalRetrievedSchema>;
+
+/** How a case changed between two runs of its set (packages/evals compareCase). */
+export const evalCaseChanges = [
+  'improved',
+  'regressed',
+  'same',
+  'only_base',
+  'only_target',
+] as const;
+export type EvalCaseChange = (typeof evalCaseChanges)[number];

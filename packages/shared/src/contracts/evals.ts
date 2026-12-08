@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import {
+  evalCaseChanges,
   evalCaseFieldsSchema,
+  evalEvidenceSchema,
+  evalHistoryMessageSchema,
   evalCaseScoresSchema,
   evalCaseTypeSchema,
   evalRetrievedSchema,
@@ -64,6 +67,10 @@ export const evalResultSchema = z.object({
   position: z.number().int().min(0),
   type: evalCaseTypeSchema,
   question: z.string(),
+  /** The case as written, for expected vs retrieved. */
+  history: z.array(evalHistoryMessageSchema),
+  evidence: z.array(evalEvidenceSchema),
+  referenceAnswer: z.string().nullable(),
   answer: z.string().nullable(),
   answerStatus: z.string().nullable(),
   scores: evalCaseScoresSchema,
@@ -76,6 +83,32 @@ export const evalResultSchema = z.object({
   error: z.string().nullable(),
 });
 export type EvalResult = z.output<typeof evalResultSchema>;
+
+const compareSide = z.object({
+  /** The case's outcome score, 0–1 (null: nothing to score). */
+  outcome: z.number().nullable(),
+  scores: evalCaseScoresSchema,
+  answerStatus: z.string().nullable(),
+  failed: z.boolean(),
+});
+
+export const evalComparisonSchema = z.object({
+  base: evalRunSchema,
+  target: evalRunSchema,
+  counts: z.record(z.enum(evalCaseChanges), z.number().int().min(0)),
+  cases: z.array(
+    z.object({
+      caseId: z.uuid(),
+      position: z.number().int().min(0),
+      type: evalCaseTypeSchema,
+      question: z.string(),
+      change: z.enum(evalCaseChanges),
+      base: compareSide.nullable(),
+      target: compareSide.nullable(),
+    }),
+  ),
+});
+export type EvalComparison = z.output<typeof evalComparisonSchema>;
 
 export const evalEndpoints = {
   listSets: defineEndpoint({
@@ -123,6 +156,20 @@ export const evalEndpoints = {
     summary: 'Eval runs, newest first',
     query: cursorQuerySchema.extend({ evalSetId: z.uuid().optional() }),
     response: cursorPageSchema(evalRunSchema),
+  }),
+  compareRuns: defineEndpoint({
+    method: 'GET',
+    path: '/eval-runs/compare',
+    summary: 'Compare two runs of a set, case by case (improved, regressed, same)',
+    query: z.object({ base: z.uuid(), target: z.uuid() }),
+    response: evalComparisonSchema,
+  }),
+  deleteRun: defineEndpoint({
+    method: 'DELETE',
+    path: '/eval-runs/:evalRunId',
+    summary: 'Delete a finished eval run and its results',
+    params: evalRunParams,
+    response: z.object({ deleted: z.literal(true) }),
   }),
   getRun: defineEndpoint({
     method: 'GET',

@@ -2,19 +2,9 @@ import { z } from 'zod';
 import { Capability } from '../capabilities.js';
 import { defineEndpoint, EndpointDefinition } from './define.js';
 
-// Stand-ins for features that arrive in later phases (evals, usage),
+// Stand-ins for features that arrive in later phases (usage),
 // so every role's pages can be exercised now. The API only registers them outside production,
 // and each one is protected by the real @Roles for its capability. Responses are canned.
-
-const mockEvalRun = z.object({
-  id: z.uuid(),
-  name: z.string(),
-  status: z.enum(['completed', 'running']),
-  recallAt10: z.number().min(0).max(1).nullable(),
-  startedAt: z.iso.datetime(),
-});
-
-export type MockEvalRun = z.output<typeof mockEvalRun>;
 
 export const devMocks = {
   inviteMember: defineEndpoint({
@@ -30,19 +20,6 @@ export const devMocks = {
     summary: '[mock] Create a group',
     body: z.object({ name: z.string().trim().min(1).max(100) }),
     response: z.object({ id: z.uuid(), name: z.string() }),
-    status: 201,
-  }),
-  listEvalRuns: defineEndpoint({
-    method: 'GET',
-    path: '/dev-mocks/evals/runs',
-    summary: '[mock] List evaluation runs',
-    response: z.object({ items: z.array(mockEvalRun) }),
-  }),
-  startEvalRun: defineEndpoint({
-    method: 'POST',
-    path: '/dev-mocks/evals/runs',
-    summary: '[mock] Start an evaluation run',
-    response: mockEvalRun,
     status: 201,
   }),
   usage: defineEndpoint({
@@ -70,8 +47,6 @@ export type DevMockName = keyof typeof devMocks;
 export const devMockCapabilities: Record<DevMockName, Capability> = {
   inviteMember: 'members.invite',
   createGroup: 'groups.manage',
-  listEvalRuns: 'evals.run',
-  startEvalRun: 'evals.run',
   usage: 'usage.view',
   deleteWorkspace: 'workspace.delete',
 };

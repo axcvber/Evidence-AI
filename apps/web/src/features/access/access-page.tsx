@@ -28,7 +28,6 @@ import { callEndpoint } from '@/lib/api/call-endpoint';
 const samples: Partial<Record<Capability, { mock: DevMockName; input: object }>> = {
   'members.invite': { mock: 'inviteMember', input: { body: { email: 'someone@example.test' } } },
   'groups.manage': { mock: 'createGroup', input: { body: { name: 'HR' } } },
-  'evals.run': { mock: 'startEvalRun', input: {} },
   'usage.view': { mock: 'usage', input: {} },
   'workspace.delete': { mock: 'deleteWorkspace', input: {} },
 };

@@ -79,6 +79,17 @@ describe('answerBlocks', () => {
     ]);
   });
 
+  it('gives a marker right after the stop, with no space, its sentence’s verdict', () => {
+    const answer = 'Leave is 16 weeks.[2] You can split it.[1]';
+    const citations = [
+      cite(answer, 'Leave is 16 weeks.', 2, 'supported'),
+      cite(answer, 'You can split it.', 1, 'unsupported'),
+    ];
+    expect(render(answerBlocks(answer, citations))).toEqual([
+      'p: Leave is 16 weeks.[2:supported] *You can split it.*^[1:unsupported]',
+    ]);
+  });
+
   it('reads lists, headings, bold, paragraphs and [1, 3]', () => {
     const answer =
       '### Options\nTwo **options**:\n- Take it at once [1]\n- Split it [1, 3]\n\n1. First\n2. Second\n\nAsk HR.';

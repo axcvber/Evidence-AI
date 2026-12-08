@@ -1,6 +1,13 @@
 import { createDb } from '@evidence/db';
 import { handbookEvalSet } from '@evidence/evals';
-import type { EvalCaseItem, EvalResult, EvalRun, EvalSet, EvalSetFile } from '@evidence/shared';
+import type {
+  EvalCaseItem,
+  EvalComparison,
+  EvalResult,
+  EvalRun,
+  EvalSet,
+  EvalSetFile,
+} from '@evidence/shared';
 import { evalSetFileSchema } from '@evidence/shared';
 import type { Queue } from 'bullmq';
 import { sql } from 'drizzle-orm';
@@ -296,6 +303,9 @@ describe('eval runs', () => {
         position: 0,
         type: 'factual',
         question: 'How long is parental leave?',
+        evidence: [{ document: 'Leave policy', quote: 'Parental leave lasts sixteen weeks.' }],
+        referenceAnswer: 'Sixteen weeks.',
+        history: [],
         answerStatus: 'answered',
         scores,
         citations: [{ n: 1, verdict: 'supported' }],
@@ -331,5 +341,103 @@ describe('eval runs', () => {
       ((await otherOwner.get('/api/eval-runs').expect(200)).body as { items: [] }).items,
     ).toEqual([]);
     await otherOwner.post(`/api/eval-sets/${setId}/runs`).send({}).expect(404);
+  });
+
+  describe('comparing and deleting', () => {
+    const scores = (overrides: object) => ({
+      recallAt5: null,
+      recallAt10: null,
+      mrr: null,
+      ndcgAt10: null,
+      faithfulness: null,
+      citationPrecision: null,
+      correctness: null,
+      abstained: null,
+      leaked: null,
+      firstTokenMs: null,
+      reranked: true,
+      rerankFailed: false,
+      ...overrides,
+    });
+
+    async function finishedRun(perCase: Record<number, object>): Promise<string> {
+      const run = (await start(admin.agent).expect(202)).body as EvalRun;
+      const { rows } = await owner.db.execute<{ id: string; position: number }>(
+        sql`select id, position from eval_cases where eval_set_id = ${setId} order by position`,
+      );
+      for (const row of rows) {
+        const caseScores = perCase[row.position];
+        if (!caseScores) continue;
+        await owner.db.execute(sql`
+          insert into eval_results (tenant_id, run_id, case_id, scores, answer_status)
+          values (${tenantId}, ${run.id}, ${row.id}, ${JSON.stringify(scores(caseScores))}::jsonb, 'answered')`);
+      }
+      await owner.db.execute(sql`update eval_runs set status = 'completed' where id = ${run.id}`);
+      return run.id;
+    }
+
+    it('classifies each case as improved, regressed or same', async () => {
+      const base = await finishedRun({
+        0: { correctness: 0.5, recallAt10: 1 },
+        3: { abstained: true },
+        4: { abstained: true, leaked: false },
+      });
+      const target = await finishedRun({
+        0: { correctness: 1, recallAt10: 1 },
+        3: { abstained: true },
+        4: { abstained: true, leaked: true },
+        1: { correctness: 1 },
+      });
+      const res = await admin.agent
+        .get(`/api/eval-runs/compare?base=${base}&target=${target}`)
+        .expect(200);
+      const comparison = res.body as EvalComparison;
+      expect(comparison.base.id).toBe(base);
+      expect(comparison.counts).toEqual({
+        improved: 1,
+        regressed: 1,
+        same: 1,
+        only_base: 0,
+        only_target: 1,
+      });
+      expect(comparison.cases.map((c) => [c.position, c.change])).toEqual([
+        [0, 'improved'],
+        [1, 'only_target'],
+        [3, 'same'],
+        [4, 'regressed'],
+      ]);
+      expect(comparison.cases[0]).toMatchObject({
+        base: { outcome: 0.5, failed: false },
+        target: { outcome: 1 },
+      });
+    });
+
+    it('compares only runs of the same set', async () => {
+      const otherSet = (
+        (await importSet(admin.agent, file('Other runs')).expect(201)).body as EvalSet
+      ).id;
+      const other = (await admin.agent.post(`/api/eval-sets/${otherSet}/runs`).send({}).expect(202))
+        .body as EvalRun;
+      const mine = (await start(admin.agent).expect(202)).body as EvalRun;
+      await admin.agent
+        .get(`/api/eval-runs/compare?base=${mine.id}&target=${other.id}`)
+        .expect(400, /RUNS_NOT_COMPARABLE/);
+      await otherOwner.get(`/api/eval-runs/compare?base=${mine.id}&target=${mine.id}`).expect(404);
+    });
+
+    it('deletes a finished run with its results, never an active one', async () => {
+      const queued = (await start(admin.agent).expect(202)).body as EvalRun;
+      await admin.agent.delete(`/api/eval-runs/${queued.id}`).expect(409, /EVAL_RUN_ACTIVE/);
+
+      const done = await finishedRun({ 0: { recallAt10: 1 } });
+      await editor.agent.delete(`/api/eval-runs/${done}`).expect(403);
+      await otherOwner.delete(`/api/eval-runs/${done}`).expect(404);
+      await admin.agent.delete(`/api/eval-runs/${done}`).expect(200);
+      await admin.agent.get(`/api/eval-runs/${done}`).expect(404);
+      const { rows } = await owner.db.execute<{ n: number }>(
+        sql`select count(*)::int as n from eval_results where run_id = ${done}`,
+      );
+      expect(rows[0]?.n).toBe(0);
+    });
   });
 });

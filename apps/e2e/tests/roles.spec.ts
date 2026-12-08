@@ -36,8 +36,13 @@ for (const role of roles) {
       atLeast(role, 'editor') ? 1 : 0,
     );
 
+    // Evals are a real feature now: its API decides, not a dev-mock "Try it".
+    expect((await page.request.get('/api/eval-runs')).status()).toBe(
+      atLeast(role, 'admin') ? 200 : 403,
+    );
+
     await page.goto('/w/acme-dev/settings/access');
-    await expect(await tryIt(page, 'Run evaluations')).toHaveText(
+    await expect(await tryIt(page, 'View usage and costs')).toHaveText(
       atLeast(role, 'admin') ? 'API: 200 allowed' : 'API: 403 INSUFFICIENT_ROLE',
     );
 

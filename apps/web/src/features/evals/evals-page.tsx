@@ -1,70 +1,46 @@
 'use client';
 
-import { Play } from 'lucide-react';
-import { toast } from 'sonner';
 import { ApiErrorAlert, RoleRequired } from '@/components/api-error-alert';
-import { MockNotice, PageHeader } from '@/components/page-header';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { useMockEvalRuns, useStartMockEvalRun } from '@/features/dev-mocks/queries';
+import { PageHeader } from '@/components/page-header';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useCan } from '@/features/workspace/workspace-context';
+import { DatasetsPanel } from './datasets-panel';
+import { useEvalSets } from './queries';
+import { RunsPanel } from './runs-panel';
 
 export function EvalsPage() {
   const allowed = useCan('evals.run');
-  const runs = useMockEvalRuns(allowed);
-  const start = useStartMockEvalRun();
-
   if (!allowed) return <RoleRequired capability="evals.run" />;
+  return <Evals />;
+}
+
+function Evals() {
+  const sets = useEvalSets();
+  const items = sets.data?.items ?? [];
   return (
     <>
       <PageHeader
         title="Evals"
-        description="Measure retrieval and answer quality."
-        actions={
-          <Button
-            onClick={() => {
-              start.mutate(undefined, {
-                onSuccess: (run) => toast.success(`Started "${run.name}" (mock)`),
-                onError: (error) => toast.error(error.message),
-              });
-            }}
-          >
-            <Play /> Run eval
-          </Button>
-        }
+        description="Measure retrieval and answer quality on labelled questions, and compare runs."
       />
-      <MockNotice phase="Phase 4 (evals)" />
-      {runs.error && <ApiErrorAlert error={runs.error} capability="evals.run" />}
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Run</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead className="text-right">Recall@10</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {(runs.data?.items ?? []).map((run) => (
-            <TableRow key={run.id}>
-              <TableCell className="font-medium">{run.name}</TableCell>
-              <TableCell>
-                <Badge variant="secondary">{run.status}</Badge>
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {run.recallAt10 === null ? '–' : run.recallAt10.toFixed(2)}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      {sets.error && <ApiErrorAlert error={sets.error} capability="evals.run" />}
+      {sets.isPending ? (
+        <Skeleton className="h-40 w-full" />
+      ) : (
+        <Tabs defaultValue="runs">
+          <TabsList>
+            <TabsTrigger value="runs">Runs</TabsTrigger>
+            <TabsTrigger value="datasets">Datasets</TabsTrigger>
+          </TabsList>
+          <TabsContent value="runs" className="pt-4">
+            <RunsPanel sets={items} />
+          </TabsContent>
+          <TabsContent value="datasets" className="pt-4">
+            <DatasetsPanel sets={items} />
+          </TabsContent>
+        </Tabs>
+      )}
     </>
   );
 }

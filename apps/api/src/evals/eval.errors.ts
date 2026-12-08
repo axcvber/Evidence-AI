@@ -45,3 +45,23 @@ export class EvalRunNotFoundError extends DomainError {
     super('Eval run not found');
   }
 }
+
+export class EvalRunsNotComparableError extends DomainError {
+  override readonly name = 'EvalRunsNotComparableError';
+  readonly status = HttpStatus.BAD_REQUEST;
+  readonly code = 'RUNS_NOT_COMPARABLE';
+
+  constructor() {
+    super('Only runs of the same eval set can be compared');
+  }
+}
+
+export class EvalRunActiveError extends DomainError {
+  override readonly name = 'EvalRunActiveError';
+  readonly status = HttpStatus.CONFLICT;
+  readonly code = 'EVAL_RUN_ACTIVE';
+
+  constructor() {
+    super("A run that is queued or running can't be deleted; wait until it finishes");
+  }
+}

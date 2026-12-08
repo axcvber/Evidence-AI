@@ -1,8 +1,16 @@
 import type { ModelRegistry } from '@evidence/ai';
 import { evalCases, evalResults, evalRuns, evalSets } from '@evidence/db';
-import { storedRunConfigSchema } from '@evidence/evals';
-import type { EvalResult, EvalRun, EvalRunConfig, RunEvalJob } from '@evidence/shared';
+import { compareCase, storedRunConfigSchema } from '@evidence/evals';
+import type { CaseSide } from '@evidence/evals';
+import type {
+  EvalComparison,
+  EvalResult,
+  EvalRun,
+  EvalRunConfig,
+  RunEvalJob,
+} from '@evidence/shared';
 import {
+  evalCaseChanges,
   evalCaseScoresSchema,
   evalRetrievedSchema,
   evalRunIndexSchema,
@@ -11,7 +19,7 @@ import {
 } from '@evidence/shared';
 import { Inject, Injectable } from '@nestjs/common';
 import { Queue } from 'bullmq';
-import { and, asc, desc, eq, gt, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { decodeCursor, toPage } from '../common/cursor.js';
 import type { Actor } from '../documents/actor.js';
@@ -22,7 +30,15 @@ import {
   MODEL_REGISTRY,
   WorkspaceSettingsService,
 } from '../workspace-settings/workspace-settings.service.js';
-import { EvalRunNotFoundError, EvalSetNotFoundError } from './eval.errors.js';
+import {
+  EvalRunActiveError,
+  EvalRunNotFoundError,
+  EvalRunsNotComparableError,
+  EvalSetNotFoundError,
+} from './eval.errors.js';
+
+/** One run's side of a case, as compareCase reads it, with its answer status. */
+type Side = CaseSide & { answerStatus: string | null };
 
 const runColumns = {
   id: evalRuns.id,
@@ -168,6 +184,66 @@ export class EvalRunsService {
     return { items: page.items.map(toRun), nextCursor: page.nextCursor };
   }
 
+  /** Two runs of one set, case by case (`compareCase` decides improved or regressed). */
+  async compareRuns(baseId: string, targetId: string): Promise<EvalComparison> {
+    const [base, target] = await Promise.all([this.getRun(baseId), this.getRun(targetId)]);
+    if (base.evalSetId !== target.evalSetId) throw new EvalRunsNotComparableError();
+    const rows = await this.tenantDb.tx
+      .select({
+        runId: evalResults.runId,
+        caseId: evalCases.id,
+        position: evalCases.position,
+        type: evalCases.type,
+        question: evalCases.question,
+        scores: evalResults.scores,
+        answerStatus: evalResults.answerStatus,
+        error: evalResults.error,
+      })
+      .from(evalResults)
+      .innerJoin(evalCases, eq(evalCases.id, evalResults.caseId))
+      .where(inArray(evalResults.runId, [baseId, targetId]))
+      .orderBy(asc(evalCases.position));
+    const cases = new Map<string, { row: (typeof rows)[number]; base?: Side; target?: Side }>();
+    for (const row of rows) {
+      const entry = cases.get(row.caseId) ?? { row };
+      const side = {
+        scores: evalCaseScoresSchema.parse(row.scores),
+        failed: row.error !== null,
+        answerStatus: row.answerStatus,
+      };
+      if (row.runId === baseId) entry.base = side;
+      if (row.runId === targetId) entry.target = side;
+      cases.set(row.caseId, entry);
+    }
+    const counts = Object.fromEntries(
+      evalCaseChanges.map((c) => [c, 0]),
+    ) as EvalComparison['counts'];
+    const compared = [...cases.values()].map(({ row, base: from, target: to }) => {
+      const result = compareCase(row.type, from ?? null, to ?? null);
+      counts[result.change]++;
+      const sideOf = (side: Side | undefined, outcome: number | null) =>
+        side
+          ? { outcome, scores: side.scores, answerStatus: side.answerStatus, failed: side.failed }
+          : null;
+      return {
+        caseId: row.caseId,
+        position: row.position,
+        type: row.type,
+        question: row.question,
+        change: result.change,
+        base: sideOf(from, result.base),
+        target: sideOf(to, result.target),
+      };
+    });
+    return { base, target, counts, cases: compared };
+  }
+
+  async deleteRun(evalRunId: string): Promise<void> {
+    const run = await this.getRun(evalRunId);
+    if (run.status === 'queued' || run.status === 'running') throw new EvalRunActiveError();
+    await this.tenantDb.tx.delete(evalRuns).where(eq(evalRuns.id, evalRunId));
+  }
+
   async getRun(evalRunId: string): Promise<EvalRun> {
     const [row] = await this.tenantDb.tx
       .select(runColumns)
@@ -190,6 +266,9 @@ export class EvalRunsService {
         position: evalCases.position,
         type: evalCases.type,
         question: evalCases.question,
+        history: evalCases.history,
+        evidence: evalCases.evidence,
+        referenceAnswer: evalCases.referenceAnswer,
         answer: evalResults.answer,
         answerStatus: evalResults.answerStatus,
         scores: evalResults.scores,
@@ -220,6 +299,9 @@ export class EvalRunsService {
         position: row.position,
         type: row.type,
         question: row.question,
+        history: row.history,
+        evidence: row.evidence,
+        referenceAnswer: row.referenceAnswer,
         answer: row.answer,
         answerStatus: row.answerStatus,
         scores: evalCaseScoresSchema.parse(row.scores),

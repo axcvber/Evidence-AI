@@ -26,6 +26,23 @@ describe('parseCitations', () => {
     expect(sentencesOf('It is paid. [4]')).toEqual([{ text: 'It is paid.', numbers: [4] }]);
   });
 
+  it('reads markers written straight after the full stop, with no space', () => {
+    // GPT-6.2 Sol writes them like this; the sentence segmenter used to split inside `[2]`.
+    expect(
+      sentencesOf(
+        'There is no set annual limit, but you need a coverage plan.[2] Over 25 days you need permission.[2][5]',
+      ),
+    ).toEqual([
+      { text: 'There is no set annual limit, but you need a coverage plan.', numbers: [2] },
+      { text: 'Over 25 days you need permission.', numbers: [2, 5] },
+    ]);
+    expect(sentencesOf('Is it paid?[1] Yes![3] Fully.[1, 4]')).toEqual([
+      { text: 'Is it paid?', numbers: [1] },
+      { text: 'Yes!', numbers: [3] },
+      { text: 'Fully.', numbers: [1, 4] },
+    ]);
+  });
+
   it('splits bullets and lines, and keeps uncited sentences', () => {
     expect(
       sentencesOf('Two options:\n- Take it at once [1]\n- Split it [2]\n\nWhich country?'),

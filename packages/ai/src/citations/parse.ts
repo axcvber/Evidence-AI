@@ -46,15 +46,22 @@ function textRange(masked: string, start: number, end: number): [number, number]
 
 /**
  * Splits an answer into sentences (lines and bullets are separate too) and collects the
- * `[n]` each one cites. Markers that open a segment belong to the sentence before it: models
- * often write `16 weeks. [2][8] You can…`, and the segmenter puts `[2][8]` with "You can".
+ * `[n]` each one cites. Markers written after a full stop belong to the sentence before them,
+ * with a space (`16 weeks. [2][8] You can…`) or without (`16 weeks.[2] You can…`).
+ *
+ * The segmenter only sees the answer with its markers blanked out (same length, so offsets
+ * stay): given `weeks.[2] You`, it would split inside the marker (`weeks.[` | `2] You`) and
+ * the citation would be lost. Blanked, a marker after a full stop falls in the space that
+ * ends that sentence.
  */
 export function parseCitations(answer: string): ParsedCitations {
   const masked = maskCode(answer);
+  const blanked = masked.replace(MARKER, (marker) => ' '.repeat(marker.length));
   const segmenter = new Intl.Segmenter(undefined, { granularity: 'sentence' });
   const sentences: CitedSentence[] = [];
 
-  for (const { index, segment } of segmenter.segment(masked)) {
+  for (const { index, segment: blankSegment } of segmenter.segment(blanked)) {
+    const segment = masked.slice(index, index + blankSegment.length);
     let start = index;
     const leading = LEADING_MARKERS.exec(segment);
     if (leading) {

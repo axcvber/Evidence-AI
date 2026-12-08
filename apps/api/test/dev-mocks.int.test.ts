@@ -13,8 +13,6 @@ const validInput: Record<
 > = {
   inviteMember: { body: { email: 'new.person@example.test' } },
   createGroup: { body: { name: 'HR' } },
-  listEvalRuns: {},
-  startEvalRun: {},
   usage: {},
   deleteWorkspace: {},
 };

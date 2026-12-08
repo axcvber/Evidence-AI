@@ -39,13 +39,14 @@ export async function rerankForTenant(
   query: string,
   documents: string[],
   topN: number,
+  operation = 'search.rerank',
 ): Promise<RerankedItem[]> {
   const estimatedUnits = Math.max(1, Math.ceil(documents.length / 100));
   return meteredCall(
     db,
     {
       ...context,
-      operation: 'search.rerank',
+      operation,
       provider: reranker.provider,
       model: reranker.model,
       estimatedCostUsd: estimatedUnits * reranker.usdPerSearchUnit,

@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:leakage": "vitest run test/leakage.int.test.ts",
     "seed:dev": "nest build && node --env-file-if-exists=.env dist/scripts/seed-dev.js",
-    "seed:demo": "nest build && node --env-file-if-exists=.env dist/scripts/seed-demo.js"
+    "seed:demo": "nest build && node --env-file-if-exists=.env dist/scripts/seed-demo.js",
+    "eval": "nest build && node --env-file-if-exists=.env dist/scripts/eval.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1175.0",

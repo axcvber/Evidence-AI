@@ -1,7 +1,8 @@
 import type { EmbeddingCache, Embedder, Reranker, UsageLimits } from '@evidence/ai';
-import { CostLimitExceededError, embedQuery, rerankForTenant, withTrace } from '@evidence/ai';
-import type { Database, RetrievalCandidate, Transaction } from '@evidence/db';
-import { hybridSearch, loadUserPrincipals } from '@evidence/db';
+import type { RetrievalDeps, RetrievedPassage } from '@evidence/ai';
+import { CostLimitExceededError, retrievePassages, withTrace } from '@evidence/ai';
+import type { Database, Transaction } from '@evidence/db';
+import { loadUserPrincipals } from '@evidence/db';
 import type {
   EndpointResponse,
   SearchCandidate,
@@ -28,26 +29,8 @@ export const EMBEDDING_CACHE = Symbol('EMBEDDING_CACHE');
 /** Injection token for the reranker; null when none is configured. */
 export const RERANKER = Symbol('RERANKER');
 
-/** Candidates retrieved for the reranker to choose from: one Cohere search unit (≤ 100). */
-export const RERANK_CANDIDATES = 50;
-
-/** What the reranker reads: the same context the embedding had (heading path + passage). */
-function rerankInput(candidate: RetrievalCandidate): string {
-  return candidate.headingPath.length > 0
-    ? `${candidate.headingPath.join(' > ')}\n\n${candidate.text}`
-    : candidate.text;
-}
-
-function toResult(
-  candidate: RetrievalCandidate,
-  rerank: { score: number; rank: number } | null = null,
-): SearchCandidate {
-  return {
-    ...candidate,
-    updatedAt: candidate.updatedAt.toISOString(),
-    rerankScore: rerank?.score ?? null,
-    rerankRank: rerank?.rank ?? null,
-  };
+function toResult(passage: RetrievedPassage): SearchCandidate {
+  return { ...passage, updatedAt: passage.updatedAt.toISOString() };
 }
 
 /**
@@ -82,6 +65,16 @@ export class SearchService {
     );
   }
 
+  /** What retrieval needs, for chat's answer pipeline. */
+  get retrievalDeps(): RetrievalDeps {
+    return {
+      db: this.db,
+      embedder: this.embedder,
+      reranker: this.reranker,
+      embeddingCache: this.embeddingCache,
+    };
+  }
+
   /** Whether questions can be embedded (an embedding provider is configured). */
   get configured(): boolean {
     return this.embedder !== null;
@@ -98,67 +91,43 @@ export class SearchService {
       Partial<Pick<SearchInput, 'collectionIds' | 'fileTypes' | 'updatedAfter'>>,
   ): Promise<SearchOutput> {
     if (!this.embedder) throw new SearchNotConfiguredError();
-    const { query, limit } = input;
-    const principals = await loadUserPrincipals(tx, actor.userId);
-    // Nothing is readable, so there is nothing to pay for.
-    if (principals.length === 0) return { results: [], reranked: false };
-
-    let embedding: number[];
-    let embeddingCached: boolean;
     try {
-      // Metered on its own short transactions (cost-limit check, usage record).
-      ({ embedding, cached: embeddingCached } = await embedQuery(
-        this.db,
-        this.embedder,
+      const retrieval = await retrievePassages(
+        {
+          db: this.db,
+          embedder: this.embedder,
+          reranker: this.reranker,
+          embeddingCache: this.embeddingCache,
+        },
         { ...actor, limits: this.limits },
-        query,
-        this.embeddingCache,
-      ));
+        tx,
+        {
+          principals: await loadUserPrincipals(tx, actor.userId),
+          query: input.query,
+          limit: input.limit,
+          rerank: input.rerank,
+          filters: {
+            collectionIds: input.collectionIds,
+            fileTypes: input.fileTypes,
+            updatedAfter: input.updatedAfter ? new Date(input.updatedAfter) : undefined,
+          },
+        },
+        // Rate limits (the trial key allows 10 a minute), timeouts and outages fall back to
+        // the hybrid order: search keeps working without the reranker.
+        (error) => {
+          this.logger.warn(
+            `Reranking failed, keeping the hybrid order: ${error instanceof Error ? error.name : 'unknown error'}`,
+          );
+        },
+      );
+      return {
+        results: retrieval.results.map(toResult),
+        reranked: retrieval.reranked,
+        embeddingCached: retrieval.embeddingCached,
+      };
     } catch (error) {
       if (error instanceof CostLimitExceededError) throw new CostLimitError(error);
       throw error;
-    }
-
-    const reranker = input.rerank ? this.reranker : null;
-    const candidates = await hybridSearch(tx, {
-      principals,
-      text: query,
-      embedding,
-      limit: reranker ? Math.max(limit, RERANK_CANDIDATES) : limit,
-      filters: {
-        collectionIds: input.collectionIds,
-        fileTypes: input.fileTypes,
-        updatedAfter: input.updatedAfter ? new Date(input.updatedAfter) : undefined,
-      },
-    });
-    const hybridOrder = () => ({
-      results: candidates.slice(0, limit).map((candidate) => toResult(candidate)),
-      reranked: false,
-      embeddingCached,
-    });
-    if (!reranker || candidates.length === 0) return hybridOrder();
-
-    try {
-      const ranking = await rerankForTenant(
-        this.db,
-        reranker,
-        { ...actor, limits: this.limits },
-        query,
-        candidates.map(rerankInput),
-        limit,
-      );
-      const results = ranking.flatMap((item, position) => {
-        const candidate = candidates[item.index];
-        return candidate ? [toResult(candidate, { score: item.score, rank: position + 1 })] : [];
-      });
-      return { results, reranked: true, embeddingCached };
-    } catch (error) {
-      // Rate limits (the trial key allows 10 a minute), timeouts and outages fall back to
-      // the hybrid order: search keeps working without the reranker.
-      this.logger.warn(
-        `Reranking failed, keeping the hybrid order: ${error instanceof Error ? error.name : 'unknown error'}`,
-      );
-      return hybridOrder();
     }
   }
 }

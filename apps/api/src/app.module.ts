@@ -6,7 +6,7 @@ import type {
   Tracing,
   UsageLimits,
 } from '@evidence/ai';
-import { createOfflineChatProviders } from '@evidence/ai';
+import { chatProvidersFromEnv } from '@evidence/ai';
 import type { ChatProvider } from '@evidence/shared';
 import { usageLimitsFromEnv } from '@evidence/shared';
 import { BeforeApplicationShutdown, DynamicModule, Module } from '@nestjs/common';
@@ -27,7 +27,6 @@ import {
   rateLimitsFromEnv,
   devMocksEnabled,
   emailTransport,
-  rerankerKind,
   socialProviderCredentials,
 } from './env.js';
 import { GroupsModule } from './groups/groups.module.js';
@@ -143,28 +142,14 @@ export class AppModule {
         AuditModule,
         EvalsModule,
         SearchModule.forRoot({
-          openAiApiKey: env.OPENAI_API_KEY,
-          fake: env.EMBEDDINGS_PROVIDER === 'fake',
+          env,
           embedder,
-          reranker: {
-            kind: rerankerKind(env),
-            cohereApiKey: env.COHERE_API_KEY,
-            cohereModel: env.COHERE_RERANK_MODEL,
-            usdPer1kSearches: env.RERANK_USD_PER_1K_SEARCHES,
-          },
           rerankerOverride: reranker,
           keyPrefix: env.REDIS_KEY_PREFIX,
           embeddingCache,
         }),
         WorkspaceSettingsModule.forRoot({
-          keys: {
-            openaiApiKey: env.OPENAI_API_KEY,
-            googleApiKey: env.GOOGLE_GENERATIVE_AI_API_KEY,
-            xaiApiKey: env.XAI_API_KEY,
-          },
-          providers:
-            chatProviders ??
-            (env.CHAT_PROVIDER === 'fake' ? createOfflineChatProviders().providers : undefined),
+          providers: chatProviders ?? chatProvidersFromEnv(env),
         }),
         ChatModule.forRoot({ minRelevance: env.ANSWER_MIN_RELEVANCE, maxRetries: chatMaxRetries }),
         ...(devMocksEnabled(env) ? [DevMocksModule] : []),

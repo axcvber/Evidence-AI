@@ -1,12 +1,6 @@
-import type { EmbeddingCache } from '@evidence/ai';
-import {
-  createCohereReranker,
-  createFakeEmbedder,
-  createFakeReranker,
-  createOpenAIEmbedder,
-  Embedder,
-  Reranker,
-} from '@evidence/ai';
+import type { Embedder, EmbeddingCache, Reranker } from '@evidence/ai';
+import { embedderFromEnv, rerankerFromEnv } from '@evidence/ai';
+import type { AiEnv } from '@evidence/shared';
 import { DynamicModule, Module } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import { REDIS } from '../redis/redis.module.js';
@@ -15,17 +9,10 @@ import { SearchController } from './search.controller.js';
 import { EMBEDDER, EMBEDDING_CACHE, RERANKER, SearchService } from './search.service.js';
 
 export interface SearchModuleOptions {
-  openAiApiKey?: string | undefined;
-  /** Deterministic hash vectors instead of OpenAI (EMBEDDINGS_PROVIDER=fake, never production). */
-  fake?: boolean;
-  /** Replaces the OpenAI embedder, e.g. with createFakeEmbedder() in tests. */
+  /** The AI variables: which embedder and reranker to build (`embedderFromEnv`, `rerankerFromEnv`). */
+  env: AiEnv;
+  /** Replaces the configured embedder, e.g. with createFakeEmbedder() in tests. */
   embedder?: Embedder | undefined;
-  reranker: {
-    kind: 'cohere' | 'fake' | 'none';
-    cohereApiKey?: string | undefined;
-    cohereModel?: string | undefined;
-    usdPer1kSearches?: number | undefined;
-  };
   /** Replaces the configured reranker (null: none), e.g. with createFakeReranker() in tests. */
   rerankerOverride?: Reranker | null | undefined;
   /** Prefix of the query embedding cache's Redis keys (REDIS_KEY_PREFIX). */
@@ -34,31 +21,13 @@ export interface SearchModuleOptions {
   embeddingCache?: EmbeddingCache | null | undefined;
 }
 
-function createReranker(options: SearchModuleOptions['reranker']): Reranker | null {
-  if (options.kind === 'fake') return createFakeReranker();
-  if (options.kind === 'cohere' && options.cohereApiKey) {
-    return createCohereReranker({
-      apiKey: options.cohereApiKey,
-      model: options.cohereModel,
-      usdPerSearchUnit: (options.usdPer1kSearches ?? 0) / 1000,
-    });
-  }
-  return null;
-}
-
 @Module({})
 export class SearchModule {
   static forRoot(options: SearchModuleOptions): DynamicModule {
-    const embedder =
-      options.embedder ??
-      (options.fake
-        ? createFakeEmbedder()
-        : options.openAiApiKey
-          ? createOpenAIEmbedder({ apiKey: options.openAiApiKey })
-          : null);
+    const embedder = options.embedder ?? embedderFromEnv(options.env);
     const reranker =
       options.rerankerOverride === undefined
-        ? createReranker(options.reranker)
+        ? rerankerFromEnv(options.env)
         : options.rerankerOverride;
     return {
       module: SearchModule,

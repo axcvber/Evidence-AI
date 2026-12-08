@@ -15,6 +15,7 @@
     "@aws-sdk/client-s3": "3.1175.0",
     "@evidence/ai": "workspace:*",
     "@evidence/db": "workspace:*",
+    "@evidence/evals": "workspace:*",
     "@evidence/shared": "workspace:*",
     "@nestjs/common": "12.1.2",
     "@nestjs/core": "12.1.2",

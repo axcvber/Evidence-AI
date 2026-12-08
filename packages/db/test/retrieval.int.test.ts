@@ -8,6 +8,7 @@ import {
   parseHeadline,
   RetrievalCandidate,
   RetrievalFilters,
+  RetrievalMode,
 } from '../src/retrieval.js';
 import { withTenantContext } from '../src/tenant-context.js';
 import { ownerPool } from './helpers.js';
@@ -109,21 +110,24 @@ function search(
     limit = 50,
     tenantId = tenantA,
     filters,
+    mode,
   }: {
     text?: string;
     embedding?: string;
     limit?: number;
     tenantId?: string;
     filters?: RetrievalFilters;
+    mode?: RetrievalMode;
   } = {},
 ): Promise<RetrievalCandidate[]> {
   return withTenantContext(db, { tenantId }, (tx) =>
     hybridSearch(tx, {
       principals,
       text,
-      embedding: JSON.parse(embedding) as number[],
+      embedding: mode === 'keyword' ? undefined : (JSON.parse(embedding) as number[]),
       limit,
       filters,
+      mode,
     }),
   );
 }
@@ -262,6 +266,38 @@ describe('hybrid retrieval', () => {
 
   it('respects the limit', async () => {
     expect(await search(eng, { limit: 2 })).toHaveLength(2);
+  });
+});
+
+describe('retrieval modes', () => {
+  it('vector mode uses only the vector list', async () => {
+    const results = await search(eng, { mode: 'vector' });
+    expect(results.length).toBeGreaterThan(0);
+    expect(results.every((r) => r.keywordRank === null && r.semanticRank !== null)).toBe(true);
+    // Ranked by distance alone: the keyword-only chunk (unrelated vector) isn't first.
+    expect(results[0]?.documentTitle).not.toBe('Keyword only');
+  });
+
+  it('keyword mode uses only the keyword list, without an embedding', async () => {
+    const results = await search(eng, { mode: 'keyword' });
+    expect(results.length).toBeGreaterThan(0);
+    expect(results.every((r) => r.semanticRank === null && r.keywordRank !== null)).toBe(true);
+    expect(titles(results)).not.toContain('Vector only');
+  });
+
+  it('keeps permissions in both single-list modes', async () => {
+    for (const mode of ['vector', 'keyword'] as const) {
+      expect(titles(await search(eng, { mode }))).not.toContain('HR only');
+      expect(titles(await search(hr, { mode }))).not.toContain('Sharing pending');
+    }
+  });
+
+  it('refuses the vector list without an embedding', async () => {
+    await expect(
+      withTenantContext(db, { tenantId: tenantA }, (tx) =>
+        hybridSearch(tx, { principals: eng, text: QUERY, limit: 5, mode: 'vector' }),
+      ),
+    ).rejects.toThrow(/needs the question's embedding/);
   });
 });
 

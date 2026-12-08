@@ -131,6 +131,8 @@ export async function verifyCitations(
     /** The workspace's chat model; its provider's fast model judges. */
     model: ChatModelId;
     maxRetries?: number;
+    /** Metered as; default `chat.verify`. */
+    operation?: string;
   },
 ): Promise<CitationVerification> {
   const { sentences } = parseCitations(input.answer);
@@ -169,7 +171,7 @@ export async function verifyCitations(
         schemaName: 'citation_check',
         maxOutputTokens: Math.min(4000, 300 + 120 * claims.length),
         maxRetries: input.maxRetries,
-        operation: 'chat.verify',
+        operation: input.operation ?? 'chat.verify',
       });
       judgements = new Map(object.claims.map((claim) => [claim.id, claim]));
     } catch (caught) {

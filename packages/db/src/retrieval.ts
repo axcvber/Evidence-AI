@@ -26,13 +26,19 @@ export interface RetrievalFilters {
   updatedAfter?: Date | undefined;
 }
 
+/** Which lists to use: both, fused (the default), or one of them (for eval experiments). */
+export const retrievalModes = ['hybrid', 'vector', 'keyword'] as const;
+export type RetrievalMode = (typeof retrievalModes)[number];
+
 export interface HybridSearchParams {
   /** The caller's principals (loadUserPrincipals); empty means no results. */
   principals: readonly string[];
   /** The question as typed, for the keyword list. */
   text: string;
-  /** The question's embedding, for the vector list. */
-  embedding: readonly number[];
+  /** The question's embedding, for the vector list (not needed in keyword mode). */
+  embedding?: readonly number[] | undefined;
+  /** Default hybrid. A single list keeps its own order (RRF over one list). */
+  mode?: RetrievalMode | undefined;
   /** Candidates to return, at most MAX_RETRIEVAL_LIMIT. */
   limit: number;
   filters?: RetrievalFilters | undefined;
@@ -152,6 +158,12 @@ export async function hybridSearch(
   params: HybridSearchParams,
 ): Promise<RetrievalCandidate[]> {
   if (params.principals.length === 0) return [];
+  const mode = params.mode ?? 'hybrid';
+  if (mode !== 'keyword' && !params.embedding) {
+    throw new Error(`${mode} retrieval needs the question's embedding`);
+  }
+  const useVector = mode !== 'keyword';
+  const useKeyword = mode !== 'vector';
   const limit = Math.max(1, Math.min(params.limit, MAX_RETRIEVAL_LIMIT));
 
   // For this transaction only. Without an iterative scan, pgvector filters after reading
@@ -164,18 +176,22 @@ export async function hybridSearch(
   const visible = filter
     ? sql`${searchableChunks(params.principals)} and ${filter}`
     : searchableChunks(params.principals);
-  const vector = sql`${`[${params.embedding.join(',')}]`}::vector`;
+  const vector = sql`${`[${(params.embedding ?? []).join(',')}]`}::vector`;
   // Any of the question's terms (stemmed, stop words dropped), so a natural question still
   // matches; chunks with more of the terms rank higher.
   const anyTerm = sql`nullif(replace(plainto_tsquery('english', ${params.text})::text, '&', '|'), '')::tsquery`;
 
   const result = await tx.execute<CandidateRow>(sql`
     with semantic_scan as materialized (
-      select ${chunks.id} as id, ${chunks.embedding} <=> ${vector} as distance
+      ${
+        useVector
+          ? sql`select ${chunks.id} as id, ${chunks.embedding} <=> ${vector} as distance
       from ${chunks}
       where ${visible}
       order by distance
-      limit ${RETRIEVAL_LIST_SIZE}
+      limit ${RETRIEVAL_LIST_SIZE}`
+          : sql`select null::uuid as id, null::float8 as distance where false`
+      }
     ),
     semantic as (
       -- relaxed_order can return rows slightly out of order: sort again (+ 0 for Postgres 17).
@@ -188,7 +204,8 @@ export async function hybridSearch(
       select ${chunks.id} as id,
              row_number() over (order by ts_rank_cd(${chunks.tsv}, kq.q, 1) desc, ${chunks.id}) as rank
       from ${chunks}, keyword_query kq
-      where kq.q is not null and ${chunks.tsv} @@ kq.q and ${visible}
+      where ${useKeyword ? sql`true` : sql`false`} and kq.q is not null
+        and ${chunks.tsv} @@ kq.q and ${visible}
       order by rank
       limit ${RETRIEVAL_LIST_SIZE}
     ),

@@ -6,6 +6,7 @@ import type { AuthenticatedRequest } from '../auth/interfaces/authenticated-requ
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { Endpoint, Input } from '../contracts/endpoint.decorator.js';
 import { actorOf } from '../documents/actor.js';
+import { EvalRunsService } from './eval-runs.service.js';
 import { EvalsService } from './evals.service.js';
 
 type Response<K extends keyof typeof evalEndpoints> = EndpointResponse<(typeof evalEndpoints)[K]>;
@@ -17,7 +18,10 @@ type Input<K extends keyof typeof evalEndpoints> = ValidatedInput<(typeof evalEn
 @Roles(capabilities['evals.run'].minRole)
 @Controller()
 export class EvalsController {
-  constructor(private readonly evals: EvalsService) {}
+  constructor(
+    private readonly evals: EvalsService,
+    private readonly runs: EvalRunsService,
+  ) {}
 
   @Endpoint(evalEndpoints.listSets)
   listSets(@Input() { query }: Input<'listSets'>): Promise<Response<'listSets'>> {
@@ -40,6 +44,29 @@ export class EvalsController {
   @Endpoint(evalEndpoints.listCases)
   listCases(@Input() { params, query }: Input<'listCases'>): Promise<Response<'listCases'>> {
     return this.evals.listCases(params.evalSetId, query);
+  }
+
+  @Endpoint(evalEndpoints.startRun)
+  startRun(
+    @Req() request: AuthenticatedRequest,
+    @Input() { params, body }: Input<'startRun'>,
+  ): Promise<Response<'startRun'>> {
+    return this.runs.startRun(actorOf(request), params.evalSetId, body);
+  }
+
+  @Endpoint(evalEndpoints.listRuns)
+  listRuns(@Input() { query }: Input<'listRuns'>): Promise<Response<'listRuns'>> {
+    return this.runs.listRuns(query);
+  }
+
+  @Endpoint(evalEndpoints.getRun)
+  getRun(@Input() { params }: Input<'getRun'>): Promise<Response<'getRun'>> {
+    return this.runs.getRun(params.evalRunId);
+  }
+
+  @Endpoint(evalEndpoints.listResults)
+  listResults(@Input() { params, query }: Input<'listResults'>): Promise<Response<'listResults'>> {
+    return this.runs.listResults(params.evalRunId, query);
   }
 
   @Endpoint(evalEndpoints.deleteSet)

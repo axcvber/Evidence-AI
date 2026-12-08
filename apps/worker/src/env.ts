@@ -1,4 +1,10 @@
-import { missingUsageLimits, parseEnv, serverEnvSchema } from '@evidence/shared';
+import {
+  aiEnvIssues,
+  aiEnvSchema,
+  missingUsageLimits,
+  parseEnv,
+  serverEnvSchema,
+} from '@evidence/shared';
 import { z } from 'zod';
 
 export const workerEnvSchema = serverEnvSchema
@@ -11,17 +17,14 @@ export const workerEnvSchema = serverEnvSchema
     CHUNK_MIN_TOKENS: z.coerce.number().int().min(1).default(400),
     CHUNK_MAX_TOKENS: z.coerce.number().int().min(1).max(8000).default(800),
     CHUNK_OVERLAP_TOKENS: z.coerce.number().int().min(0).default(60),
-    // Embeddings (text-embedding-3-small). Without it, outside production, documents fail with
-    // "indexing isn't configured" instead of being indexed.
-    OPENAI_API_KEY: z.string().startsWith('sk-').optional(),
+    // AI providers (`aiEnvSchema` in packages/shared, the same as the API's): embeddings for
+    // indexing (without OPENAI_API_KEY, outside production, documents fail with "indexing isn't
+    // configured"), and the chat models, reranker and threshold eval runs answer with.
+    ...aiEnvSchema.shape,
   })
   .refine((env) => env.CHUNK_MIN_TOKENS <= env.CHUNK_MAX_TOKENS, {
     path: ['CHUNK_MIN_TOKENS'],
     message: 'Must not exceed CHUNK_MAX_TOKENS',
-  })
-  .refine((env) => env.NODE_ENV !== 'production' || env.OPENAI_API_KEY, {
-    path: ['OPENAI_API_KEY'],
-    message: 'Required in production',
   })
   .refine((env) => env.CHUNK_OVERLAP_TOKENS < env.CHUNK_MAX_TOKENS / 2, {
     path: ['CHUNK_OVERLAP_TOKENS'],
@@ -31,6 +34,7 @@ export const workerEnvSchema = serverEnvSchema
     for (const name of missingUsageLimits(env)) {
       ctx.addIssue({ code: 'custom', path: [name], message: 'Required in production' });
     }
+    for (const issue of aiEnvIssues(env)) ctx.addIssue({ code: 'custom', ...issue });
   });
 
 export type WorkerEnv = z.output<typeof workerEnvSchema>;

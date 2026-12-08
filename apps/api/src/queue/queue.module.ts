@@ -1,8 +1,10 @@
 import {
   DOCUMENT_ACL_QUEUE,
+  EVAL_RUNS_QUEUE,
   INGEST_JOB_OPTIONS,
   INGESTION_QUEUE,
   REINDEX_ACL_JOB_OPTIONS,
+  RUN_EVAL_JOB_OPTIONS,
 } from '@evidence/shared';
 import {
   DynamicModule,
@@ -19,6 +21,8 @@ import { Redis } from 'ioredis';
 export const INGESTION = Symbol('INGESTION_QUEUE');
 /** Injection token for the queue that copies sharing changes onto chunks (the worker). */
 export const DOCUMENT_ACL = Symbol('DOCUMENT_ACL_QUEUE');
+/** Injection token for the queue of eval runs (the worker runs them). */
+export const EVAL_RUNS = Symbol('EVAL_RUNS_QUEUE');
 const QUEUE_CONNECTION = Symbol('QUEUE_CONNECTION');
 
 export interface QueueModuleOptions {
@@ -32,11 +36,12 @@ class QueueShutdown implements OnApplicationShutdown {
   constructor(
     @Inject(INGESTION) private readonly ingestion: Queue,
     @Inject(DOCUMENT_ACL) private readonly documentAcl: Queue,
+    @Inject(EVAL_RUNS) private readonly evalRuns: Queue,
     @Inject(QUEUE_CONNECTION) private readonly connection: Redis,
   ) {}
 
   async onApplicationShutdown(): Promise<void> {
-    await Promise.all([this.ingestion.close(), this.documentAcl.close()]);
+    await Promise.all([this.ingestion.close(), this.documentAcl.close(), this.evalRuns.close()]);
     // BullMQ doesn't close a connection it was given.
     await this.connection.quit().catch(() => {
       this.connection.disconnect();
@@ -73,9 +78,19 @@ export class QueueModule {
               defaultJobOptions: REINDEX_ACL_JOB_OPTIONS,
             }),
         },
+        {
+          provide: EVAL_RUNS,
+          inject: [QUEUE_CONNECTION],
+          useFactory: (connection: Redis) =>
+            new Queue(EVAL_RUNS_QUEUE, {
+              connection,
+              prefix: options.prefix,
+              defaultJobOptions: RUN_EVAL_JOB_OPTIONS,
+            }),
+        },
         QueueShutdown,
       ],
-      exports: [INGESTION, DOCUMENT_ACL],
+      exports: [INGESTION, DOCUMENT_ACL, EVAL_RUNS],
     };
   }
 }

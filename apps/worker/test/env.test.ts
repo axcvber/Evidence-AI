@@ -30,4 +30,19 @@ describe('worker env', () => {
     expect(env.MONTHLY_USAGE_LIMIT_USD).toBeUndefined();
     expect(env.MEMBER_MONTHLY_USAGE_LIMIT_USD).toBeUndefined();
   });
+
+  it('takes the AI settings eval runs need, and refuses fakes in production', () => {
+    const env = loadWorkerEnv({ ...base, ANSWER_MIN_RELEVANCE: '0.4', COHERE_API_KEY: '' });
+    expect(env).toMatchObject({ ANSWER_MIN_RELEVANCE: 0.4, CHAT_PROVIDER: 'real' });
+    expect(env.COHERE_API_KEY).toBeUndefined();
+    const production = {
+      ...base,
+      NODE_ENV: 'production',
+      OPENAI_API_KEY: 'sk-test',
+      MONTHLY_USAGE_LIMIT_USD: '3',
+      MEMBER_MONTHLY_USAGE_LIMIT_USD: '0.5',
+    };
+    expect(() => loadWorkerEnv({ ...production, CHAT_PROVIDER: 'fake' })).toThrow(/CHAT_PROVIDER/);
+    expect(() => loadWorkerEnv({ ...production, RERANKER: 'cohere' })).toThrow(/COHERE_API_KEY/);
+  });
 });

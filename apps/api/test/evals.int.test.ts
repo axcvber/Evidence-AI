@@ -1,9 +1,11 @@
 import { createDb } from '@evidence/db';
 import { handbookEvalSet } from '@evidence/evals';
-import type { EvalCaseItem, EvalSet, EvalSetFile } from '@evidence/shared';
+import type { EvalCaseItem, EvalResult, EvalRun, EvalSet, EvalSetFile } from '@evidence/shared';
 import { evalSetFileSchema } from '@evidence/shared';
+import type { Queue } from 'bullmq';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { EVAL_RUNS } from '../src/queue/queue.module.js';
 import { createTestApp, TestApp } from './support/app.js';
 import {
   Agent,
@@ -216,5 +218,118 @@ describe('eval sets', () => {
       sql`select count(*)::int as n from eval_cases where eval_set_id = ${set.id}`,
     );
     expect(rows[0]?.n).toBe(0);
+  });
+});
+
+describe('eval runs', () => {
+  let setId: string;
+
+  beforeAll(async () => {
+    setId = ((await importSet(admin.agent, file('Runs')).expect(201)).body as EvalSet).id;
+  });
+
+  const start = (agent: Agent, body: object = {}) =>
+    agent.post(`/api/eval-sets/${setId}/runs`).send(body);
+
+  it('queues a run for the worker, with the config resolved', async () => {
+    const run = (await start(admin.agent, { smokeOnly: true, k: 20, rerank: false }).expect(202))
+      .body as EvalRun;
+    expect(run).toMatchObject({
+      evalSetId: setId,
+      evalSetName: 'Runs',
+      status: 'queued',
+      caseCount: 2,
+      doneCount: 0,
+      index: null,
+      metrics: null,
+      config: {
+        model: 'openai:gpt-6.2-sol',
+        retrieval: 'hybrid',
+        rerank: false,
+        k: 20,
+        answer: true,
+        smokeOnly: true,
+        judgeModel: 'openai:gpt-6.2-sol',
+      },
+    });
+    const job = await t.app.get<Queue>(EVAL_RUNS).getJob(run.id);
+    expect(job?.data).toEqual({ tenantId, actorUserId: admin.userId, runId: run.id });
+
+    expect((await admin.agent.get(`/api/eval-runs/${run.id}`).expect(200)).body).toEqual(run);
+    const list = (await admin.agent.get(`/api/eval-runs?evalSetId=${setId}`).expect(200)).body as {
+      items: EvalRun[];
+    };
+    expect(list.items.map((r) => r.id)).toContain(run.id);
+  });
+
+  it('lists results per case, in order', async () => {
+    const run = (await start(admin.agent).expect(202)).body as EvalRun;
+    const { rows } = await owner.db.execute<{ id: string }>(
+      sql`select id from eval_cases where eval_set_id = ${setId} order by position limit 1`,
+    );
+    const scores = {
+      recallAt5: 1,
+      recallAt10: 1,
+      mrr: 1,
+      ndcgAt10: 1,
+      faithfulness: 1,
+      citationPrecision: 1,
+      correctness: 0.5,
+      abstained: false,
+      leaked: null,
+      firstTokenMs: 120,
+      reranked: true,
+      rerankFailed: false,
+    };
+    await owner.db.execute(sql`
+      insert into eval_results (tenant_id, run_id, case_id, answer, answer_status, scores,
+                                retrieved, citations, judge, latency_ms, cost_usd)
+      values (${tenantId}, ${run.id}, ${rows[0]?.id ?? ''}, 'Sixteen weeks [1].', 'answered',
+              ${JSON.stringify(scores)}::jsonb,
+              ${JSON.stringify([{ rank: 1, chunkId: crypto.randomUUID(), documentTitle: 'Leave policy', rerankScore: 0.9, matches: [0], excerpt: 'Parental leave…' }])}::jsonb,
+              '[{"n":1,"verdict":"supported"}]'::jsonb, '{"correctness":"Close."}'::jsonb, 900, 0.0123)`);
+    const page = (await admin.agent.get(`/api/eval-runs/${run.id}/results`).expect(200)).body as {
+      items: EvalResult[];
+    };
+    expect(page.items).toEqual([
+      expect.objectContaining({
+        position: 0,
+        type: 'factual',
+        question: 'How long is parental leave?',
+        answerStatus: 'answered',
+        scores,
+        citations: [{ n: 1, verdict: 'supported' }],
+        judgeReason: 'Close.',
+        latencyMs: 900,
+        costUsd: 0.0123,
+      }),
+    ]);
+    expect((await admin.agent.get(`/api/eval-runs/${run.id}`).expect(200)).body).toMatchObject({
+      doneCount: 1,
+    });
+  });
+
+  it('validates the config', async () => {
+    await start(admin.agent, { k: 3 }).expect(400, /VALIDATION_FAILED/);
+    await start(admin.agent, { retrieval: 'sparse' }).expect(400, /VALIDATION_FAILED/);
+    await start(admin.agent, { model: 'openai:gpt-1' }).expect(400, /VALIDATION_FAILED/);
+    await admin.agent
+      .post(`/api/eval-sets/${crypto.randomUUID()}/runs`)
+      .send({})
+      .expect(404, /EVAL_SET_NOT_FOUND/);
+  });
+
+  it('is for admins and owners, and only in their own workspace', async () => {
+    const run = (await start(admin.agent, { answer: false }).expect(202)).body as EvalRun;
+    for (const member of [editor, viewer]) {
+      await start(member.agent).expect(403);
+      await member.agent.get(`/api/eval-runs/${run.id}`).expect(403);
+    }
+    await otherOwner.get(`/api/eval-runs/${run.id}`).expect(404, /EVAL_RUN_NOT_FOUND/);
+    await otherOwner.get(`/api/eval-runs/${run.id}/results`).expect(404);
+    expect(
+      ((await otherOwner.get('/api/eval-runs').expect(200)).body as { items: [] }).items,
+    ).toEqual([]);
+    await otherOwner.post(`/api/eval-sets/${setId}/runs`).send({}).expect(404);
   });
 });

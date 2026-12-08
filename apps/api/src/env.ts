@@ -1,5 +1,7 @@
 import type { ActionLimits, RateLimitAction } from '@evidence/shared';
 import {
+  aiEnvIssues,
+  aiEnvSchema,
   MIN_PASSWORD_LENGTH,
   missingUsageLimits,
   parseEnv,
@@ -25,10 +27,6 @@ const rateLimit = (fallback: number) =>
   z.coerce.number().int().min(1).max(1_000_000).default(fallback);
 
 /** An API key that may be left empty in the env file (empty counts as unset). */
-const optionalKey = z.preprocess(
-  (value) => (value === '' ? undefined : value),
-  z.string().min(1).optional(),
-);
 
 export const apiEnvSchema = serverEnvSchema
   .extend({
@@ -85,35 +83,8 @@ export const apiEnvSchema = serverEnvSchema
     EMAIL_TRANSPORT: z.enum(['resend', 'console', 'outbox']).optional(),
     EMAIL_OUTBOX_DIR: z.string().min(1).optional(),
 
-    // Embeds search questions (text-embedding-3-small, the model the worker indexes with).
-    // Without it, outside production, search answers 503.
-    OPENAI_API_KEY: z.string().startsWith('sk-').optional(),
-    // `fake`: deterministic hash vectors, no network or cost, for e2e runs and offline
-    // development; it takes precedence over OPENAI_API_KEY and is refused in production.
-    EMBEDDINGS_PROVIDER: z.enum(['openai', 'fake']).default('openai'),
-
-    // Reranking of search candidates (step 3.3). An empty value counts as unset.
-    COHERE_API_KEY: optionalKey,
-    // Chat models (step 3.4): a provider is offered only when its key is set. OpenAI uses
-    // OPENAI_API_KEY above.
-    GOOGLE_GENERATIVE_AI_API_KEY: optionalKey,
-    XAI_API_KEY: optionalKey,
-    // `fake`: every chat model answers offline with one canned sentence citing [1] and judges
-    // every citation supported (no network or cost); e2e uses it. Refused in production.
-    CHAT_PROVIDER: z.enum(['real', 'fake']).default('real'),
-    // Answers (step 3.5): when the best reranked passage scores below this, the answer is
-    // "not found" without calling a chat model. Only applies when results were reranked.
-    // Calibrated on the demo corpus with Cohere rerank-v4.0-pro (2026-12-02): answerable
-    // questions scored 0.58-0.97, unanswerable ones 0.25-0.69, so 0.5 never turned away an
-    // answerable question and caught 6 of 10 unanswerable ones; the model refuses the rest.
-    ANSWER_MIN_RELEVANCE: z.coerce.number().min(0).max(1).default(0.5),
-    // cohere | fake | none; defaults to cohere when COHERE_API_KEY is set, else none. Search
-    // works without a reranker (hybrid order), so nothing here is required in production.
-    RERANKER: z.enum(['cohere', 'fake', 'none']).optional(),
-    COHERE_RERANK_MODEL: z.string().min(1).default('rerank-v4.0-pro'),
-    // Recorded in usage_events. Trial keys are free (0); set the price of your plan when you
-    // move to a production key.
-    RERANK_USD_PER_1K_SEARCHES: z.coerce.number().min(0).default(0),
+    // AI providers (embeddings, rerank, chat models): `aiEnvSchema` in packages/shared.
+    ...aiEnvSchema.shape,
 
     // Password of the demo accounts made by `pnpm db:seed`; required to run it in production.
     DEMO_SEED_PASSWORD: z.string().min(MIN_PASSWORD_LENGTH).optional(),
@@ -168,37 +139,7 @@ export const apiEnvSchema = serverEnvSchema
         message: 'Required when EMAIL_TRANSPORT is resend',
       });
     }
-    if (env.NODE_ENV === 'production' && !env.OPENAI_API_KEY) {
-      ctx.addIssue({ code: 'custom', path: ['OPENAI_API_KEY'], message: 'Required in production' });
-    }
-    if (env.NODE_ENV === 'production' && env.EMBEDDINGS_PROVIDER === 'fake') {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['EMBEDDINGS_PROVIDER'],
-        message: 'Fake embeddings cannot run in production',
-      });
-    }
-    if (env.NODE_ENV === 'production' && env.CHAT_PROVIDER === 'fake') {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['CHAT_PROVIDER'],
-        message: 'Fake chat models cannot run in production',
-      });
-    }
-    if (env.NODE_ENV === 'production' && env.RERANKER === 'fake') {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['RERANKER'],
-        message: 'The fake reranker cannot run in production',
-      });
-    }
-    if (env.RERANKER === 'cohere' && !env.COHERE_API_KEY) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['COHERE_API_KEY'],
-        message: 'Required when RERANKER is cohere',
-      });
-    }
+    for (const issue of aiEnvIssues(env)) ctx.addIssue({ code: 'custom', ...issue });
     if (env.NODE_ENV === 'production' && !env.CLIENT_IP_HEADER) {
       ctx.addIssue({
         code: 'custom',
@@ -283,9 +224,4 @@ export function devMocksEnabled(env: Pick<ApiEnv, 'NODE_ENV' | 'DEV_MOCKS_ENABLE
   return env.NODE_ENV !== 'production' && (env.DEV_MOCKS_ENABLED ?? true);
 }
 
-/** Which reranker search uses: RERANKER if set, else Cohere when a key is configured. */
-export function rerankerKind(
-  env: Pick<ApiEnv, 'RERANKER' | 'COHERE_API_KEY'>,
-): 'cohere' | 'fake' | 'none' {
-  return env.RERANKER ?? (env.COHERE_API_KEY ? 'cohere' : 'none');
-}
+export { rerankerKind } from '@evidence/shared';

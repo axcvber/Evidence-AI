@@ -56,3 +56,26 @@ export const REINDEX_ACL_JOB_OPTIONS = {
   removeOnComplete: { age: 24 * 60 * 60, count: 1_000 },
   removeOnFail: { age: 7 * 24 * 60 * 60 },
 } as const;
+
+/** BullMQ queue of eval runs (packages/evals runEval, run by the worker). */
+export const EVAL_RUNS_QUEUE = 'eval-runs';
+
+export const RUN_EVAL_JOB = 'run-eval';
+
+/** Run one eval run (job id = run id). Resumable: cases with a result are skipped. */
+export const runEvalJobSchema = tenantJobPayloadSchema.extend({
+  runId: z.uuid(),
+});
+
+export type RunEvalJob = z.output<typeof runEvalJobSchema>;
+
+/**
+ * A retry continues where the run stopped (finished cases are kept), so one more attempt is
+ * enough for a crashed worker; a run that fails for good is marked failed with its results.
+ */
+export const RUN_EVAL_JOB_OPTIONS = {
+  attempts: 2,
+  backoff: { type: 'fixed', delay: 30_000 },
+  removeOnComplete: { age: 7 * 24 * 60 * 60 },
+  removeOnFail: { age: 30 * 24 * 60 * 60 },
+} as const;

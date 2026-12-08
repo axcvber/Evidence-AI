@@ -1,3 +1,5 @@
+import type { ChatModelId } from './models.js';
+import { chatModelIdSchema } from './models.js';
 import { z } from 'zod';
 
 // Eval sets: labelled questions over a workspace's documents, used to measure retrieval and
@@ -85,3 +87,110 @@ export const evalSetFileSchema = z.object({
   cases: z.array(evalCaseSchema).min(1).max(MAX_EVAL_CASES),
 });
 export type EvalSetFile = z.output<typeof evalSetFileSchema>;
+
+// ---------- Runs ----------
+
+export const evalRetrievalModes = ['hybrid', 'vector', 'keyword'] as const;
+export type EvalRetrievalMode = (typeof evalRetrievalModes)[number];
+
+/** The judge of answer correctness, unless a run picks another. */
+export const DEFAULT_EVAL_JUDGE_MODEL: ChatModelId = 'openai:gpt-6.2-sol';
+
+/**
+ * What a run can vary. Chunk size and embedding model belong to the indexed documents, not to
+ * a run: each run records them (`EvalRunIndex`), and experiments on them use workspaces
+ * indexed differently.
+ */
+export const evalRunConfigSchema = z.object({
+  /** The chat model that answers; default the workspace's model. */
+  model: chatModelIdSchema.optional(),
+  retrieval: z.enum(evalRetrievalModes).default('hybrid'),
+  rerank: z.boolean().default(true),
+  /** Passages scored for recall, MRR and nDCG (the answer uses the first 8). */
+  k: z.number().int().min(5).max(50).default(10),
+  /** False: retrieval only (no answer, citation check or judge), which costs embeddings only. */
+  answer: z.boolean().default(true),
+  smokeOnly: z.boolean().default(false),
+  judgeModel: chatModelIdSchema.default(DEFAULT_EVAL_JUDGE_MODEL),
+  /** Cases answered at once. */
+  concurrency: z.number().int().min(1).max(8).default(2),
+  /** Pace rerank calls (the Cohere trial key allows 10 a minute); unset = no pacing. */
+  rerankPerMinute: z.number().int().min(1).max(1000).optional(),
+});
+export type EvalRunConfigInput = z.input<typeof evalRunConfigSchema>;
+export type EvalRunConfig = z.output<typeof evalRunConfigSchema>;
+
+/** The index a run ran against, read from the workspace's chunks when it starts. */
+export const evalRunIndexSchema = z.object({
+  embeddingModels: z.array(z.string()),
+  chunks: z.number().int().min(0),
+  avgChunkTokens: z.number().min(0),
+  /** The minimum relevance below which answers are "not found" without a model call. */
+  answerMinRelevance: z.number(),
+});
+export type EvalRunIndex = z.output<typeof evalRunIndexSchema>;
+
+/** A metric's mean over the cases it applies to (null when it applies to none). */
+const meanSchema = z.number().nullable();
+
+export const evalMetricsSchema = z.object({
+  cases: z.number().int(),
+  failedCases: z.number().int(),
+  recallAt5: meanSchema,
+  recallAt10: meanSchema,
+  mrr: meanSchema,
+  ndcgAt10: meanSchema,
+  faithfulness: meanSchema,
+  citationPrecision: meanSchema,
+  correctness: meanSchema,
+  /** Unanswerable and restricted cases that ended "not found". */
+  abstention: meanSchema,
+  /** Answerable cases that ended "not found" anyway. */
+  falseAbstention: meanSchema,
+  /** Restricted cases where any restricted passage was retrieved, given or cited: must be 0. */
+  leakedCases: z.number().int(),
+  latencyP50Ms: meanSchema,
+  latencyP95Ms: meanSchema,
+  firstTokenP50Ms: meanSchema,
+  firstTokenP95Ms: meanSchema,
+  costUsd: z.number(),
+  costPerCaseUsd: meanSchema,
+  /** Cases where reranking failed and the hybrid order was used. */
+  rerankFallbacks: z.number().int(),
+});
+export type EvalMetrics = z.output<typeof evalMetricsSchema>;
+
+export const evalRunMetricsSchema = z.object({
+  overall: evalMetricsSchema,
+  byType: z.record(evalCaseTypeSchema, evalMetricsSchema.nullable()),
+});
+export type EvalRunMetrics = z.output<typeof evalRunMetricsSchema>;
+
+/** One case's scores (null: doesn't apply to this case). */
+export const evalCaseScoresSchema = z.object({
+  recallAt5: z.number().nullable(),
+  recallAt10: z.number().nullable(),
+  mrr: z.number().nullable(),
+  ndcgAt10: z.number().nullable(),
+  faithfulness: z.number().nullable(),
+  citationPrecision: z.number().nullable(),
+  correctness: z.number().nullable(),
+  abstained: z.boolean().nullable(),
+  leaked: z.boolean().nullable(),
+  firstTokenMs: z.number().nullable(),
+  reranked: z.boolean(),
+  rerankFailed: z.boolean(),
+});
+export type EvalCaseScores = z.output<typeof evalCaseScoresSchema>;
+
+/** A retrieved passage as a result keeps it: which evidence items (by index) it matched. */
+export const evalRetrievedSchema = z.object({
+  rank: z.number().int().min(1),
+  chunkId: z.uuid(),
+  documentTitle: z.string(),
+  rerankScore: z.number().nullable(),
+  matches: z.array(z.number().int().min(0)),
+  /** The opening of the passage, to read results without opening the document. */
+  excerpt: z.string(),
+});
+export type EvalRetrieved = z.output<typeof evalRetrievedSchema>;

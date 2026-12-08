@@ -52,13 +52,14 @@ export async function embedQuery(
   context: TenantCallContext & { userId: string },
   text: string,
   cache?: EmbeddingCache | null,
+  operation = 'search.embed',
 ): Promise<QueryEmbedding> {
   const key = cache ? queryCacheKey(context.tenantId, embedder, text) : null;
   if (cache && key) {
     const hit = await cache.get(key).catch(() => null);
     if (hit?.length === embedder.dimensions) return { embedding: hit, cached: true };
   }
-  const [vector] = await embedForTenant(db, embedder, { ...context, operation: 'search.embed' }, [
+  const [vector] = await embedForTenant(db, embedder, { ...context, operation }, [
     { text, tokens: estimateTokens(text) },
   ]);
   if (!vector) throw new Error('The embedding provider returned no vector');

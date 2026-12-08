@@ -35,3 +35,13 @@ export class UnknownEvalGroupError extends DomainError {
     this.details = { groups };
   }
 }
+
+export class EvalRunNotFoundError extends DomainError {
+  override readonly name = 'EvalRunNotFoundError';
+  readonly status = HttpStatus.NOT_FOUND;
+  readonly code = 'EVAL_RUN_NOT_FOUND';
+
+  constructor() {
+    super('Eval run not found');
+  }
+}

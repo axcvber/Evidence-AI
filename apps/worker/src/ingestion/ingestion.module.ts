@@ -1,4 +1,4 @@
-import { createOpenAIEmbedder } from '@evidence/ai';
+import { createAiProviders } from '@evidence/ai';
 import { usageLimitsFromEnv } from '@evidence/shared';
 import { createDb } from '@evidence/db';
 import {
@@ -21,6 +21,7 @@ import {
 import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { createReindexAclWorker } from '../acl/reindex-acl.worker.js';
+import { createEvalRunWorker } from '../evals/eval-run.worker.js';
 import type { WorkerEnv } from '../env.js';
 import { sweepAclPending } from '../maintenance/sweep-acl-pending.js';
 import {
@@ -34,9 +35,11 @@ import { createIngestionWorker, DeadLetter } from './ingestion.worker.js';
 const ENV = Symbol('WORKER_ENV');
 /** Sharing changes are short single-transaction jobs; a couple at a time is plenty. */
 const ACL_CONCURRENCY = 2;
+/** One eval run at a time, answering up to 8 cases at once (evalRunConfigSchema.concurrency). */
+const EVAL_CONNECTIONS = 8;
 
 /**
- * Owns the ingestion, sharing (ACL copy) and maintenance workers and everything they hold
+ * Owns the ingestion, sharing (ACL copy), eval run and maintenance workers and everything they hold
  * open: Postgres, Redis and S3 clients, the dead-letter queue and the queues the sweep
  * re-adds jobs to.
  */
@@ -55,7 +58,7 @@ class IngestionRunner implements OnApplicationBootstrap, OnApplicationShutdown {
     const env = this.env;
     // Connects as evidence_app, so every job query is subject to RLS.
     this.database = createDb(env.DATABASE_URL, {
-      max: env.INGESTION_CONCURRENCY + ACL_CONCURRENCY + 2,
+      max: env.INGESTION_CONCURRENCY + ACL_CONCURRENCY + EVAL_CONNECTIONS + 2,
     });
     const db = this.database.db;
     this.reader = new ObjectReader({
@@ -91,14 +94,13 @@ class IngestionRunner implements OnApplicationBootstrap, OnApplicationShutdown {
     const maintenance = new Queue(MAINTENANCE_QUEUE, { connection: connection(), prefix });
     this.queues.push(deadLetter, ingestion, documentAcl, maintenance);
 
+    const ai = createAiProviders(env);
     this.workers.push(
       createIngestionWorker(
         {
           db,
           reader: this.reader,
-          embedder: env.OPENAI_API_KEY
-            ? createOpenAIEmbedder({ apiKey: env.OPENAI_API_KEY })
-            : null,
+          embedder: ai.embedder,
           limits: usageLimitsFromEnv(env),
           chunking: {
             minTokens: env.CHUNK_MIN_TOKENS,
@@ -117,6 +119,13 @@ class IngestionRunner implements OnApplicationBootstrap, OnApplicationShutdown {
         prefix,
         concurrency: ACL_CONCURRENCY,
       }),
+    );
+
+    this.workers.push(
+      createEvalRunWorker(
+        { db, ...ai, limits: usageLimitsFromEnv(env), minRelevance: env.ANSWER_MIN_RELEVANCE },
+        { connection: connection(), prefix },
+      ),
     );
 
     // One schedule however many worker processes run (BullMQ keeps a single scheduler by id).

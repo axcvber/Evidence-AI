@@ -75,8 +75,8 @@ export interface DemoSeedResult {
   counts: Record<FileOutcome, number>;
   /** Files left alone, and why. */
   skipped: { title: string; reason: string }[];
-  /** The eval set: imported, already there (left as it is), or none given. */
-  evalSet: 'added' | 'exists' | null;
+  /** The eval set: imported, or already there with the file's new cases appended; null: none given. */
+  evalSet: { imported: true } | { imported: false; casesAdded: number } | null;
 }
 
 interface ExistingDocument {
@@ -193,9 +193,13 @@ export async function seedDemo(
   const evalSetOutcome = evalSet
     ? await as(admin, async () => {
         const evals = new EvalsService(tenantDb, new EvalCandidatesService(tenantDb));
-        if (await evals.findSetByName(evalSet.name)) return 'exists' as const;
+        const existing = await evals.findSetByName(evalSet.name);
+        if (existing) {
+          const casesAdded = await evals.appendNewCases(admin, existing.id, evalSet);
+          return { imported: false as const, casesAdded };
+        }
         await evals.importSet(admin, evalSet);
-        return 'added' as const;
+        return { imported: true as const };
       })
     : null;
   return { tenantId, userIds, counts, skipped, evalSet: evalSetOutcome };

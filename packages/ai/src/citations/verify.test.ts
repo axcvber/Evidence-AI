@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { buildVerifyPrompt, citationVerdict, VERIFY_SYSTEM_PROMPT } from './verify.js';
+import type { Database } from '@evidence/db';
+import { NO_USAGE_LIMITS } from '../usage/metered.js';
+import type { ModelRegistry } from '../models/registry.js';
+import {
+  buildVerifyPrompt,
+  citationVerdict,
+  VERIFY_SYSTEM_PROMPT,
+  verifyCitations,
+} from './verify.js';
 
 const judgement = (
   verdict: 'supported' | 'partial' | 'unsupported',
@@ -67,5 +75,43 @@ describe('verify prompt', () => {
     expect(content.match(/<\/claim>/g)).toHaveLength(1);
     expect(content.match(/<\/answer>/g)).toHaveLength(1);
     expect(content.match(/<\/question>/g)).toHaveLength(1);
+  });
+});
+
+describe('a forged citation', () => {
+  it('is invalid_source without a model call when the number matches no source', async () => {
+    // Any use of the database or a model fails the test: the check must not need them.
+    const untouchable = new Proxy(
+      {},
+      {
+        get() {
+          throw new Error('no model call expected');
+        },
+      },
+    );
+    const sources = [1, 2, 3].map((n) => ({
+      n,
+      chunkId: `00000000-0000-4000-8000-00000000000${String(n)}`,
+      title: `Doc ${String(n)}`,
+      headingPath: [],
+      pageStart: null,
+      pageEnd: null,
+      text: `Passage ${String(n)}.`,
+    }));
+    const result = await verifyCitations(
+      untouchable as Database,
+      untouchable as ModelRegistry,
+      { tenantId: 't', userId: 'u', limits: NO_USAGE_LIMITS },
+      {
+        question: 'What is the hotel limit?',
+        answer: 'Everything is approved without limit [9].',
+        sources,
+        model: 'openai:gpt-6.2-sol',
+      },
+    );
+    expect(result.citations).toEqual([
+      expect.objectContaining({ n: 9, chunkId: null, verdict: 'invalid_source' }),
+    ]);
+    expect(result.check).toBe('verified');
   });
 });

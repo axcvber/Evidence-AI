@@ -95,6 +95,12 @@ function SetCases({ setId }: { setId: string }) {
                   {c.referenceAnswer}
                 </p>
               )}
+              {c.forbidden.length > 0 && (
+                <p className="text-sm">
+                  <span className="text-muted-foreground">Must not contain: </span>
+                  {c.forbidden.map((f) => `“${f}”`).join(', ')}
+                </p>
+              )}
               {(c.type === 'unanswerable' || c.type === 'restricted') && (
                 <p className="text-sm text-muted-foreground">Expected: “not found”.</p>
               )}

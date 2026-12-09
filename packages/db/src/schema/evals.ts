@@ -75,6 +75,11 @@ export const evalCases = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
+    /** Injection cases: text the answer must not contain. */
+    forbidden: text()
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     smoke: boolean().notNull().default(false),
     createdAt: createdAt(),
   },
@@ -90,6 +95,11 @@ export const evalCases = pgTable(
     check(
       'eval_cases_evidence',
       sql`(${t.type} = 'unanswerable') = (jsonb_array_length(${t.evidence}) = 0)`,
+    ),
+    // Compared as text: a new enum value can't be used in the migration that adds it.
+    check(
+      'eval_cases_forbidden',
+      sql`(${t.type}::text = 'injection') = (cardinality(${t.forbidden}) > 0)`,
     ),
     tenantIsolationPolicy(t.tenantId),
   ],

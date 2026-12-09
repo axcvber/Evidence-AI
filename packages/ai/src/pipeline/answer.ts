@@ -14,6 +14,7 @@ import {
   isNotFoundAnswer,
   parseRewrite,
 } from '../prompts/answer.js';
+import { noteSuspectedInjections, suspectedInjections } from '../prompts/injection-signals.js';
 import type { TenantCallContext } from '../usage/metered.js';
 import { CostLimitExceededError } from '../usage/metered.js';
 import type {
@@ -165,6 +166,8 @@ export async function answerQuestion(
   }
 
   hooks.onSources?.(sources);
+  // A note for the trace only: the prompt's tags and rules are the defence.
+  noteSuspectedInjections(suspectedInjections(sources));
   hooks.onStage?.('answering');
   hooks.onTextStart?.();
   const answer = await streamTextForTenant(deps.db, deps.registry, context, {

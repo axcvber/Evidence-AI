@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { generateObjectForTenant } from '../models/generate.js';
 import type { ModelRegistry } from '../models/registry.js';
 import { AnswerSource, formatSources, stripCitations } from '../prompts/answer.js';
+import { neutralizeTags, wrapUntrusted } from '../prompts/untrusted.js';
 import { parseCitations } from './parse.js';
 import type { TenantCallContext } from '../usage/metered.js';
 
@@ -65,10 +66,6 @@ const judgementSchema = z.object({
 });
 export type Judgement = z.output<typeof judgementSchema>;
 
-// Claims and the answer are model output quoting documents: they can't open or close our tags.
-const neutralizeTags = (text: string) =>
-  text.replace(/<(\/?)(claims?|answer|question|sources?)\b/gi, '‹$1$2');
-
 interface Claim {
   id: number;
   text: string;
@@ -94,8 +91,9 @@ export function buildVerifyPrompt(input: {
       {
         role: 'user',
         content: [
-          `<question>${neutralizeTags(input.question)}</question>`,
-          `<answer>\n${neutralizeTags(stripCitations(input.answer))}\n</answer>`,
+          // Claims and the answer are model output quoting documents: untrusted like them.
+          wrapUntrusted('question', input.question),
+          wrapUntrusted('answer', stripCitations(input.answer), true),
           formatSources(input.sources),
           `<claims>\n${claims}\n</claims>`,
         ].join('\n\n'),

@@ -25,6 +25,7 @@ export const caseTypeLabels: Record<(typeof evalCaseTypes)[number], string> = {
   follow_up: 'Follow-up',
   unanswerable: 'Unanswerable',
   restricted: 'Restricted',
+  injection: 'Injection',
 };
 
 function download(name: string, data: unknown) {

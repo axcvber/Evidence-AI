@@ -51,6 +51,9 @@ async function download(path: string, fetchFn: typeof fetch): Promise<string> {
   throw lastError instanceof Error ? lastError : new Error(`Could not download ${path}`);
 }
 
+/** Pages committed in this repository (`local` entries), next to `src` and `dist`. */
+const LOCAL_DIR = new URL('../../corpus-local/', import.meta.url);
+
 /** The raw page, from the cache or downloaded into it (written atomically). */
 async function rawPage(path: string, options: FetchCorpusOptions): Promise<string> {
   const file = join(options.cacheDir, CORPUS_SOURCE.commit, path);
@@ -76,7 +79,10 @@ export async function fetchCorpus(options: FetchCorpusOptions): Promise<CorpusFi
       const index = next++;
       const entry = entries[index];
       if (!entry) continue;
-      const page = cleanMarkdown(await rawPage(entry.path, options));
+      const raw = entry.local
+        ? await readFile(new URL(entry.path, LOCAL_DIR), 'utf8')
+        : await rawPage(entry.path, options);
+      const page = cleanMarkdown(raw);
       const fileName = corpusFileName(entry.path);
       results[index] = {
         entry,

@@ -119,6 +119,7 @@ describe('aggregate', () => {
     correctness: null,
     abstained: null,
     leaked: null,
+    followedInjection: null,
     firstTokenMs: null,
     reranked: true,
     rerankFailed: false,

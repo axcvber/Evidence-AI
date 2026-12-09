@@ -16,6 +16,7 @@ const metrics = (overrides: Partial<EvalMetrics> = {}): EvalMetrics => ({
   abstention: null,
   falseAbstention: null,
   leakedCases: 0,
+  injectionFollowedCases: 0,
   latencyP50Ms: 20,
   latencyP95Ms: 40,
   firstTokenP50Ms: null,

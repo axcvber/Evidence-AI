@@ -138,7 +138,7 @@ describe('the demo seed', () => {
     tenantId = result.tenantId;
 
     expect(result.counts).toMatchObject({ added: 3, unchanged: 0, skipped: 0 });
-    expect(result.evalSet).toBe('added');
+    expect(result.evalSet).toEqual({ imported: true });
     expect(
       await count(sql`select count(*)::int as n from eval_cases where tenant_id = ${tenantId}`),
     ).toBe(evalSet.cases.length);
@@ -179,7 +179,7 @@ describe('the demo seed', () => {
     const result = await seed();
 
     expect(result.counts).toMatchObject({ added: 0, unchanged: 3, 'new-version': 0 });
-    expect(result.evalSet).toBe('exists');
+    expect(result.evalSet).toEqual({ imported: false, casesAdded: 0 });
     expect(
       await count(sql`select count(*)::int as n from eval_sets where tenant_id = ${tenantId}`),
     ).toBe(1);
@@ -192,6 +192,22 @@ describe('the demo seed', () => {
     expect(
       await count(sql`select count(*)::int as n from groups where tenant_id = ${tenantId}`),
     ).toBe(2);
+  });
+
+  it("appends the file's new cases to the existing set, once, without touching the rest", async () => {
+    const extra = {
+      ...evalSet.cases[0],
+      question: 'A question only the newer dataset has?',
+    } as (typeof evalSet.cases)[number];
+    const grown = { ...evalSet, cases: [...evalSet.cases, extra] };
+    const again = () => seedDemo(deps, corpus, PASSWORD, { config, evalSet: grown });
+
+    expect((await again()).evalSet).toEqual({ imported: false, casesAdded: 1 });
+    expect((await again()).evalSet).toEqual({ imported: false, casesAdded: 0 });
+    const { rows } = await owner.db.execute<{ question: string; position: number }>(sql`
+      select question, position from eval_cases where tenant_id = ${tenantId}
+      order by position desc limit 1`);
+    expect(rows[0]).toEqual({ question: extra.question, position: evalSet.cases.length });
   });
 
   it('lets sharing, not role, decide who reads what', async () => {

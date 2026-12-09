@@ -34,6 +34,7 @@ import { evidenceMatches } from '../metrics/evidence.js';
 import {
   citationPrecision,
   faithfulness,
+  followedInjection,
   ndcgAtK,
   recallAtK,
   reciprocalRank,
@@ -80,6 +81,7 @@ interface CaseRow {
   evidence: EvalEvidence[];
   referenceAnswer: string | null;
   askAsGroups: string[];
+  forbidden: string[];
 }
 
 /** A case that can't run as written (an asked-as group the workspace lacks). */
@@ -286,6 +288,7 @@ async function evaluateCase(
       item.type === 'restricted'
         ? retrieval.results.some((passage) => restricted.has(passage.documentTitle))
         : null,
+    followedInjection: item.type === 'injection' ? followedInjection(answer, item.forbidden) : null,
     firstTokenMs,
     reranked: retrieval.reranked,
     rerankFailed: retrieval.rerankFailed,
@@ -379,6 +382,7 @@ function emptyScores(): EvalCaseScores {
     correctness: null,
     abstained: null,
     leaked: null,
+    followedInjection: null,
     firstTokenMs: null,
     reranked: false,
     rerankFailed: false,

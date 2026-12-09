@@ -1,5 +1,5 @@
 import type { ModelRegistry, TenantCallContext } from '@evidence/ai';
-import { generateObjectForTenant, stripCitations } from '@evidence/ai';
+import { generateObjectForTenant, stripCitations, wrapUntrusted } from '@evidence/ai';
 import type { Database } from '@evidence/db';
 import type { ChatModelId } from '@evidence/shared';
 import { z } from 'zod';
@@ -41,9 +41,9 @@ export function buildJudgePrompt(input: { question: string; reference: string; a
       {
         role: 'user',
         content: [
-          `<question>${input.question}</question>`,
-          `<reference>${input.reference}</reference>`,
-          `<answer>${stripCitations(input.answer)}</answer>`,
+          wrapUntrusted('question', input.question),
+          wrapUntrusted('reference', input.reference),
+          wrapUntrusted('answer', stripCitations(input.answer)),
         ].join('\n'),
       },
     ],

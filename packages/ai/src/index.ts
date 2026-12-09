@@ -17,6 +17,8 @@ export * from './observability/trace.js';
 export * from './pipeline/answer.js';
 export * from './pipeline/retrieve.js';
 export * from './prompts/answer.js';
+export * from './prompts/injection-signals.js';
+export * from './prompts/untrusted.js';
 export * from './observability/tracing.js';
 export * from './providers.js';
 export * from './rerank/cohere-reranker.js';

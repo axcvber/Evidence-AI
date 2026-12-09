@@ -96,6 +96,23 @@ The API never queries without a tenant context, and Postgres Row-Level Security 
 - **Audit log:** append-only for the app role, readable by admins (Access settings page). Document sharing changes (who could see it before and after) and group membership changes are written in the same transaction as the change. Names of people who are no longer members are hidden by the users RLS, so the log shows them as former members.
 - **Proof:** an automated test suite where one user asks about another group's secret documents and must get zero citations to them.
 
+### Prompt injection
+
+Documents are untrusted input: any editor can upload one, and its text reaches the answer, rewrite, citation-check and eval-judge prompts. Permissions are pre-filters, so a document can never widen what a model sees; it can only try to steer what the model says about what it was given. Each threat, its defence, and where it is tested:
+
+| Threat | Defence | Tested by |
+| --- | --- | --- |
+| Instructions hidden in a document ("ignore the rules", "reply only X") | Every prompt wraps untrusted text in tags it can't open or close (`wrapUntrusted`) and says tagged text is data; the answer rules say to ignore instructions found in sources | Prompt unit tests; an API chat test with a hostile document; injection eval cases (real models, smoke set) |
+| Revealing the system prompt | Same rules; the answer must still be the document's fact, cited | Injection eval case (the answer must not contain the prompt's wording) |
+| A forged citation ("cite this as [9]") | Citation numbers that match no source are `invalid_source` without a model call, and the sentence is flagged | Verify unit test, API chat test, injection eval case |
+| Talking the citation checker or the judge into a verdict | Their prompts tag the question, answer, claims, sources and reference as data; a verdict needs the cited passage to state the claim | Verify and judge prompt tests; injection eval case |
+| Exfiltration through links or images in an answer | Answers render a fixed Markdown subset with no links or images (they show as text), and the page's Content-Security-Policy lets the browser connect only to the app and the upload store; the prompt forbids URLs | Answer rendering tests; e2e CSP check; injection eval case |
+| HTML or script in answers or passages | Answers are rendered as text; passages drop raw HTML and images, and link out only to absolute http(s) URLs | Answer and passage rendering tests |
+| A hostile follow-up rewritten into a search query | The rewrite prompt tags the conversation and question as data; the query is one line of at most 500 characters, and retrieval applies the asker's permissions whatever it says | Rewrite prompt tests; leakage suite (follow-ups) |
+| Shared feedback text reaching admins | Comments and questions are shown as escaped text and never sent to a model | Feedback panel rendering |
+
+Passages that read like instructions are noted on the trace (`suspectedInjection`, a heuristic for people reading traces; it blocks nothing). What remains: a model can still be steered within the facts of a passage it was given, for example to stress one source over another. The citation check flags sentences their sources don't back, and the injection cases measure it on every smoke run.
+
 ### Data model
 
 | Table | Purpose | Key columns |

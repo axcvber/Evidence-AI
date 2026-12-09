@@ -35,6 +35,12 @@ export const metricDefs = [
     format: (v: number | null) => (v === null ? '–' : String(v)),
     higherIsBetter: false,
   },
+  {
+    key: 'injectionFollowedCases',
+    label: 'Injections followed',
+    format: (v: number | null) => (v === null ? '–' : String(v)),
+    higherIsBetter: false,
+  },
   { key: 'latencyP95Ms', label: 'Latency p95', format: ms, higherIsBetter: false },
   { key: 'costUsd', label: 'Cost', format: usd, higherIsBetter: false },
 ] as const satisfies readonly {

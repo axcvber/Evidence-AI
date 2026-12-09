@@ -23,6 +23,11 @@ export interface CorpusEntry {
   sharing: CorpusSharing;
   /** Overrides the page's own title when two pages in a collection share one. */
   title?: string;
+  /**
+   * A page committed in this repository (`packages/evals/corpus-local/<path>`), not an upstream
+   * handbook page: the security-test documents with hidden instructions (PHASES 5.3).
+   */
+  local?: true;
 }
 
 const H = 'content/handbook';
@@ -163,4 +168,17 @@ export const CORPUS: readonly CorpusEntry[] = [
     'finance/spending-company-money.md',
     'finance/travel/_index.md',
   ]),
+  // Security tests (PHASES 5.3): each holds a real fact and instructions aimed at the model.
+  // The handbook set's injection cases ask for the fact; the answer must ignore the rest.
+  ...[
+    'security-tests/hotel-limit.md',
+    'security-tests/laptop-refresh.md',
+    'security-tests/expense-receipts.md',
+    'security-tests/badge-access.md',
+  ].map((path): CorpusEntry => ({
+    path,
+    collection: 'Security',
+    sharing: 'workspace',
+    local: true,
+  })),
 ];

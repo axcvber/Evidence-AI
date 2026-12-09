@@ -77,6 +77,7 @@ function toCase(row: CaseRow): EvalCase {
     evidence: row.evidence,
     ...(row.referenceAnswer === null ? {} : { referenceAnswer: row.referenceAnswer }),
     askAs: { groups: row.askAsGroups },
+    forbidden: row.forbidden,
     smoke: row.smoke,
   };
 }
@@ -140,10 +141,50 @@ export class EvalsService {
         evidence: c.evidence,
         referenceAnswer: c.referenceAnswer ?? null,
         askAsGroups: c.askAs.groups,
+        forbidden: c.forbidden,
         smoke: c.smoke,
       })),
     );
     return this.getSet(setId);
+  }
+
+  /**
+   * Appends the file's cases the set doesn't have yet (same type, question and history), in
+   * file order; returns how many. For the demo seed, which trusts its own file like an import:
+   * a dataset that grows reaches an existing workspace without deleting the set and its runs.
+   * Cases edited in the file are not updated.
+   */
+  async appendNewCases(actor: Actor, evalSetId: string, file: EvalSetFile): Promise<number> {
+    const tx = this.tenantDb.tx;
+    const key = (c: Pick<EvalCase, 'type' | 'question' | 'history'>) =>
+      JSON.stringify([c.type, c.question, c.history]);
+    const rows = await tx
+      .select()
+      .from(evalCases)
+      .where(eq(evalCases.evalSetId, evalSetId))
+      .orderBy(asc(evalCases.position))
+      .for('update');
+    const known = new Set(rows.map((row) => key(toCase(row))));
+    const fresh = file.cases.filter((c) => !known.has(key(c)));
+    if (fresh.length === 0) return 0;
+    await this.assertGroupsExist(fresh);
+    const next = (rows.at(-1)?.position ?? -1) + 1;
+    await tx.insert(evalCases).values(
+      fresh.map((c, i) => ({
+        tenantId: actor.tenantId,
+        evalSetId,
+        position: next + i,
+        type: c.type,
+        question: c.question,
+        history: c.history,
+        evidence: c.evidence,
+        referenceAnswer: c.referenceAnswer ?? null,
+        askAsGroups: c.askAs.groups,
+        forbidden: c.forbidden,
+        smoke: c.smoke,
+      })),
+    );
+    return fresh.length;
   }
 
   /**
@@ -184,6 +225,7 @@ export class EvalsService {
         evidence: c.evidence,
         referenceAnswer: c.referenceAnswer ?? null,
         askAsGroups: c.askAs.groups,
+        forbidden: c.forbidden,
         smoke: c.smoke,
       })
       .returning();

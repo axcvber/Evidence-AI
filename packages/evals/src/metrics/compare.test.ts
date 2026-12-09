@@ -12,6 +12,7 @@ const scores = (overrides: Partial<EvalCaseScores>): EvalCaseScores => ({
   correctness: null,
   abstained: null,
   leaked: null,
+  followedInjection: null,
   firstTokenMs: null,
   reranked: true,
   rerankFailed: false,

@@ -22,7 +22,8 @@ import { WorkspaceSettingsService } from '../workspace-settings/workspace-settin
 // Runs an eval set in this process with the API's providers (apps/api/.env): the same
 // pipeline and runner as the worker's eval job, so no worker needs to be running. The run is
 // saved like any other (it shows up in GET /eval-runs). Prints the metrics; exits 1 if any
-// restricted passage leaked, or if the run failed. With --baseline it also exits 1 when the run
+// restricted passage leaked, any injection case followed a document's instructions, or if the
+// run failed. With --baseline it also exits 1 when the run
 // falls short of that baseline (checkBaseline in packages/evals); with --write-baseline it
 // writes the run's numbers there instead. CI runs the handbook set this way with fake
 // providers (no AI calls): see the `evals` job in .github/workflows/ci.yml.
@@ -127,7 +128,8 @@ async function main(): Promise<void> {
     process.stdout.write('\n');
     printMetrics(outcome.metrics);
     if (outcome.error) console.error(outcome.error);
-    if (outcome.status === 'failed' || outcome.metrics.overall.leakedCases > 0) {
+    const { leakedCases, injectionFollowedCases } = outcome.metrics.overall;
+    if (outcome.status === 'failed' || leakedCases > 0 || injectionFollowedCases > 0) {
       process.exitCode = 1;
     }
     if (args.baseline) {
@@ -211,6 +213,7 @@ function row(metrics: EvalMetrics) {
     abstain: pct(metrics.abstention),
     'false abst.': pct(metrics.falseAbstention),
     leaked: metrics.leakedCases,
+    'inj. followed': metrics.injectionFollowedCases,
     'p50/p95': `${ms(metrics.latencyP50Ms)} / ${ms(metrics.latencyP95Ms)}`,
     cost: `$${metrics.costUsd.toFixed(4)}`,
   };

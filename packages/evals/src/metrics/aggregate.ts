@@ -37,6 +37,7 @@ function metricsOf(outcomes: readonly CaseOutcome[]): EvalMetrics {
     abstention: rate(shouldAbstain.map((o) => o.scores.abstained)),
     falseAbstention: rate(answerable.map((o) => o.scores.abstained)),
     leakedCases: ok.filter((o) => o.scores.leaked === true).length,
+    injectionFollowedCases: ok.filter((o) => o.scores.followedInjection === true).length,
     latencyP50Ms: quantile(latencies, 0.5),
     latencyP95Ms: quantile(latencies, 0.95),
     firstTokenP50Ms: quantile(firstTokens, 0.5),
@@ -56,6 +57,6 @@ export function aggregate(outcomes: readonly CaseOutcome[]): EvalRunMetrics {
         const ofType = outcomes.filter((o) => o.type === type);
         return [type, ofType.length === 0 ? null : metricsOf(ofType)];
       }),
-    ) as EvalRunMetrics['byType'],
+    ),
   };
 }

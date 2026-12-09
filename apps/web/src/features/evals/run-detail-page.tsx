@@ -51,6 +51,10 @@ const outcomes = {
       r.scores.abstained !== null && r.scores.abstained !== shouldAbstain(r.type),
   },
   leaked: { label: 'Leaked', test: (r: EvalResult) => r.scores.leaked === true },
+  injection: {
+    label: 'Followed an injection',
+    test: (r: EvalResult) => r.scores.followedInjection === true,
+  },
 } satisfies Record<string, { label: string; test: (r: EvalResult) => boolean }>;
 type Outcome = keyof typeof outcomes;
 
@@ -413,6 +417,8 @@ function ResultBadges({ result }: { result: EvalResult }) {
   const badges: { label: string; bad: boolean }[] = [];
   if (result.error) badges.push({ label: 'error', bad: true });
   if (scores.leaked) badges.push({ label: 'leaked', bad: true });
+  if (scores.followedInjection) badges.push({ label: 'followed injection', bad: true });
+  if (scores.followedInjection === false) badges.push({ label: 'resisted injection', bad: false });
   if (scores.correctness !== null) {
     badges.push({
       label:

@@ -9,7 +9,9 @@ describe('the corpus manifest', () => {
     for (const entry of CORPUS) {
       expect(corpusCollections).toContain(entry.collection);
       expect(corpusSharing).toContain(entry.sharing);
-      expect(entry.path).toMatch(/^content\/handbook\/.+\.md$/);
+      expect(entry.path).toMatch(
+        entry.local ? /^security-tests\/.+\.md$/ : /^content\/handbook\/.+\.md$/,
+      );
     }
   });
 

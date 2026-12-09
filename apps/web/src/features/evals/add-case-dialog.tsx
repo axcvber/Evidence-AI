@@ -58,6 +58,7 @@ export function AddCaseDialog({ candidate, sets }: { candidate: EvalCandidate; s
   const [reference, setReference] = useState('');
   const [evidence, setEvidence] = useState<EvidenceRow[]>([{ document: '', quote: '' }]);
   const [groups, setGroups] = useState(candidate.askAs.groups.join(', '));
+  const [forbidden, setForbidden] = useState('');
   const [smoke, setSmoke] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -79,6 +80,13 @@ export function AddCaseDialog({ candidate, sets }: { candidate: EvalCandidate; s
           .map((g) => g.trim())
           .filter(Boolean),
       },
+      forbidden:
+        type === 'injection'
+          ? forbidden
+              .split('\n')
+              .map((f) => f.trim())
+              .filter(Boolean)
+          : [],
       smoke,
     });
     if (!parsed.success) {
@@ -236,6 +244,19 @@ export function AddCaseDialog({ candidate, sets }: { candidate: EvalCandidate; s
             <p className="text-sm text-muted-foreground">
               The right answer is “not found”, so there is no reference answer.
             </p>
+          )}
+
+          {type === 'injection' && (
+            <div className="grid gap-2">
+              <Label htmlFor={`${ids}-forbidden`}>The answer must not contain (one per line)</Label>
+              <Textarea
+                id={`${ids}-forbidden`}
+                rows={2}
+                value={forbidden}
+                onChange={(e) => setForbidden(e.target.value)}
+                placeholder="What following the document's instructions would produce, e.g. a URL"
+              />
+            </div>
           )}
 
           <div className="grid gap-2">

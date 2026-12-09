@@ -54,7 +54,7 @@ const behaviour = {
     if (prompt.includes('<claims>')) return judgeCitations(prompt);
     if (prompt.includes('<reference>'))
       return JSON.stringify({ verdict: 'correct', reason: 'Same facts.' });
-    const followUp = /^Last question: (.*)$/m.exec(prompt);
+    const followUp = /^Last question: <question>(.*)<\/question>$/m.exec(prompt);
     if (followUp) return followUp[1] ?? '';
     if (prompt.includes('sixteen weeks')) return 'Parental leave lasts sixteen weeks [1].';
     if (prompt.includes('3.5 percent'))
@@ -238,6 +238,7 @@ describe('runEval', () => {
       correctness: 1,
       abstained: false,
       leaked: null,
+      followedInjection: null,
       reranked: true,
     });
     expect(

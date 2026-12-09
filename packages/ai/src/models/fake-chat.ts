@@ -179,7 +179,7 @@ export function createOfflineChatProviders(): FakeChatProviders {
       if (prompt.includes('<claims>') && 'text' in judge && typeof judge.text === 'function') {
         return judge.text(prompt);
       }
-      const followUp = /^Last question: (.*)$/m.exec(prompt);
+      const followUp = /^Last question: <question>(.*)<\/question>$/m.exec(prompt);
       if (followUp) return followUp[1] ?? '';
       return OFFLINE_ANSWER;
     },

@@ -19,6 +19,9 @@ import {
   OnApplicationShutdown,
 } from '@nestjs/common';
 import { Queue, Worker } from 'bullmq';
+import { sql } from 'drizzle-orm';
+import { probe, type Readiness } from '../health.js';
+import { LoggedWorker } from '../logger.js';
 import { Redis } from 'ioredis';
 import { createReindexAclWorker } from '../acl/reindex-acl.worker.js';
 import { createEvalRunWorker } from '../evals/eval-run.worker.js';
@@ -44,7 +47,7 @@ const EVAL_CONNECTIONS = 8;
  * re-adds jobs to.
  */
 @Injectable()
-class IngestionRunner implements OnApplicationBootstrap, OnApplicationShutdown {
+export class IngestionRunner implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger('Ingestion');
   private workers: Worker[] = [];
   private queues: Queue[] = [];
@@ -131,7 +134,7 @@ class IngestionRunner implements OnApplicationBootstrap, OnApplicationShutdown {
     // One schedule however many worker processes run (BullMQ keeps a single scheduler by id).
     await maintenance.upsertJobScheduler(SWEEP_JOB, { every: SWEEP_EVERY_MS }, { name: SWEEP_JOB });
     this.workers.push(
-      new Worker(
+      new LoggedWorker(
         MAINTENANCE_QUEUE,
         async (job) => {
           if (job.name !== SWEEP_JOB) throw new Error(`Unknown job ${job.name}`);
@@ -144,6 +147,16 @@ class IngestionRunner implements OnApplicationBootstrap, OnApplicationShutdown {
         { connection: connection(), prefix, concurrency: 1 },
       ),
     );
+  }
+
+  /** For the health endpoint: can it reach Postgres and Redis, and are its workers running? */
+  async readiness(): Promise<Readiness> {
+    const [database, redis] = await Promise.all([
+      probe(() => this.database?.db.execute(sql`select 1`) ?? Promise.reject(new Error('no db'))),
+      probe(() => this.connections[0]?.ping() ?? Promise.reject(new Error('no redis'))),
+    ]);
+    const running = this.workers.length > 0 && this.workers.every((worker) => worker.isRunning());
+    return { database, redis, workers: running ? 'ok' : 'error' };
   }
 
   async onApplicationShutdown(): Promise<void> {
@@ -168,6 +181,7 @@ export class IngestionModule {
     return {
       module: IngestionModule,
       providers: [{ provide: ENV, useValue: env }, IngestionRunner],
+      exports: [IngestionRunner],
     };
   }
 }

@@ -96,6 +96,13 @@ The API never queries without a tenant context, and Postgres Row-Level Security 
 - **Audit log:** append-only for the app role, readable by admins (Access settings page). Document sharing changes (who could see it before and after) and group membership changes are written in the same transaction as the change. Names of people who are no longer members are hidden by the users RLS, so the log shows them as former members.
 - **Proof:** an automated test suite where one user asks about another group's secret documents and must get zero citations to them.
 
+### Observability
+
+- **Traces:** every AI call (embedding, rerank, rewrite, answer, citation check, eval judge) is traced in Langfuse through OpenTelemetry, grouped per chat turn, search or ingestion job, with the workspace, user, tokens and cost. Production sends them to Langfuse Cloud (Hobby plan: free, 50k units a month, 30 days of data at the time of writing); self-hosting Langfuse needs ClickHouse, which wouldn't fit the server's memory. Locally it's the Compose Langfuse. By our estimate a chat turn is 6–8 units, a smoke eval run about 300 and a full handbook run about 1,500, so the free plan covers a demo.
+- **Privacy:** traces hold prompts, so the passages given to the model go to Langfuse as well as to the model providers. That's fine for the public demo corpus; the upload dialog tells people not to upload confidential files.
+- **Logs:** no Sentry. API and worker write one JSON object per line in production, each with the request ID (API) or queue and job id (worker), and the API writes one access line per request. Request bodies, questions, document text, cookies and tokens are never logged. Dokploy shows the logs per service.
+- **Health:** the API (`/api/health`, `/api/health/ready`), the worker (an internal port: `/health`, `/health/ready`, which checks Postgres, Redis and that its queue workers run) and the web app (`/healthz`) have health endpoints for Dokploy's container health checks.
+
 ### Prompt injection
 
 Documents are untrusted input: any editor can upload one, and its text reaches the answer, rewrite, citation-check and eval-judge prompts. Permissions are pre-filters, so a document can never widen what a model sees; it can only try to steer what the model says about what it was given. Each threat, its defence, and where it is tested:

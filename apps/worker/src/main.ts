@@ -1,8 +1,12 @@
 import 'reflect-metadata';
 import { startTracing } from '@evidence/ai';
+import { logFormat } from '@evidence/shared';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { loadWorkerEnv } from './env.js';
+import { startHealthServer } from './health.js';
+import { IngestionRunner } from './ingestion/ingestion.module.js';
+import { createLogger } from './logger.js';
 import { WorkerModule } from './worker.module.js';
 
 function waitForShutdownSignal(): Promise<NodeJS.Signals> {
@@ -24,9 +28,18 @@ async function bootstrap(): Promise<void> {
     environment: env.NODE_ENV,
   });
 
-  const app = await NestFactory.createApplicationContext(WorkerModule.register(env));
+  const app = await NestFactory.createApplicationContext(WorkerModule.register(env), {
+    logger: createLogger(logFormat(env)),
+  });
   const logger = new Logger('Worker');
-  logger.log(`Worker ready (ingestion concurrency ${env.INGESTION_CONCURRENCY})`);
+  const runner = app.get(IngestionRunner, { strict: false });
+  const health = await startHealthServer(env.WORKER_HEALTH_PORT, () => runner.readiness());
+  logger.log(
+    `Worker ready (ingestion concurrency ${env.INGESTION_CONCURRENCY}, health on :${env.WORKER_HEALTH_PORT})`,
+  );
+  if (env.NODE_ENV === 'production' && env.LANGFUSE_ENABLED === false) {
+    logger.warn('LANGFUSE_ENABLED is false: AI calls are not traced');
+  }
   if (!env.OPENAI_API_KEY) {
     logger.warn(
       'OPENAI_API_KEY is not set: uploaded documents will fail with "indexing isn\'t configured"',
@@ -36,6 +49,7 @@ async function bootstrap(): Promise<void> {
   // The BullMQ worker's Redis connection keeps the process alive until a signal arrives.
   const signal = await waitForShutdownSignal();
   logger.log(`Received ${signal}, shutting down`);
+  health.close();
   // Flush traces before closing: with the connections closed, Node could exit mid-flush.
   await tracing?.shutdown();
   await app.close();

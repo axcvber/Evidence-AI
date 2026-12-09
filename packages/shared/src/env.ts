@@ -47,6 +47,9 @@ export const serverEnvSchema = z.object({
   LANGFUSE_SECRET_KEY: z.string().startsWith('sk-lf-'),
   // Traces of AI calls go to Langfuse unless this is false (e2e turns it off).
   LANGFUSE_ENABLED: z.stringbool().optional(),
+  // Log lines: one JSON object per line (production default, read in Dokploy) or Nest's
+  // readable format (default elsewhere).
+  LOG_FORMAT: z.enum(['json', 'pretty']).optional(),
   // Monthly AI usage limits in USD (calendar month, UTC), the same for every workspace and
   // every member; set them identically for the API and the worker. Only deploy config sets
   // them: the app has no way to change a limit. Unset means no limit, which only development
@@ -154,4 +157,12 @@ export function rerankerKind(
   env: Pick<AiEnv, 'RERANKER' | 'COHERE_API_KEY'>,
 ): 'cohere' | 'fake' | 'none' {
   return env.RERANKER ?? (env.COHERE_API_KEY ? 'cohere' : 'none');
+}
+
+/** JSON logs in production, readable ones elsewhere, unless LOG_FORMAT says otherwise. */
+export function logFormat(env: {
+  NODE_ENV: 'development' | 'test' | 'production';
+  LOG_FORMAT?: 'json' | 'pretty' | undefined;
+}): 'json' | 'pretty' {
+  return env.LOG_FORMAT ?? (env.NODE_ENV === 'production' ? 'json' : 'pretty');
 }

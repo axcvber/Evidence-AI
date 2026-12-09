@@ -8,6 +8,7 @@ import {
   crossSiteRequestMiddleware,
   securityHeadersMiddleware,
 } from './common/request-guards.js';
+import { accessLogMiddleware } from './common/access-log.js';
 import { requestIdMiddleware } from './common/request-id.js';
 import { setupApiDocs } from './docs/api-docs.js';
 import { siteAccessMiddleware } from './site-access/site-access.middleware.js';
@@ -37,6 +38,7 @@ export function configureApp(app: NestExpressApplication, options: ConfigureAppO
   const auth = app.get<Auth>(AUTH);
   // First, so Better Auth's routes get request IDs too.
   app.use(requestIdMiddleware);
+  app.use(accessLogMiddleware);
   const router = app.getHttpAdapter().getInstance() as RawRouter;
   router.disable('x-powered-by');
   app.use(securityHeadersMiddleware);

@@ -2,6 +2,7 @@ import { INGEST_DOCUMENT_JOB, INGESTION_QUEUE } from '@evidence/shared';
 import { Logger } from '@nestjs/common';
 import { withTrace } from '@evidence/ai';
 import { Job, Queue, Worker } from 'bullmq';
+import { LoggedWorker } from '../logger.js';
 import type { Redis } from 'ioredis';
 import { IngestionDeps, markExhausted, processIngestJob } from './ingestion.processor.js';
 
@@ -35,7 +36,7 @@ export function createIngestionWorker(
   options: IngestionWorkerOptions,
   logger = new Logger('Ingestion'),
 ): Worker {
-  const worker = new Worker(
+  const worker = new LoggedWorker(
     INGESTION_QUEUE,
     async (job) => {
       if (job.name !== INGEST_DOCUMENT_JOB) throw new Error(`Unknown job ${job.name}`);

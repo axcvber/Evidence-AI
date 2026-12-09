@@ -45,6 +45,10 @@ describe('proxy', () => {
     expect(location(await visit('/login', { [SITE_ACCESS_COOKIE]: forged }))).toMatch(/^\/access/);
   });
 
+  it('lets the health check through without the access cookie', async () => {
+    expect(location(await visit('/healthz'))).toBeNull();
+  });
+
   it('lets the access page itself through', async () => {
     expect(location(await visit('/access?next=/login'))).toBeNull();
   });

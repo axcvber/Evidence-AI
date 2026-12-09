@@ -9,7 +9,7 @@ import {
   Reranker,
 } from '@evidence/ai';
 import type { ChatProvider } from '@evidence/shared';
-import { Type } from '@nestjs/common';
+import { type LoggerService, Type } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { AppModule, type AppModuleOptions } from '../../src/app.module.js';
@@ -42,6 +42,8 @@ export async function createTestApp(
     rateLimits?: AppModuleOptions['rateLimits'];
     /** Replaces the Redis cache of question vectors (null: none). */
     embeddingCache?: AppModuleOptions['embeddingCache'];
+    /** Logs are off in tests unless a logger is given here. */
+    logger?: LoggerService;
     /** The site access gate is off in tests unless turned on here. */
     siteAccess?: AppModuleOptions['siteAccess'];
   } = {},
@@ -69,7 +71,7 @@ export async function createTestApp(
 
   const app = moduleRef.createNestApplication<NestExpressApplication>({
     bodyParser: false,
-    logger: false,
+    logger: options.logger ?? false,
   });
   configureApp(app, { docs: options.docs ?? false, appOrigin: env.BETTER_AUTH_URL });
   await app.listen(0);

@@ -305,6 +305,10 @@ export function UploadDialog() {
           <DialogDescription>
             Files are indexed in the background; you can close this once they&apos;re uploaded.
           </DialogDescription>
+          <p className="text-xs text-muted-foreground">
+            Their text is sent to the AI providers that answer questions, and to our tracing service
+            (Langfuse) for debugging. Don&apos;t upload confidential files to this demo.
+          </p>
         </DialogHeader>
         {open && <UploadForm onBusyChange={setBusy} onDone={() => setOpen(false)} />}
       </DialogContent>

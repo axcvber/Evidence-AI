@@ -9,6 +9,9 @@ const SESSION_COOKIES = ['evidence.session_token', '__Secure-evidence.session_to
 // Pages that need a signed-in user, with everything under them.
 const SIGNED_IN_ROOTS = ['/w', ROUTES.ONBOARDING, ROUTES.ACCOUNT.ROOT, ROUTES.INVITATIONS];
 
+/** The web app's health check (app/healthz): open to Dokploy without the access cookie. */
+const HEALTH_PATH = '/healthz';
+
 const needsSession = (path: string) =>
   SIGNED_IN_ROOTS.some((root) => path === root || path.startsWith(`${root}/`));
 
@@ -25,6 +28,7 @@ const needsSession = (path: string) =>
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const here = `${pathname}${search}`;
+  if (pathname === HEALTH_PATH) return NextResponse.next();
   const env = getServerEnv();
 
   if (env.SITE_ACCESS_ENABLED && pathname !== ROUTES.SITE_ACCESS) {

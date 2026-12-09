@@ -2,6 +2,7 @@ import type { Database } from '@evidence/db';
 import { DOCUMENT_ACL_QUEUE, REINDEX_ACL_JOB } from '@evidence/shared';
 import { Logger } from '@nestjs/common';
 import { Worker } from 'bullmq';
+import { LoggedWorker } from '../logger.js';
 import type { Redis } from 'ioredis';
 import { processReindexAcl } from './reindex-acl.processor.js';
 
@@ -22,7 +23,7 @@ export function createReindexAclWorker(
   options: ReindexAclWorkerOptions,
   logger = new Logger('DocumentAcl'),
 ): Worker {
-  const worker = new Worker(
+  const worker = new LoggedWorker(
     DOCUMENT_ACL_QUEUE,
     async (job) => {
       if (job.name !== REINDEX_ACL_JOB) throw new Error(`Unknown job ${job.name}`);

@@ -3,6 +3,7 @@ import { runEval } from '@evidence/evals';
 import { EVAL_RUNS_QUEUE, RUN_EVAL_JOB, runEvalJobSchema } from '@evidence/shared';
 import { Logger } from '@nestjs/common';
 import { Worker } from 'bullmq';
+import { LoggedWorker } from '../logger.js';
 import type { Redis } from 'ioredis';
 
 export interface EvalRunWorkerOptions {
@@ -21,7 +22,7 @@ export function createEvalRunWorker(
   options: EvalRunWorkerOptions,
   logger = new Logger('EvalRuns'),
 ): Worker {
-  const worker = new Worker(
+  const worker = new LoggedWorker(
     EVAL_RUNS_QUEUE,
     async (job) => {
       if (job.name !== RUN_EVAL_JOB) throw new Error(`Unknown job ${job.name}`);

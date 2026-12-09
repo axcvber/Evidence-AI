@@ -11,6 +11,8 @@ export const workerEnvSchema = serverEnvSchema
   .extend({
     // BullMQ queues live in Redis under this prefix; it must match the API's QUEUE_PREFIX.
     QUEUE_PREFIX: z.string().min(1).default('evidence:queue'),
+    // Internal port of the health endpoints (/health, /health/ready) Dokploy checks; never public.
+    WORKER_HEALTH_PORT: z.coerce.number().int().min(1).max(65535).default(4100),
     // Ingestion jobs this process runs at once.
     INGESTION_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(2),
     // Chunk sizes in tokens (cl100k_base). Changing them only affects documents indexed after.

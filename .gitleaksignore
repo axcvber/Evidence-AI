@@ -1,0 +1,9 @@
+# Findings that gitleaks flags but that are not secrets, by fingerprint (commit:file:rule:line).
+# Add one only after reading the line: a real secret must be revoked, never ignored.
+
+# A made-up signing secret in the site access unit test.
+6fe08076f850df26dbe4bcd720d82ad7fd5722df:packages/shared/src/site-access.test.ts:generic-api-key:9
+# The metric name `injectionFollowedCases`.
+37de4bef73c610ccbb1f049ee9ea8820af608569:apps/web/src/features/evals/metric-format.ts:generic-api-key:38
+# The API test app's dummy BETTER_AUTH_SECRET.
+e7e8db594fc82bead551eaf2d3fec5243a2258fb:apps/api/test/support/env.ts:generic-api-key:39

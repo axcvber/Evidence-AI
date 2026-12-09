@@ -1,0 +1,24 @@
+#!/bin/sh
+# Scans the commits about to be pushed for secrets with gitleaks (CI scans the whole history too).
+# Installed by `pnpm install` (the root `prepare` script sets core.hooksPath to .githooks).
+# A false positive: add its fingerprint to .gitleaksignore. To skip once: git push --no-verify.
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-push: gitleaks is not installed (brew install gitleaks), so the push was stopped." >&2
+  echo "pre-push: install it, or skip this check once with: git push --no-verify" >&2
+  exit 1
+fi
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  # A deleted branch has nothing to scan.
+  case "$local_sha" in *[!0]*) ;; *) continue ;; esac
+  # A new branch: everything reachable from it; otherwise only the new commits.
+  case "$remote_sha" in
+    *[!0]*) range="$remote_sha..$local_sha" ;;
+    *) range="$local_sha" ;;
+  esac
+  if ! gitleaks git --redact --no-banner -v --log-opts="$range" .; then
+    echo "pre-push: gitleaks found possible secrets in $local_ref; nothing was pushed." >&2
+    exit 1
+  fi
+done

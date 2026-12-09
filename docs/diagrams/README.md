@@ -10,7 +10,7 @@ Excalidraw diagrams that show how the system works, kept next to the code they d
 | [ingestion.excalidraw](ingestion.excalidraw) | Document ingestion (the indexing half of RAG): presigned upload → document and version in one transaction → BullMQ job → worker claims, reads, parses, chunks, reuses or embeds (metered), and writes chunks with the ACL copy; failures, retries, dead letters and the rules the flow enforces | `apps/web/src/features/documents`, `apps/api/src/documents`, `apps/api/src/storage`, `apps/worker/src/ingestion`, `apps/worker/src/maintenance`, `packages/ai/src/embeddings`, `packages/ai/src/usage`, `packages/db/src/schema/documents.ts`, `packages/shared/src/jobs.ts` |
 | [multi-tenancy.excalidraw](multi-tenancy.excalidraw) | Multi-tenancy: who connects as which database role, how the tenant is set per transaction, what each role can reach in each group of tables, and the RLS rules | `packages/db/src/schema`, `packages/db/src/tenant-context.ts`, `packages/db/migrations`, `infra/docker/postgres/init`, `apps/api/src/tenancy`, `apps/worker/src/tenancy` |
 
-Planned (step 5.8 in `docs/PHASES.md`): system architecture, query pipeline, permission check, data model, eval loop, AWS deployment.
+Planned (step 5.8 in `docs/PHASES.md`): system architecture, query pipeline, permission check, data model, eval loop, deployment (Hetzner with Dokploy and Traefik, R2, Langfuse Cloud).
 
 ## Files
 

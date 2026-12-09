@@ -16,14 +16,14 @@ Full context: `docs/ARCHITECTURE.md` (architecture, data model, features, pages,
 - `packages/shared`: Zod schemas and types shared by web, API and worker
 - `packages/ai`: provider registry, embeddings, reranker, prompt templates, citation verification
 - `packages/evals`: eval runner, metrics, CLI used locally and in CI
-- Data: PostgreSQL + pgvector + built-in full-text search; Redis (BullMQ, cache, rate limits); S3 (MinIO locally)
+- Data: PostgreSQL + pgvector + built-in full-text search; Redis (BullMQ, cache, rate limits); S3-compatible object storage (MinIO locally, Cloudflare R2 in production)
 - Auth: Better Auth with the organizations plugin, running inside `apps/api` at `/api/auth`; the web app proxies `/api/*` so the session cookie is first-party. Server-side sessions (not JWT): opaque signed token in an HttpOnly cookie, session in Redis (`secondaryStorage`) with a copy in Postgres used as fallback; cookie cache off so revocation is immediate. Auth rate limits live in Redis, keyed by client IP (`CLIENT_IP_HEADER` / `TRUSTED_PROXIES`, required in production)
 - Email: Resend (official `resend` SDK) behind an `EmailSender` interface; without `RESEND_API_KEY` (local dev only) emails are logged by the API
 - Reranker: Cohere Rerank. Embeddings: OpenAI text-embedding-3-small (behind an interface)
 - LLM providers: OpenAI, Google and xAI (Grok) through the AI SDK provider registry; model chosen per workspace. No Anthropic (no API key available)
-- Observability: Langfuse (LLM traces), Sentry, OpenTelemetry
+- Observability: Langfuse (LLM traces; Langfuse Cloud in production, Docker Compose locally) through OpenTelemetry; structured logs. No Sentry
 - Tests: Vitest (unit/integration), Playwright (e2e), evals
-- Infra: Docker Compose locally; AWS in production (ECS Fargate, RDS, ElastiCache, S3, ALB, CloudFront, Secrets Manager) defined with Terraform; CI/CD on GitHub Actions with OIDC deploys
+- Infra: Docker Compose locally; production on one Hetzner server (8 GB RAM, 4 vCPU; this app should stay within about 2.5–3 GB) run by Dokploy, with Traefik and Let's Encrypt (only the web app is public; the Dokploy dashboard is reached through an SSH tunnel); demo users sign in with accounts you issue (open sign-up and social sign-in off in production); Cloudflare only for R2 file storage; images built by GitHub Actions and pushed to GHCR, deployed with Dokploy's webhook (PHASES 5.1 for sign-in, 5.12 for the deploy)
 
 Use current stable versions. Check official docs for APIs that change often (Next.js, Better Auth, AI SDK, Drizzle, pgvector) instead of relying on memory.
 
@@ -59,7 +59,7 @@ Use current stable versions. Check official docs for APIs that change often (Nex
 
 First run: `pnpm install && pnpm env:init && pnpm infra:up && pnpm db:migrate`. Node 24, pnpm 11.
 
-Env files: one per workspace, each with a committed `.env.example`; `pnpm env:init` creates missing ones and never overwrites. Root `.env` is Docker Compose only (no app reads it); `apps/api/.env`, `apps/worker/.env`, `apps/web/.env.local` (loaded natively by Next) and `packages/db/.env` (owner + test DB URLs). Each process loads only its own file and validates it with Zod; CI and AWS inject variables directly. When adding a variable, add it to the right `.env.example` and that app's env schema.
+Env files: one per workspace, each with a committed `.env.example`; `pnpm env:init` creates missing ones and never overwrites. Root `.env` is Docker Compose only (no app reads it); `apps/api/.env`, `apps/worker/.env`, `apps/web/.env.local` (loaded natively by Next) and `packages/db/.env` (owner + test DB URLs). Each process loads only its own file and validates it with Zod; CI and Dokploy inject variables directly. When adding a variable, add it to the right `.env.example` and that app's env schema.
 
 - `pnpm dev` – api (:4000), worker and web (:3000) in watch mode; needs `pnpm infra:up` first
 - API docs – Swagger UI at http://localhost:3000/api/docs (through the web proxy, so your session cookie is sent) or :4000/api/docs, OpenAPI JSON at `/api/docs-json` (on by default outside production; `API_DOCS_ENABLED` overrides). Document every endpoint: `@ApiTags`, `@ApiOperation`, and Zod schemas via `standardSchema` on response decorators (`z.toJSONSchema()` for `@ApiBody`)

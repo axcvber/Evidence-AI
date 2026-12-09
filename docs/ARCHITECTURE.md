@@ -42,16 +42,16 @@ One PostgreSQL database holds documents, vectors, permissions and eval results, 
 | Tenant isolation | Postgres Row-Level Security + tenant\_id on every table | A missing WHERE clause cannot leak another tenant's data |
 | Auth | Better Auth (organizations plugin), server-side sessions in Redis with a copy in Postgres; email/password plus Google and GitHub | Open source, self-hosted; orgs, roles and invites live in your own Postgres, so the permission model is your code; any API instance can serve any session |
 | Email | Resend | Verification and invitation emails through a simple API; behind an interface so it can be swapped |
-| File storage | AWS S3 (MinIO locally) | Original files and versions; presigned uploads |
+| File storage | S3-compatible: Cloudflare R2 in production, MinIO locally | Original files and versions; presigned uploads straight from the browser |
 | Parsing | unpdf + mammoth in Node; optional Docling sidecar for tables and scans | Stays in TypeScript; the sidecar handles tables and scans |
 | Embeddings | OpenAI text-embedding-3-small (Cohere or Voyage as a comparison) | Behind an interface so you can benchmark models in evals |
 | Reranker | Cohere Rerank | The single biggest quality lift after hybrid search |
 | LLM | AI SDK Core with a provider registry: OpenAI, Google and xAI (Grok) | Model chosen per workspace in settings; automatic fallback to a second provider on errors; the same eval set compares providers |
-| LLM observability | Langfuse (open source, self-hostable) | Traces per question: retrieval, rerank, prompt, tokens, cost, latency |
-| Errors / metrics | Sentry + OpenTelemetry | Standard production signals beside the AI traces |
+| LLM observability | Langfuse (Langfuse Cloud in production, self-hosted locally) | Traces per question: retrieval, rerank, prompt, tokens, cost, latency |
+| Errors / metrics | Structured JSON logs with request IDs, Dokploy health checks and restart notifications | Enough for one server without another paid service; AI calls are traced in Langfuse |
 | Testing | Vitest, Playwright, plus the eval runner | Unit, end-to-end and quality regression in CI |
-| Infra | Docker Compose locally; all of production on AWS: ECS Fargate (web, API, workers), RDS PostgreSQL with pgvector, ElastiCache Redis, S3, ALB + CloudFront, Secrets Manager | Single cloud, defined as code with Terraform |
-| CI/CD | GitHub Actions | Lint, test and run evals on every PR; on main, build images to ECR and deploy to ECS through GitHub OIDC (no stored AWS keys), with migrations as a release step |
+| Infra | Docker Compose locally; production on one Hetzner server run by Dokploy (Postgres with pgvector, Redis, API, worker, web), with Traefik and Let's Encrypt; only the web app is public, the dashboard is reached over SSH; in the app, only issued or invited accounts can sign in | Cheap and simple for a demo-scale product; memory limits per service keep the app within about 2.5–3 GB |
+| CI/CD | GitHub Actions | Lint, tests, e2e and the offline eval on every PR; on main, build images to GHCR and deploy through Dokploy's webhook, with migrations as a release step |
 
 ## System architecture
 

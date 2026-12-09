@@ -1,4 +1,10 @@
-import { CostLimitExceededError, embedForTenant, Embedder, UsageLimits } from '@evidence/ai';
+import {
+  CostLimitExceededError,
+  embedForTenant,
+  Embedder,
+  passageInput,
+  UsageLimits,
+} from '@evidence/ai';
 import {
   chunks as chunksTable,
   Database,
@@ -60,6 +66,8 @@ export type IngestOutcome =
   | { status: 'skipped'; reason: string };
 
 interface VersionToIngest {
+  /** The document's title: part of every chunk's embedding input. */
+  title: string;
   s3Key: string;
   fileName: string;
   mimeType: string;
@@ -87,12 +95,14 @@ function claimVersion(db: Database, rawPayload: unknown): Promise<Claim> {
   return runTenantJob(db, ingestDocumentJobSchema, rawPayload, async (tx, job) => {
     const [version] = await tx
       .select({
+        title: documents.title,
         status: documentVersions.status,
         s3Key: documentVersions.s3Key,
         fileName: documentVersions.fileName,
         mimeType: documentVersions.mimeType,
       })
       .from(documentVersions)
+      .innerJoin(documents, eq(documents.id, documentVersions.documentId))
       .where(
         and(
           eq(documentVersions.id, job.versionId),
@@ -129,14 +139,17 @@ async function setStatus(
   );
 }
 
-/** What the model sees: the heading path gives the passage its context; the stored text doesn't change. */
-function embeddingInput(chunk: DocumentChunk): string {
-  return chunk.headingPath.length > 0
-    ? `${chunk.headingPath.join(' > ')}\n\n${chunk.text}`
-    : chunk.text;
-}
+/**
+ * What the model sees: the title and heading path give the passage its context; the stored
+ * text doesn't change.
+ */
+const embeddingInput = (chunk: DocumentChunk, title: string): string =>
+  passageInput({ title, headingPath: chunk.headingPath, text: chunk.text });
 
-/** Same passage, same context, same model: the vector is the same, so it can be reused. */
+/**
+ * Same passage, same context, same model: the vector is the same, so it can be reused. A
+ * document's title never changes (new versions keep it), so it isn't part of the key.
+ */
 function reuseKey(textHash: string, headingPath: string[]): string {
   return `${textHash}\u0000${headingPath.join('\u001f')}`;
 }
@@ -332,7 +345,7 @@ export async function processIngestJob(
         onBatch: (done, total) => progress('embedding', 20 + (70 * done) / total),
       },
       missing.map((chunk) => {
-        const text = embeddingInput(chunk);
+        const text = embeddingInput(chunk, version.title);
         return { text, tokens: countTokens(text) };
       }),
     );

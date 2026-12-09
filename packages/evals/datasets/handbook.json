@@ -1967,7 +1967,7 @@
           "quote": "Service account credentials MUST be rotated every 365 days."
         }
       ],
-      "referenceAnswer": "Every 365 days (non-MFA credentials like API keys every 90 days).",
+      "referenceAnswer": "Every 365 days.",
       "askAs": {
         "groups": []
       },

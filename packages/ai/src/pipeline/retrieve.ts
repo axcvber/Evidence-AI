@@ -4,6 +4,7 @@ import type { Transaction } from '@evidence/db';
 import type { EmbeddingCache } from '../embeddings/embed-query.js';
 import { embedQuery } from '../embeddings/embed-query.js';
 import type { Embedder } from '../embeddings/embedder.js';
+import { passageInput } from '../embeddings/passage-input.js';
 import type { Reranker } from '../rerank/reranker.js';
 import { rerankForTenant } from '../rerank/reranker.js';
 import type { TenantCallContext } from '../usage/metered.js';
@@ -68,12 +69,13 @@ export class RetrievalNotConfiguredError extends Error {
   }
 }
 
-/** What the reranker reads: the same context the embedding had (heading path + passage). */
-function rerankInput(candidate: RetrievalCandidate): string {
-  return candidate.headingPath.length > 0
-    ? `${candidate.headingPath.join(' > ')}\n\n${candidate.text}`
-    : candidate.text;
-}
+/** What the reranker reads: the same context the embedding had (title, headings, passage). */
+const rerankInput = (candidate: RetrievalCandidate): string =>
+  passageInput({
+    title: candidate.documentTitle,
+    headingPath: candidate.headingPath,
+    text: candidate.text,
+  });
 
 const unranked = (candidate: RetrievalCandidate): RetrievedPassage => ({
   ...candidate,

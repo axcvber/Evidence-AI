@@ -173,6 +173,12 @@ describe('POST /search', () => {
     expect(reranker.calls).toHaveLength(1);
     expect(reranker.calls[0]?.topN).toBe(2);
     expect(reranker.calls[0]?.documents.some((d) => d.includes('Salary bands'))).toBe(false);
+    // Each passage is read with its document's title first, as it was embedded.
+    expect(
+      reranker.calls[0]?.documents.some((d) =>
+        d.startsWith('Expenses\n\nExpenses are paid monthly'),
+      ),
+    ).toBe(true);
 
     const { rows } = await owner.db.execute<{ metadata: Record<string, unknown> }>(sql`
       select metadata from usage_events

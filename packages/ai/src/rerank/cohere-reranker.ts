@@ -4,7 +4,7 @@ import type { Reranker, RerankResult } from './reranker.js';
 
 export const COHERE_RERANK_MODEL = 'rerank-v4.0-pro';
 
-/** Long enough for our largest chunk (800 tokens) plus its heading path. */
+/** Long enough for our largest chunk (800 tokens) plus its title and heading path. */
 const MAX_TOKENS_PER_DOC = 1024;
 /** Search waits at most this long, then keeps the hybrid order. */
 const TIMEOUT_MS = 5_000;

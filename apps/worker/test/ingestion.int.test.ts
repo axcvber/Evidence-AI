@@ -238,13 +238,15 @@ describe('indexing a document', () => {
     expect(usage?.tokens).toBeGreaterThan(0);
   });
 
-  it('embeds each chunk with its heading path, but stores only the passage', async () => {
+  it("embeds each chunk with its document's title and heading path, but stores only the passage", async () => {
     const version = await queuedVersion(MD, markdown('# Leave\n\n## Carry over\n\nFive days.\n'));
     embedder.calls.length = 0;
 
     await processIngestJob(deps, payload(version));
 
-    expect(embedder.calls).toEqual([['Leave\n\n# Leave\n\n## Carry over\n\nFive days.']]);
+    expect(embedder.calls).toEqual([
+      ['handbook.md > Leave\n\n# Leave\n\n## Carry over\n\nFive days.'],
+    ]);
     expect((await storedChunks(version.versionId))[0]?.text).toBe(
       '# Leave\n\n## Carry over\n\nFive days.',
     );
@@ -651,7 +653,9 @@ describe('a new version of a document', () => {
     const second = await processIngestJob(deps, payload(v2));
 
     expect(second).toMatchObject({ status: 'ready', chunks: 3, embedded: 1, reused: 2 });
-    expect(embedder.calls).toEqual([['Security\n\n# Security\n\nLock your screen and badge out.']]);
+    expect(embedder.calls).toEqual([
+      ['handbook.md > Security\n\n# Security\n\nLock your screen and badge out.'],
+    ]);
     expect((await usageFor(v2.versionId))?.n).toBe(1);
     const { rows } = await owner.db.execute<{ same: boolean }>(sql`
       select a.embedding = b.embedding as same

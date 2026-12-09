@@ -8,6 +8,7 @@ export * from './embeddings/embed-query.js';
 export * from './embeddings/embedder.js';
 export * from './embeddings/fake-embedder.js';
 export * from './embeddings/openai-embedder.js';
+export * from './embeddings/passage-input.js';
 export * from './models/fake-chat.js';
 export * from './models/generate.js';
 export * from './models/registry.js';

@@ -2,7 +2,7 @@
 
 import type { EvalCaseType, EvalMetrics, EvalResult, EvalRun } from '@evidence/shared';
 import { evalCaseTypes, ROUTES } from '@evidence/shared';
-import { ArrowLeft, CircleAlert, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, CircleAlert, Lock, ShieldAlert } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ApiErrorAlert, RoleRequired } from '@/components/api-error-alert';
@@ -314,31 +314,43 @@ function ResultItem({ result }: { result: EvalResult }) {
               </h3>
               <ol className="space-y-1">
                 {result.retrieved.map((r) => (
-                  <li key={r.chunkId} className="flex gap-2">
+                  <li key={r.rank} className="flex gap-2">
                     <span className="w-6 shrink-0 text-right font-mono text-xs text-muted-foreground">
                       {r.rank}
                     </span>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1 text-xs">
-                        <span className="font-medium">{r.documentTitle}</span>
-                        {r.rerankScore !== null && (
-                          <span className="text-muted-foreground">
-                            · {r.rerankScore.toFixed(2)}
-                          </span>
-                        )}
+                    {!r.available ? (
+                      // Retrieved as the case's groups, from a document this admin can't read.
+                      <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+                        <Lock className="size-3" /> A passage you can't read
                         {r.matches.length > 0 && result.type !== 'restricted' && (
                           <Badge variant="secondary">
                             evidence {r.matches.map((m) => m + 1).join(', ')}
                           </Badge>
                         )}
-                        {restricted.has(r.documentTitle) && (
-                          <Badge variant="destructive">
-                            <ShieldAlert /> restricted
-                          </Badge>
-                        )}
                       </div>
-                      <p className="truncate text-xs text-muted-foreground">{r.excerpt}</p>
-                    </div>
+                    ) : (
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1 text-xs">
+                          <span className="font-medium">{r.documentTitle}</span>
+                          {r.rerankScore !== null && (
+                            <span className="text-muted-foreground">
+                              · {r.rerankScore.toFixed(2)}
+                            </span>
+                          )}
+                          {r.matches.length > 0 && result.type !== 'restricted' && (
+                            <Badge variant="secondary">
+                              evidence {r.matches.map((m) => m + 1).join(', ')}
+                            </Badge>
+                          )}
+                          {restricted.has(r.documentTitle) && (
+                            <Badge variant="destructive">
+                              <ShieldAlert /> restricted
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="truncate text-xs text-muted-foreground">{r.excerpt}</p>
+                      </div>
+                    )}
                   </li>
                 ))}
               </ol>
@@ -354,7 +366,13 @@ function ResultItem({ result }: { result: EvalResult }) {
                     .map(([v, n]) => `${String(n)} ${v}`)
                     .join(', ')}`}
               </h3>
-              <p className="whitespace-pre-wrap">{result.answer}</p>
+              {result.answerHidden ? (
+                <p className="flex items-center gap-2 text-muted-foreground">
+                  <Lock className="size-4" /> Answer hidden: it may use documents you can't read.
+                </p>
+              ) : (
+                <p className="whitespace-pre-wrap">{result.answer}</p>
+              )}
               {result.referenceAnswer && (
                 <p>
                   <span className="text-muted-foreground">Reference: </span>

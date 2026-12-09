@@ -48,15 +48,24 @@ const metrics = (recall: number, correctness: number) => {
   };
 };
 
+/** The passage of a document (from `indexedDocument`), for a run's retrieved list. */
+export async function chunkOf(documentId: string): Promise<string> {
+  const { rows } = await ownerQuery('select id from chunks where document_id = $1', [documentId]);
+  return (rows[0] as { id: string }).id;
+}
+
 /**
  * A completed run of the set with one result per case (by position): its retrieved passages,
- * answer and the judge's reason. `minutesAgo` orders runs for the trend lines.
+ * answer and the judge's reason. `minutesAgo` orders runs for the trend lines. Every result
+ * retrieved `chunkId`: a passage of a workspace-wide document, since the run detail hides
+ * passages (and answers) from documents the viewer can't read.
  */
 export async function finishedRun(
   setId: string,
   minutesAgo: number,
   summary: { recall: number; correctness: number },
   results: Record<number, { scores: object; judge?: string; answer?: string; rank1?: string }>,
+  chunkId: string,
 ): Promise<string> {
   const runId = randomUUID();
   const { rows } = await ownerQuery(
@@ -110,7 +119,7 @@ export async function finishedRun(
     const retrieved = [
       {
         rank: 1,
-        chunkId: randomUUID(),
+        chunkId,
         documentTitle: result.rank1 ?? 'Leave policy',
         rerankScore: 0.91,
         matches: result.rank1 ? [] : [0],

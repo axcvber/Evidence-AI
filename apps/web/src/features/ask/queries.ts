@@ -82,3 +82,13 @@ export function useRateAnswer(messageId: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.all, refetchType: 'none' }),
   });
 }
+
+/** Shares a downvoted answer with the workspace's admins, to add to an eval set. */
+export function useShareForEvals(messageId: string) {
+  const queryClient = useQueryClient();
+  const keys = useConversationKeys();
+  return useMutation({
+    mutationFn: () => browserApi(conversationEndpoints.shareForEvals, { params: { messageId } }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.all, refetchType: 'none' }),
+  });
+}

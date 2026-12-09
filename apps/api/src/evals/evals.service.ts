@@ -1,4 +1,13 @@
-import { evalCases, evalSets, groups } from '@evidence/db';
+import {
+  chunks,
+  documents,
+  evalCases,
+  evalSets,
+  groups,
+  loadUserPrincipals,
+  readableDocuments,
+} from '@evidence/db';
+import { matchesEvidence } from '@evidence/evals';
 import type { EvalCase, EvalCaseItem, EvalCaseType, EvalSet, EvalSetFile } from '@evidence/shared';
 import { evalCaseTypes } from '@evidence/shared';
 import { Injectable } from '@nestjs/common';
@@ -7,7 +16,13 @@ import { decodeCursor, toPage } from '../common/cursor.js';
 import { PG_UNIQUE_VIOLATION, pgErrorCode } from '../common/pg-error.js';
 import type { Actor } from '../documents/actor.js';
 import { TenantDb } from '../tenancy/tenant-db.js';
-import { EvalSetExistsError, EvalSetNotFoundError, UnknownEvalGroupError } from './eval.errors.js';
+import { EvalCandidatesService } from './eval-candidates.service.js';
+import {
+  EvalSetExistsError,
+  EvalSetNotFoundError,
+  EvidenceNotFoundError,
+  UnknownEvalGroupError,
+} from './eval.errors.js';
 
 const setColumns = {
   id: evalSets.id,
@@ -73,7 +88,10 @@ function toCase(row: CaseRow): EvalCase {
  */
 @Injectable()
 export class EvalsService {
-  constructor(private readonly tenantDb: TenantDb) {}
+  constructor(
+    private readonly tenantDb: TenantDb,
+    private readonly candidates: EvalCandidatesService,
+  ) {}
 
   async listSets(
     limit: number,
@@ -92,7 +110,7 @@ export class EvalsService {
 
   /** Creates the set and its cases in the request's transaction (all or nothing). */
   async importSet(actor: Actor, file: EvalSetFile): Promise<EvalSet> {
-    await this.assertGroupsExist(file);
+    await this.assertGroupsExist(file.cases);
     const tx = this.tenantDb.tx;
     let created: { id: string } | undefined;
     try {
@@ -126,6 +144,57 @@ export class EvalsService {
       })),
     );
     return this.getSet(setId);
+  }
+
+  /**
+   * Adds one case at the end of a set (e.g. from an answer a member shared, which is then
+   * marked added in the same transaction). Its evidence must be in documents the caller can
+   * read, so nobody writes a case from text they aren't allowed to see.
+   */
+  async addCase(
+    actor: Actor,
+    evalSetId: string,
+    input: { case: EvalCase; candidateId?: string | undefined },
+  ): Promise<EvalCaseItem> {
+    const tx = this.tenantDb.tx;
+    // Locks the set: two cases added at once get different positions.
+    const [set] = await tx
+      .select({ id: evalSets.id })
+      .from(evalSets)
+      .where(eq(evalSets.id, evalSetId))
+      .for('update');
+    if (!set) throw new EvalSetNotFoundError();
+    await this.assertGroupsExist([input.case]);
+    await this.assertEvidenceReadable(actor, input.case);
+
+    const [last] = await tx
+      .select({ position: sql<number | null>`max(${evalCases.position})` })
+      .from(evalCases)
+      .where(eq(evalCases.evalSetId, evalSetId));
+    const c = input.case;
+    const [row] = await tx
+      .insert(evalCases)
+      .values({
+        tenantId: actor.tenantId,
+        evalSetId,
+        position: (last?.position ?? -1) + 1,
+        type: c.type,
+        question: c.question,
+        history: c.history,
+        evidence: c.evidence,
+        referenceAnswer: c.referenceAnswer ?? null,
+        askAsGroups: c.askAs.groups,
+        smoke: c.smoke,
+      })
+      .returning();
+    if (!row) throw new Error('Eval case insert returned nothing');
+    if (input.candidateId) {
+      await this.candidates.close(actor, input.candidateId, {
+        status: 'added',
+        evalCaseId: row.id,
+      });
+    }
+    return { id: row.id, position: row.position, ...toCase(row) };
   }
 
   async exportSet(evalSetId: string): Promise<EvalSetFile> {
@@ -197,8 +266,8 @@ export class EvalsService {
   }
 
   /** Cases ask as members of groups by name; each name must be a group of the workspace. */
-  private async assertGroupsExist(file: EvalSetFile): Promise<void> {
-    const names = [...new Set(file.cases.flatMap((c) => c.askAs.groups))];
+  private async assertGroupsExist(cases: EvalCase[]): Promise<void> {
+    const names = [...new Set(cases.flatMap((c) => c.askAs.groups))];
     if (names.length === 0) return;
     const found = await this.tenantDb.tx
       .select({ name: groups.name })
@@ -207,5 +276,29 @@ export class EvalsService {
     const known = new Set(found.map((row) => row.name));
     const missing = names.filter((name) => !known.has(name));
     if (missing.length > 0) throw new UnknownEvalGroupError(missing);
+  }
+
+  /**
+   * Each evidence quote is in the current text of a document with that title the caller can
+   * read (matched as the runner scores it, so a quote split between two chunks counts).
+   */
+  private async assertEvidenceReadable(actor: Actor, c: EvalCase): Promise<void> {
+    if (c.evidence.length === 0) return;
+    const tx = this.tenantDb.tx;
+    const principals = await loadUserPrincipals(tx, actor.userId);
+    const titles = [...new Set(c.evidence.map((e) => e.document))];
+    const passages = await tx
+      .select({ documentTitle: documents.title, text: chunks.text })
+      .from(chunks)
+      .innerJoin(
+        documents,
+        and(eq(documents.id, chunks.documentId), eq(documents.currentVersionId, chunks.versionId)),
+      )
+      .where(and(inArray(documents.title, titles), readableDocuments(principals)));
+    c.evidence.forEach((item, index) => {
+      if (!passages.some((passage) => matchesEvidence(passage, item))) {
+        throw new EvidenceNotFoundError(index, item.document);
+      }
+    });
   }
 }

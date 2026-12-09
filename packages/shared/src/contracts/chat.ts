@@ -152,6 +152,8 @@ export const conversationMessageSchema = z.object({
   sources: z.array(storedChatSourceSchema),
   citations: z.array(chatCitationSchema),
   feedback: messageFeedbackSchema.nullable(),
+  /** The author shared this answer with the workspace's admins for evals (it stays shared). */
+  sharedForEvals: z.boolean(),
   createdAt: z.iso.datetime(),
 });
 export type ConversationMessage = z.output<typeof conversationMessageSchema>;
@@ -205,6 +207,15 @@ export const conversationEndpoints = {
     params: messageParams,
     body: feedbackBodySchema,
     response: messageFeedbackSchema,
+  }),
+  shareForEvals: defineEndpoint({
+    method: 'POST',
+    path: '/messages/:messageId/share-for-evals',
+    summary:
+      "Share one of your downvoted answers with the workspace's admins, to add to an eval set",
+    params: messageParams,
+    response: z.object({ shared: z.literal(true) }),
+    status: 201,
   }),
   deleteFeedback: defineEndpoint({
     method: 'DELETE',

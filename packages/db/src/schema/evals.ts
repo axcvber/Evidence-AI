@@ -1,5 +1,5 @@
 import type { EvalEvidence, EvalHistoryMessage } from '@evidence/shared';
-import { evalCaseTypes } from '@evidence/shared';
+import { evalCandidateStatuses, evalCaseTypes } from '@evidence/shared';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -16,6 +16,7 @@ import {
   unique,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { answerStatus, feedbackReason } from './chat.js';
 import { createdAt, updatedAt } from './columns.js';
 import { tenantIsolationPolicy } from './rls.js';
 import { tenants } from './tenants.js';
@@ -172,3 +173,65 @@ export const evalResults = pgTable(
 
 export type EvalSetRow = typeof evalSets.$inferSelect;
 export type EvalCaseRow = typeof evalCases.$inferSelect;
+
+export const evalCandidateStatus = pgEnum('eval_candidate_status', evalCandidateStatuses);
+
+/** A turn of a shared conversation, with the passages an answer drew on. */
+export interface EvalCandidateTurn {
+  role: 'user' | 'assistant';
+  content: string;
+  sourceChunkIds: string[];
+}
+
+/**
+ * A downvoted answer its author chose to share with the workspace's admins (PHASES 4.9): a
+ * copy, since conversations stay private to their author (no foreign key to the message, and
+ * it stays if they delete the conversation). The answer and its passages were produced with
+ * the author's access, so readers see them only as far as their own sharing allows.
+ */
+export const evalCandidates = pgTable(
+  'eval_candidates',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    tenantId: uuid()
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    /** The shared answer (one share per answer). */
+    messageId: uuid().notNull(),
+    sharedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
+    question: text().notNull(),
+    /** The turns before the question. */
+    history: jsonb().$type<EvalCandidateTurn[]>().notNull().default([]),
+    answer: text().notNull(),
+    answerStatus: answerStatus().notNull(),
+    sourceChunkIds: uuid()
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    /** The author's groups when they shared it: who the case should ask as. */
+    askAsGroupIds: uuid()
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    feedbackReason: feedbackReason(),
+    comment: text(),
+    status: evalCandidateStatus().notNull().default('open'),
+    /** The case made from it (no foreign key: deleting the case or its set keeps the record). */
+    evalCaseId: uuid(),
+    reviewedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
+    reviewedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique('eval_candidates_message_unique').on(t.messageId),
+    check(
+      'eval_candidates_added_case',
+      sql`(${t.status} = 'added') = (${t.evalCaseId} is not null)`,
+    ),
+    index('eval_candidates_status_idx').on(t.tenantId, t.status, t.createdAt),
+    tenantIsolationPolicy(t.tenantId),
+  ],
+);
+
+export type EvalCandidateRow = typeof evalCandidates.$inferSelect;

@@ -50,6 +50,15 @@ export class ConversationsController {
     return this.conversations.rate(actorOf(request), params.messageId, body);
   }
 
+  @Endpoint(conversationEndpoints.shareForEvals)
+  async shareForEvals(
+    @Req() request: AuthenticatedRequest,
+    @Input() { params }: Input<'shareForEvals'>,
+  ): Promise<Response<'shareForEvals'>> {
+    await this.conversations.shareForEvals(actorOf(request), params.messageId);
+    return { shared: true };
+  }
+
   @Endpoint(conversationEndpoints.deleteFeedback)
   async deleteFeedback(
     @Input() { params }: Input<'deleteFeedback'>,

@@ -298,7 +298,11 @@ function AssistantMessage({
           </span>
         </p>
         {metadata?.messageId && (
-          <FeedbackButtons messageId={metadata.messageId} initial={metadata.feedback ?? null} />
+          <FeedbackButtons
+            messageId={metadata.messageId}
+            initial={metadata.feedback ?? null}
+            shared={metadata.sharedForEvals ?? false}
+          />
         )}
       </div>
     );
@@ -331,7 +335,11 @@ function AssistantMessage({
         <SourcesList sources={sources} cited={citedNumbers(text)} onOpen={onOpenSource} />
       )}
       {!streaming && status === 'answered' && metadata?.messageId && (
-        <FeedbackButtons messageId={metadata.messageId} initial={metadata.feedback ?? null} />
+        <FeedbackButtons
+          messageId={metadata.messageId}
+          initial={metadata.feedback ?? null}
+          shared={metadata.sharedForEvals ?? false}
+        />
       )}
     </div>
   );

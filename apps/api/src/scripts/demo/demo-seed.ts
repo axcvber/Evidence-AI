@@ -18,6 +18,7 @@ import type { Actor } from '../../documents/actor.js';
 import { CollectionsService } from '../../documents/collections.service.js';
 import { DocumentQueriesService } from '../../documents/document-queries.service.js';
 import { DocumentsService } from '../../documents/documents.service.js';
+import { EvalCandidatesService } from '../../evals/eval-candidates.service.js';
 import { EvalsService } from '../../evals/evals.service.js';
 import { GroupsService } from '../../groups/groups.service.js';
 import { ObjectStorage } from '../../storage/object-storage.js';
@@ -191,7 +192,7 @@ export async function seedDemo(
   }
   const evalSetOutcome = evalSet
     ? await as(admin, async () => {
-        const evals = new EvalsService(tenantDb);
+        const evals = new EvalsService(tenantDb, new EvalCandidatesService(tenantDb));
         if (await evals.findSetByName(evalSet.name)) return 'exists' as const;
         await evals.importSet(admin, evalSet);
         return 'added' as const;

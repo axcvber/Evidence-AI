@@ -6,6 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useCan } from '@/features/workspace/workspace-context';
 import { DatasetsPanel } from './datasets-panel';
+import { FeedbackPanel } from './feedback-panel';
 import { useEvalSets } from './queries';
 import { RunsPanel } from './runs-panel';
 
@@ -32,12 +33,16 @@ function Evals() {
           <TabsList>
             <TabsTrigger value="runs">Runs</TabsTrigger>
             <TabsTrigger value="datasets">Datasets</TabsTrigger>
+            <TabsTrigger value="feedback">Feedback</TabsTrigger>
           </TabsList>
           <TabsContent value="runs" className="pt-4">
             <RunsPanel sets={items} />
           </TabsContent>
           <TabsContent value="datasets" className="pt-4">
             <DatasetsPanel sets={items} />
+          </TabsContent>
+          <TabsContent value="feedback" className="pt-4">
+            <FeedbackPanel sets={items} />
           </TabsContent>
         </Tabs>
       )}

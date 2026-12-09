@@ -4,7 +4,9 @@ import {
   citations,
   conversations,
   documents,
+  evalCandidates,
   feedback,
+  groupMembers,
   loadUserPrincipals,
   messages,
   readableDocuments,
@@ -21,8 +23,16 @@ import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { decodeCursor, toPage } from '../common/cursor.js';
 import type { Actor } from '../documents/actor.js';
 import { TenantDb } from '../tenancy/tenant-db.js';
-import { ConversationNotFoundError, MessageNotFoundError } from './chat.errors.js';
+import {
+  AlreadySharedError,
+  ConversationNotFoundError,
+  MessageNotFoundError,
+  NotDownvotedError,
+} from './chat.errors.js';
 import { excerptOf } from './excerpt.js';
+
+/** Earlier turns kept with a shared answer (an eval case keeps at most 10). */
+const SHARED_HISTORY_TURNS = 6;
 
 interface Page<T> {
   items: T[];
@@ -100,7 +110,7 @@ export class ConversationsService {
       .where(eq(messages.conversationId, conversationId))
       .orderBy(asc(messages.createdAt), asc(messages.id));
     const ids = rows.map((row) => row.id);
-    const [citationRows, feedbackRows, sources] = await Promise.all([
+    const [citationRows, feedbackRows, sources, sharedRows] = await Promise.all([
       ids.length === 0
         ? []
         : tx
@@ -113,7 +123,14 @@ export class ConversationsService {
         actor,
         rows.flatMap((row) => row.sources),
       ),
+      ids.length === 0
+        ? []
+        : tx
+            .select({ messageId: evalCandidates.messageId })
+            .from(evalCandidates)
+            .where(inArray(evalCandidates.messageId, ids)),
     ]);
+    const shared = new Set(sharedRows.map((row) => row.messageId));
 
     return {
       id: conversation.id,
@@ -141,6 +158,7 @@ export class ConversationsService {
             verdict: c.verdict,
           })),
         feedback: toFeedback(feedbackRows.find((f) => f.messageId === row.id)),
+        sharedForEvals: shared.has(row.id),
         createdAt: row.createdAt.toISOString(),
       })),
     };
@@ -233,6 +251,67 @@ export class ConversationsService {
   async unrate(messageId: string): Promise<void> {
     await this.assertAnswer(messageId);
     await this.tenantDb.tx.delete(feedback).where(eq(feedback.messageId, messageId));
+  }
+
+  /**
+   * Shares one of the caller's downvoted answers with the workspace's admins: a copy of the
+   * question, the turns before it, the answer and its passages, the caller's groups (who the
+   * eval case should ask as) and their feedback. The owner-only policy means only the author's
+   * own answers are found. Admins read it with their own sharing applied (EvalCandidatesService).
+   */
+  async shareForEvals(actor: Actor, messageId: string): Promise<void> {
+    const tx = this.tenantDb.tx;
+    const [answer] = await tx
+      .select()
+      .from(messages)
+      .where(and(eq(messages.id, messageId), eq(messages.role, 'assistant')));
+    if (!answer?.status) throw new MessageNotFoundError();
+    const [rating] = await tx.select().from(feedback).where(eq(feedback.messageId, messageId));
+    if (rating?.rating !== 'down') throw new NotDownvotedError();
+
+    const earlier = await tx
+      .select()
+      .from(messages)
+      .where(
+        and(
+          eq(messages.conversationId, answer.conversationId),
+          // Compared in SQL: a JS Date would drop the timestamp's microseconds.
+          sql`(${messages.createdAt}, ${messages.id}) < (
+            select m.created_at, m.id from messages m where m.id = ${answer.id})`,
+        ),
+      )
+      .orderBy(asc(messages.createdAt), asc(messages.id));
+    const questionAt = earlier.findLastIndex((row) => row.role === 'user');
+    const question = earlier[questionAt];
+    if (!question) throw new MessageNotFoundError();
+    const history = earlier.slice(Math.max(0, questionAt - SHARED_HISTORY_TURNS), questionAt);
+    const groups = await tx
+      .select({ groupId: groupMembers.groupId })
+      .from(groupMembers)
+      .where(eq(groupMembers.userId, actor.userId));
+
+    const inserted = await tx
+      .insert(evalCandidates)
+      .values({
+        tenantId: actor.tenantId,
+        messageId,
+        sharedBy: actor.userId,
+        question: question.content,
+        history: history.map((row) => ({
+          role: row.role,
+          content: row.content,
+          sourceChunkIds: row.sources.map((source) => source.chunkId),
+        })),
+        answer: answer.content,
+        answerStatus: answer.status,
+        sourceChunkIds: answer.sources.map((source) => source.chunkId),
+        askAsGroupIds: groups.map((row) => row.groupId),
+        feedbackReason: rating.reason,
+        comment: rating.comment,
+      })
+      .onConflictDoNothing({ target: evalCandidates.messageId })
+      .returning({ id: evalCandidates.id });
+    if (inserted.length === 0) throw new AlreadySharedError();
   }
 
   /** Only the caller's own answers (not questions) can be rated. */

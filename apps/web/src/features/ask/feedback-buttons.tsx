@@ -2,15 +2,16 @@
 
 import type { FeedbackReason, MessageFeedback } from '@evidence/shared';
 import { MAX_FEEDBACK_COMMENT_LENGTH } from '@evidence/shared';
-import { ThumbsDown, ThumbsUp } from 'lucide-react';
+import { Share2, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Textarea } from '@/components/ui/textarea';
+import { ApiError } from '@/lib/api/api-error';
 import { cn } from '@/lib/utils';
-import { type FeedbackInput, useRateAnswer } from './queries';
+import { type FeedbackInput, useRateAnswer, useShareForEvals } from './queries';
 
 const reasons: { value: FeedbackReason; label: string }[] = [
   { value: 'wrong', label: 'Wrong' },
@@ -19,15 +20,22 @@ const reasons: { value: FeedbackReason; label: string }[] = [
   { value: 'other', label: 'Other' },
 ];
 
-/** Thumbs up or down on an answer; a thumbs-down asks why. Clicking the chosen thumb undoes it. */
+/**
+ * Thumbs up or down on an answer; a thumbs-down asks why, and can then be shared with the
+ * workspace's admins to become an eval case. Clicking the chosen thumb undoes it (a share
+ * stays: it's a copy).
+ */
 export function FeedbackButtons({
   messageId,
   initial,
+  shared: initiallyShared,
 }: {
   messageId: string;
   initial: MessageFeedback | null;
+  shared: boolean;
 }) {
   const [feedback, setFeedback] = useState<MessageFeedback | null>(initial);
+  const [shared, setShared] = useState(initiallyShared);
   const [open, setOpen] = useState(false);
   const rate = useRateAnswer(messageId);
 
@@ -85,12 +93,63 @@ export function FeedbackButtons({
           />
         </PopoverContent>
       </Popover>
-      {feedback && (
+      {(feedback !== null || shared) && (
         <span className="text-xs text-muted-foreground" role="status">
-          Thanks for the feedback
+          {shared ? 'Shared with admins' : 'Thanks for the feedback'}
         </span>
       )}
+      {feedback?.rating === 'down' && !shared && (
+        <ShareForEvals messageId={messageId} onShared={() => setShared(true)} />
+      )}
     </div>
+  );
+}
+
+/** Asks before sharing: conversations are private, so this is the author's choice. */
+function ShareForEvals({ messageId, onShared }: { messageId: string; onShared: () => void }) {
+  const [open, setOpen] = useState(false);
+  const share = useShareForEvals(messageId);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="sm" className="h-7 text-xs">
+          <Share2 /> Share with admins
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-80 space-y-3 text-sm">
+        <p>
+          Admins use shared answers to test and improve answers. They&apos;ll see this question, the
+          earlier messages in this chat, the answer and your feedback, but only the parts from
+          documents they can read.
+        </p>
+        <p className="text-muted-foreground">
+          It stays shared even if you delete this conversation.
+        </p>
+        <Button
+          size="sm"
+          disabled={share.isPending}
+          onClick={() =>
+            share.mutate(undefined, {
+              onSuccess: () => {
+                setOpen(false);
+                onShared();
+              },
+              onError: (error) => {
+                // Shared from another tab already: it is shared.
+                if (error instanceof ApiError && error.code === 'ALREADY_SHARED') {
+                  setOpen(false);
+                  onShared();
+                } else {
+                  toast.error("The answer wasn't shared. Please try again.");
+                }
+              },
+            })
+          }
+        >
+          Share
+        </Button>
+      </PopoverContent>
+    </Popover>
   );
 }
 

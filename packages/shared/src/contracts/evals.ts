@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import {
+  evalCandidateStatuses,
   evalCaseChanges,
   evalCaseFieldsSchema,
+  evalCaseSchema,
   evalEvidenceSchema,
   evalHistoryMessageSchema,
   evalCaseScoresSchema,
@@ -62,6 +64,21 @@ export const evalRunSchema = z.object({
 });
 export type EvalRun = z.output<typeof evalRunSchema>;
 
+/**
+ * A retrieved passage as the viewer may see it. Results were retrieved as the case's askAs
+ * groups, not as the viewer: a passage of a document the viewer can't read shows only its rank
+ * and which evidence it matched, never its title or text (no role bypasses sharing).
+ */
+export const evalResultPassageSchema = z.discriminatedUnion('available', [
+  evalRetrievedSchema.extend({ available: z.literal(true) }),
+  z.object({
+    available: z.literal(false),
+    rank: z.number().int().min(1),
+    matches: z.array(z.number().int().min(0)),
+  }),
+]);
+export type EvalResultPassage = z.output<typeof evalResultPassageSchema>;
+
 export const evalResultSchema = z.object({
   caseId: z.uuid(),
   position: z.number().int().min(0),
@@ -71,10 +88,16 @@ export const evalResultSchema = z.object({
   history: z.array(evalHistoryMessageSchema),
   evidence: z.array(evalEvidenceSchema),
   referenceAnswer: z.string().nullable(),
+  /** Null when not answered, or hidden (`answerHidden`). */
   answer: z.string().nullable(),
+  /**
+   * The answer and the judge's reason are hidden when any retrieved passage is one the viewer
+   * can't read: they may repeat its text.
+   */
+  answerHidden: z.boolean(),
   answerStatus: z.string().nullable(),
   scores: evalCaseScoresSchema,
-  retrieved: z.array(evalRetrievedSchema),
+  retrieved: z.array(evalResultPassageSchema),
   citations: z.array(z.object({ n: z.number().int(), verdict: z.string() })),
   /** The correctness judge's score reason; null when not judged. */
   judgeReason: z.string().nullable(),
@@ -110,6 +133,56 @@ export const evalComparisonSchema = z.object({
 });
 export type EvalComparison = z.output<typeof evalComparisonSchema>;
 
+// ---------- Shared feedback ----------
+
+/** A passage a shared answer drew on, as the viewer may see it (title only when readable). */
+export const evalCandidateSourceSchema = z.discriminatedUnion('available', [
+  z.object({ available: z.literal(true), documentId: z.uuid(), documentTitle: z.string() }),
+  z.object({ available: z.literal(false) }),
+]);
+
+/**
+ * A downvoted answer its author shared for evals. The answer and earlier answers were written
+ * from the author's documents: each is shown only when the viewer can read every passage it
+ * drew on. Questions and the author's own feedback are always shown.
+ */
+export const evalCandidateSchema = z.object({
+  id: z.uuid(),
+  status: z.enum(evalCandidateStatuses),
+  /** The author's name; null when they are no longer a member. */
+  sharedBy: z.string().nullable(),
+  question: z.string(),
+  history: z.array(
+    z.object({
+      role: z.enum(['user', 'assistant']),
+      /** Null when hidden. */
+      content: z.string().nullable(),
+      hidden: z.boolean(),
+    }),
+  ),
+  answer: z.string().nullable(),
+  answerHidden: z.boolean(),
+  answerStatus: z.string(),
+  sources: z.array(evalCandidateSourceSchema),
+  /** The author's groups when they shared it (deleted groups are left out). */
+  askAs: z.object({ groups: z.array(z.string()) }),
+  feedbackReason: z.string().nullable(),
+  comment: z.string().nullable(),
+  evalCaseId: z.uuid().nullable(),
+  createdAt: z.iso.datetime(),
+  reviewedAt: z.iso.datetime().nullable(),
+});
+export type EvalCandidate = z.output<typeof evalCandidateSchema>;
+
+const evalCandidateParams = z.object({ evalCandidateId: z.uuid() });
+
+export const addEvalCaseBodySchema = z.object({
+  case: evalCaseSchema,
+  /** The shared answer this case comes from; it is marked added. */
+  candidateId: z.uuid().optional(),
+});
+export type AddEvalCaseBody = z.input<typeof addEvalCaseBodySchema>;
+
 export const evalEndpoints = {
   listSets: defineEndpoint({
     method: 'GET',
@@ -140,6 +213,29 @@ export const evalEndpoints = {
     params: evalSetParams,
     query: cursorQuerySchema.extend({ type: evalCaseTypeSchema.optional() }),
     response: cursorPageSchema(evalCaseItemSchema),
+  }),
+  addCase: defineEndpoint({
+    method: 'POST',
+    path: '/eval-sets/:evalSetId/cases',
+    summary: 'Add one case at the end of a set; its evidence must be in documents you can read',
+    params: evalSetParams,
+    body: addEvalCaseBodySchema,
+    response: evalCaseItemSchema,
+    status: 201,
+  }),
+  listCandidates: defineEndpoint({
+    method: 'GET',
+    path: '/eval-candidates',
+    summary: 'List downvoted answers members shared for evals, newest first',
+    query: cursorQuerySchema.extend({ status: z.enum(evalCandidateStatuses).default('open') }),
+    response: cursorPageSchema(evalCandidateSchema),
+  }),
+  dismissCandidate: defineEndpoint({
+    method: 'POST',
+    path: '/eval-candidates/:evalCandidateId/dismiss',
+    summary: 'Dismiss a shared answer without adding it to a set',
+    params: evalCandidateParams,
+    response: evalCandidateSchema,
   }),
   startRun: defineEndpoint({
     method: 'POST',

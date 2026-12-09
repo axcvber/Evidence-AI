@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { signIn } from '../support/accounts.ts';
-import { ownerQuery } from '../support/documents.ts';
+import { indexedDocument, ownerQuery } from '../support/documents.ts';
 import { SEED_PASSWORD } from '../support/env.ts';
-import { finishedRun } from '../support/evals.ts';
+import { chunkOf, finishedRun } from '../support/evals.ts';
 
 // The seeded "Acme (dev)" workspace. Each test uses its own set (unique name) and deletes it.
 
@@ -75,6 +75,12 @@ test('an admin reads trends, a run’s results and a comparison, and deletes a r
   page,
 }) => {
   const name = `E2E runs ${randomUUID().slice(0, 8)}`;
+  const documentId = await indexedDocument(
+    `Leave policy ${randomUUID().slice(0, 8)}`,
+    'Parental leave lasts sixteen weeks.',
+    'workspace',
+  );
+  const chunkId = await chunkOf(documentId);
   try {
     await signIn(page, 'admin@acme.test', SEED_PASSWORD);
     const imported = await page.request.post('/api/eval-sets/import', { data: setFile(name) });
@@ -91,6 +97,7 @@ test('an admin reads trends, a run’s results and a comparison, and deletes a r
         },
         1: { scores: { recallAt10: 1, mrr: 1, correctness: 1 }, judge: 'Same facts.' },
       },
+      chunkId,
     );
     const target = await finishedRun(
       setId,
@@ -107,6 +114,7 @@ test('an admin reads trends, a run’s results and a comparison, and deletes a r
           rank1: 'Travel policy',
         },
       },
+      chunkId,
     );
 
     await page.goto('/w/acme-dev/evals');
@@ -152,6 +160,72 @@ test('an admin reads trends, a run’s results and a comparison, and deletes a r
     expect((await page.request.get(`/api/eval-runs/${target}`)).status()).toBe(404);
   } finally {
     await deleteSet(name);
+    await ownerQuery('delete from documents where id = $1', [documentId]);
+  }
+});
+
+test('a viewer shares a downvoted answer and an admin adds it to a set', async ({ browser }) => {
+  const word = `quokka${randomUUID()
+    .replace(/[^a-f]/g, '')
+    .slice(0, 6)}`;
+  const title = `Desk policy ${word}`;
+  const quote = `The ${word} stipend covers a desk and a chair.`;
+  const question = `What does the ${word} stipend cover?`;
+  const name = `E2E feedback ${randomUUID().slice(0, 8)}`;
+  const documentId = await indexedDocument(title, quote, 'workspace');
+  const viewer = await browser.newPage();
+  const admin = await browser.newPage();
+  try {
+    // The viewer asks (offline models), gives a thumbs-down and shares it.
+    await signIn(viewer, 'viewer@acme.test', SEED_PASSWORD);
+    await viewer.goto('/w/acme-dev/ask');
+    await viewer.getByRole('textbox', { name: 'Your question' }).fill(question);
+    await viewer.keyboard.press('Enter');
+    const answer = viewer.getByTestId('answer');
+    await expect(answer).toContainText('offline answer');
+    await answer.getByRole('button', { name: 'Bad answer' }).click();
+    await viewer.getByRole('radio', { name: 'Incomplete' }).click();
+    await viewer.getByRole('button', { name: 'Send feedback' }).click();
+    await answer.getByRole('button', { name: 'Share with admins' }).click();
+    await viewer.getByRole('button', { name: 'Share', exact: true }).click();
+    await expect(answer.getByText('Shared with admins')).toBeVisible();
+
+    // The admin finds it under Feedback and turns it into a case.
+    await signIn(admin, 'admin@acme.test', SEED_PASSWORD);
+    expect(
+      (await admin.request.post('/api/eval-sets/import', { data: setFile(name) })).status(),
+    ).toBe(201);
+    await admin.goto('/w/acme-dev/evals');
+    await admin.getByRole('tab', { name: 'Feedback' }).click();
+    const shared = admin.getByRole('listitem', { name: question });
+    await expect(shared).toContainText('Incomplete');
+    await expect(shared).toContainText(title);
+    await shared.getByRole('button', { name: 'Add to set' }).click();
+    const dialog = admin.getByRole('dialog');
+    await dialog.getByLabel('Eval set').click();
+    await admin.getByRole('option', { name }).click();
+    await dialog.getByLabel('Evidence 1 document').fill(title);
+    await dialog.getByLabel('Evidence 1 quote').fill(quote);
+    await dialog.getByLabel('Reference answer').fill('A desk and a chair.');
+    await dialog.getByRole('button', { name: 'Add case' }).click();
+    await expect(admin.getByText('Case added')).toBeVisible();
+    await expect(shared).toHaveCount(0);
+
+    // The set now ends with it.
+    const { rows } = await ownerQuery('select id from eval_sets where name = $1', [name]);
+    await admin.goto(`/w/acme-dev/evals/sets/${(rows[0] as { id: string }).id}`);
+    await expect(admin.getByText(question)).toBeVisible();
+    await expect(admin.getByText('3 cases, 1 in the smoke set')).toBeVisible();
+  } finally {
+    await deleteSet(name);
+    await ownerQuery('delete from eval_candidates where question = $1', [question]);
+    await ownerQuery(
+      'delete from conversations where id in (select conversation_id from messages where content = $1)',
+      [question],
+    );
+    await ownerQuery('delete from documents where id = $1', [documentId]);
+    await viewer.close();
+    await admin.close();
   }
 });
 

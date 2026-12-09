@@ -108,6 +108,7 @@ The API never queries without a tenant context, and Postgres Row-Level Security 
 | citations | Links from an answer to evidence, private like their message | message\_id, chunk\_id (null for a number that matches no source), source\_number, sentence\_start/end, verdict (supported, partial, unsupported, invalid\_source, unverified), supported (generated: verdict = supported), reason |
 | feedback | Thumbs and comments on answers, private to their author like the message (RLS) | message\_id (one per answer), rating (up, down), reason (wrong, incomplete, bad\_source, other; thumbs-down only), comment |
 | eval\_sets, eval\_cases, eval\_runs, eval\_results | Quality measurement | question, evidence (document title + verbatim quote), reference answer, type, asker's groups, smoke flag; run config and per-case scores |
+| eval\_candidates | Downvoted answers their author chose to share with admins (a copy: conversations stay private) | question, earlier turns, answer and its passage ids, author's groups, reason and comment; status (open, added, dismissed), the case made from it |
 | audit\_log, usage\_events | Compliance and billing | actor, action, target, created\_at |
 | cost\_reservations | Budget held by AI calls in flight, so concurrent calls can't overshoot the monthly usage limits | tenant\_id, operation, amount\_usd (the call's upper-bound estimate), expires\_at (15 min) |
 
@@ -147,8 +148,8 @@ The app has 16 screens in five areas. A public demo workspace with sample docume
 | Account | Invitations | /invitations | Accept or decline invitations sent to your email | Signed-in users |
 | Admin | Access | /w/\[ws\]/settings/access | What your role can do; for admins, the audit log of sharing and group changes | All roles (audit log: Admin+) |
 | Admin | Usage and costs | /w/\[ws\]/settings/usage | Questions, tokens, cost, p95 latency, top unanswered questions | Admin+ |
-| Quality | Evals | /w/\[ws\]/evals | Runs tab: metric trends per set (recall@10, MRR, faithfulness, correctness, abstention; setup changes and leaks marked), runs list with progress, start a run, pick two to compare. Datasets tab: sets with counts per type, import/export JSON, delete | Admin+ |
-| Quality | Eval run detail | /w/\[ws\]/evals/runs/\[id\] | Config and index, metrics per type, per-question results: expected evidence (found at rank N / not retrieved) vs retrieved passages, answer, reference, judge reasoning; filters by type and outcome | Admin+ |
+| Quality | Evals | /w/\[ws\]/evals | Runs tab: metric trends per set (recall@10, MRR, faithfulness, correctness, abstention; setup changes and leaks marked), runs list with progress, start a run, pick two to compare. Datasets tab: sets with counts per type, import/export JSON, delete. Feedback tab: answers members shared after a thumbs-down (answers drawn from documents you can't read stay hidden), add one to a set with evidence you can read, or dismiss it | Admin+ |
+| Quality | Eval run detail | /w/\[ws\]/evals/runs/\[id\] | Config and index, metrics per type, per-question results: expected evidence (found at rank N / not retrieved) vs retrieved passages, answer, reference, judge reasoning; filters by type and outcome. Results were retrieved as the case's groups, so passages from documents you can't read show only their rank, and their answer and judge reasoning are hidden | Admin+ |
 | Quality | Compare runs | /w/\[ws\]/evals/compare?base=&target= | Setups side by side, metric deltas (better/worse in words), cases improved, regressed and unchanged, linked to both runs | Admin+ |
 | Quality | Eval set | /w/\[ws\]/evals/sets/\[id\] | The set's cases: question, history, evidence, reference answer, who asks | Admin+ |
 
@@ -188,10 +189,10 @@ Five flows cover the whole product. Each one has a Playwright end-to-end test.
 
 ### 5. Improve quality
 
-1. An Admin opens a downvoted answer and adds it to the eval set with the correct source.
+1. A member gives an answer a thumbs-down and shares it with the admins (conversations are private, so sharing is their choice). An Admin opens it on the Evals page's Feedback tab, seeing only the parts drawn from documents they can read, and adds it to an eval set with evidence from a document they can read.
 2. The Admin changes a setting (for example, enables reranking) and runs the eval.
 3. The comparison view shows metric changes and the questions that improved or regressed.
-4. In the repo, the same eval runs in CI and blocks a pull request that lowers quality.
+4. In the repo, CI runs the whole set offline (fake models, no cost) and blocks a pull request that leaks or lowers retrieval recall; answer quality is checked with a smoke run before merging prompt or model changes.
 
 ## Evaluation strategy
 
@@ -216,4 +217,4 @@ Quality is measured offline with a labelled eval set, in CI with a smoke set, an
 
 **In CI:** no AI calls are made, so nothing is paid per pull request. The leakage suite runs with the tests, and the whole handbook set runs retrieval-only over the real corpus with fake providers (`pnpm eval:offline`): deterministic, so the build fails on any leak or failed case, or when recall@10 or MRR falls below the committed baseline. Answer quality (faithfulness, correctness) needs real models and is measured locally with the smoke set (`pnpm eval --smoke`, about $0.35).
 
-**Online signals:** thumbs up/down with reasons, citation clicks, and "no answer" rates per collection. Downvoted answers can be promoted into the eval set with one click.
+**Online signals:** thumbs up/down with reasons, citation clicks, and "no answer" rates per collection. A downvoted answer its author shares becomes a case from the Evals page (Feedback tab).

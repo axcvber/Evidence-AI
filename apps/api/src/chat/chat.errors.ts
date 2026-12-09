@@ -32,3 +32,24 @@ export class MessageNotFoundError extends DomainError {
     super('Answer not found');
   }
 }
+
+/** Only an answer its author gave a thumbs-down can be shared for evals. */
+export class NotDownvotedError extends DomainError {
+  override readonly name = 'NotDownvotedError';
+  readonly status = HttpStatus.BAD_REQUEST;
+  readonly code = 'NOT_DOWNVOTED';
+
+  constructor() {
+    super('Give the answer a thumbs-down before sharing it');
+  }
+}
+
+export class AlreadySharedError extends DomainError {
+  override readonly name = 'AlreadySharedError';
+  readonly status = HttpStatus.CONFLICT;
+  readonly code = 'ALREADY_SHARED';
+
+  constructor() {
+    super('This answer is already shared with the admins');
+  }
+}

@@ -88,6 +88,12 @@ export const evalSetFileSchema = z.object({
 });
 export type EvalSetFile = z.output<typeof evalSetFileSchema>;
 
+// ---------- Shared feedback ----------
+
+/** A downvoted answer its author shared for evals: waiting, added as a case, or dismissed. */
+export const evalCandidateStatuses = ['open', 'added', 'dismissed'] as const;
+export type EvalCandidateStatus = (typeof evalCandidateStatuses)[number];
+
 // ---------- Runs ----------
 
 export const evalRetrievalModes = ['hybrid', 'vector', 'keyword'] as const;

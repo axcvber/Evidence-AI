@@ -13,8 +13,11 @@ import type { UIMessage } from 'ai';
 export type AnswerSource =
   (ChatSource & { available?: true }) | Extract<StoredChatSource, { available: false }>;
 
-/** Metadata the page adds to saved messages it loads: their feedback. */
-export type AskMessageMetadata = ChatMessageMetadata & { feedback?: MessageFeedback | null };
+/** Metadata the page adds to saved messages it loads: their feedback, and whether it was shared. */
+export type AskMessageMetadata = ChatMessageMetadata & {
+  feedback?: MessageFeedback | null;
+  sharedForEvals?: boolean;
+};
 
 /** The AI SDK UI message of POST /chat: its data parts and metadata from the shared contract. */
 export type AskUIMessage = UIMessage<
@@ -63,6 +66,7 @@ export function toUIMessages(conversation: ConversationDetail): AskUIMessage[] {
         fellBack: message.fellBack,
         citationCheck: message.citationCheck ?? undefined,
         feedback: message.feedback,
+        sharedForEvals: message.sharedForEvals,
       },
     };
   });

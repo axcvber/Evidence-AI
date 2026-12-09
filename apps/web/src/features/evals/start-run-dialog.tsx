@@ -30,7 +30,7 @@ import { useAvailableModels, useStartEvalRun } from './queries';
 /** Rough cost of a run with answers, from the real handbook runs (4.5): ≈ $0.008 a case. */
 const USD_PER_ANSWERED_CASE = 0.008;
 
-function Check({
+export function Check({
   id,
   label,
   checked,

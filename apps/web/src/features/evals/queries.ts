@@ -1,7 +1,14 @@
 'use client';
 
-import type { EvalCaseType, EvalRun, EvalRunConfigInput, EvalSetFile } from '@evidence/shared';
-import { evalEndpoints, workspaceSettingsEndpoints } from '@evidence/shared';
+import type {
+  AddEvalCaseBody,
+  EvalCandidateStatus,
+  EvalCaseType,
+  EvalRun,
+  EvalRunConfigInput,
+  EvalSetFile,
+} from '@evidence/shared';
+import { documentEndpoints, evalEndpoints, workspaceSettingsEndpoints } from '@evidence/shared';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useWorkspace } from '@/features/workspace/workspace-context';
 import { browserApi } from '@/lib/api/browser-api';
@@ -19,6 +26,8 @@ function useKeys() {
   return {
     sets: ['workspace', id, 'eval-sets'] as const,
     runs: ['workspace', id, 'eval-runs'] as const,
+    candidates: ['workspace', id, 'eval-candidates'] as const,
+    documentTitles: ['workspace', id, 'documents', 'titles'] as const,
     settings: ['workspace', id, 'settings'] as const,
   };
 }
@@ -139,5 +148,60 @@ export function useAvailableModels() {
   return useQuery({
     queryKey: useKeys().settings,
     queryFn: () => browserApi(workspaceSettingsEndpoints.get, {}),
+  });
+}
+
+/** Answers members shared for evals, newest first, a page at a time. */
+export function useEvalCandidates(status: EvalCandidateStatus) {
+  const keys = useKeys();
+  return useInfiniteQuery({
+    queryKey: [...keys.candidates, status],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      browserApi(evalEndpoints.listCandidates, {
+        query: { limit: 25, cursor: pageParam, status },
+      }),
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+  });
+}
+
+export function useDismissEvalCandidate() {
+  const keys = useKeys();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (evalCandidateId: string) =>
+      browserApi(evalEndpoints.dismissCandidate, { params: { evalCandidateId } }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.candidates }),
+  });
+}
+
+export function useAddEvalCase() {
+  const keys = useKeys();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ evalSetId, body }: { evalSetId: string; body: AddEvalCaseBody }) =>
+      browserApi(evalEndpoints.addCase, { params: { evalSetId }, body }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: keys.sets });
+      await queryClient.invalidateQueries({ queryKey: keys.candidates });
+    },
+  });
+}
+
+/** Titles of every document the admin can read, to pick evidence from. */
+export function useReadableDocumentTitles(enabled: boolean) {
+  return useQuery({
+    queryKey: useKeys().documentTitles,
+    enabled,
+    queryFn: async () => {
+      const titles = new Set<string>();
+      let cursor: string | undefined;
+      do {
+        const page = await browserApi(documentEndpoints.list, { query: { limit: 100, cursor } });
+        for (const document of page.items) titles.add(document.title);
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor);
+      return [...titles].sort((a, b) => a.localeCompare(b));
+    },
   });
 }

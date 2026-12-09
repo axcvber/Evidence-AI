@@ -6,6 +6,7 @@ import type { AuthenticatedRequest } from '../auth/interfaces/authenticated-requ
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { Endpoint, Input } from '../contracts/endpoint.decorator.js';
 import { actorOf } from '../documents/actor.js';
+import { EvalCandidatesService } from './eval-candidates.service.js';
 import { EvalRunsService } from './eval-runs.service.js';
 import { EvalsService } from './evals.service.js';
 
@@ -21,6 +22,7 @@ export class EvalsController {
   constructor(
     private readonly evals: EvalsService,
     private readonly runs: EvalRunsService,
+    private readonly candidates: EvalCandidatesService,
   ) {}
 
   @Endpoint(evalEndpoints.listSets)
@@ -44,6 +46,30 @@ export class EvalsController {
   @Endpoint(evalEndpoints.listCases)
   listCases(@Input() { params, query }: Input<'listCases'>): Promise<Response<'listCases'>> {
     return this.evals.listCases(params.evalSetId, query);
+  }
+
+  @Endpoint(evalEndpoints.addCase)
+  addCase(
+    @Req() request: AuthenticatedRequest,
+    @Input() { params, body }: Input<'addCase'>,
+  ): Promise<Response<'addCase'>> {
+    return this.evals.addCase(actorOf(request), params.evalSetId, body);
+  }
+
+  @Endpoint(evalEndpoints.listCandidates)
+  listCandidates(
+    @Req() request: AuthenticatedRequest,
+    @Input() { query }: Input<'listCandidates'>,
+  ): Promise<Response<'listCandidates'>> {
+    return this.candidates.list(actorOf(request), query);
+  }
+
+  @Endpoint(evalEndpoints.dismissCandidate)
+  dismissCandidate(
+    @Req() request: AuthenticatedRequest,
+    @Input() { params }: Input<'dismissCandidate'>,
+  ): Promise<Response<'dismissCandidate'>> {
+    return this.candidates.dismiss(actorOf(request), params.evalCandidateId);
   }
 
   @Endpoint(evalEndpoints.startRun)
@@ -77,8 +103,11 @@ export class EvalsController {
   }
 
   @Endpoint(evalEndpoints.listResults)
-  listResults(@Input() { params, query }: Input<'listResults'>): Promise<Response<'listResults'>> {
-    return this.runs.listResults(params.evalRunId, query);
+  listResults(
+    @Req() request: AuthenticatedRequest,
+    @Input() { params, query }: Input<'listResults'>,
+  ): Promise<Response<'listResults'>> {
+    return this.runs.listResults(actorOf(request), params.evalRunId, query);
   }
 
   @Endpoint(evalEndpoints.deleteSet)

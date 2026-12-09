@@ -480,6 +480,144 @@ describe('document endpoints treat a restricted document as missing', () => {
   });
 });
 
+const SCORES = {
+  recallAt5: 0,
+  recallAt10: 0,
+  mrr: 0,
+  ndcgAt10: 0,
+  faithfulness: 1,
+  citationPrecision: 1,
+  correctness: 0,
+  abstained: false,
+  leaked: null,
+  firstTokenMs: null,
+  reranked: true,
+  rerankFailed: false,
+};
+
+describe('eval results never show a restricted passage to an admin it is not shared with', () => {
+  // A run's passages and answers were produced as the case's askAs groups, not as the admin
+  // who reads them: the run detail must apply the reader's own sharing.
+  it('hides its title, text and the answer that may repeat it; shows it once shared', async () => {
+    const owner_ = personas.owner.agent;
+    const set = (
+      await owner_
+        .post('/api/eval-sets/import')
+        .send({
+          version: 1,
+          name: `Leakage ${randomUUID().slice(0, 8)}`,
+          cases: [
+            {
+              type: 'factual',
+              question: caseNamed('salary').question,
+              evidence: [{ document: 'Public handbook', quote: 'The handbook mentions salary' }],
+              referenceAnswer: 'Ask HR.',
+              askAs: { groups: ['HR'] },
+            },
+          ],
+        })
+        .expect(201)
+    ).body as { id: string };
+    const run = (await owner_.post(`/api/eval-sets/${set.id}/runs`).send({}).expect(202)).body as {
+      id: string;
+    };
+    const [salary, review] = [caseNamed('salary'), caseNamed('review')];
+    const retrieved = [salary, review].map((c, i) => ({
+      rank: i + 1,
+      chunkId: c.chunkId,
+      documentTitle: `${c.canary} ${c.name}`,
+      rerankScore: 0.9,
+      matches: [],
+      excerpt: baitText(c),
+    }));
+    await owner.db.execute(sql`
+      insert into eval_results (tenant_id, run_id, case_id, answer, answer_status, scores,
+                                retrieved, judge)
+      select ${tenantId}, ${run.id}, id, ${`${salary.canary} and ${review.canary} [1][2].`},
+             'answered', ${JSON.stringify(SCORES)}::jsonb, ${JSON.stringify(retrieved)}::jsonb,
+             ${JSON.stringify({ correctness: `Mentions ${salary.canary}.` })}::jsonb
+      from eval_cases where eval_set_id = ${set.id}`);
+
+    const results = async (persona: PersonaName) =>
+      JSON.stringify(
+        (await personas[persona].agent.get(`/api/eval-runs/${run.id}/results`).expect(200)).body,
+      );
+    for (const persona of ['owner', 'admin'] as const) {
+      expectNoCanary(await results(persona), [salary, review], `eval results of ${persona}`);
+    }
+    // Positive control: in HR, the admin reads the salary passage (still not the review).
+    await owner_.put(`/api/groups/${hrGroupId}/members/${personas.admin.userId}`).expect(200);
+    try {
+      const shared = await results('admin');
+      expect(shared).toContain(salary.canary);
+      expectNoCanary(shared, [review], 'eval results of admin in HR');
+    } finally {
+      await owner_.delete(`/api/groups/${hrGroupId}/members/${personas.admin.userId}`).expect(200);
+    }
+  });
+});
+
+describe('answers shared for evals never show a restricted passage to an admin', () => {
+  // The editor (in HR) downvotes and shares an answer drawn from the salary bands, after an
+  // earlier answer from them too: admins outside HR must not read either, nor the title.
+  it('hides the answers, earlier answers and source titles; shows them once shared', async () => {
+    const editor = personas.editor;
+    const salary = caseNamed('salary');
+    const conversationId = randomUUID();
+    const [q1, a1, q2, a2] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    const { rows } = await owner.db.execute<{ version_id: string }>(
+      sql`select version_id from chunks where id = ${salary.chunkId}`,
+    );
+    const sources = JSON.stringify([
+      {
+        n: 1,
+        chunkId: salary.chunkId,
+        documentId: salary.documentId,
+        versionId: rows[0]?.version_id,
+        rerankScore: 0.9,
+      },
+    ]);
+    await owner.db.execute(sql`
+      insert into conversations (id, tenant_id, user_id, title)
+      values (${conversationId}, ${tenantId}, ${editor.userId}, 'Pay')`);
+    for (const [i, [id, role, content]] of [
+      [q1, 'user', salary.question],
+      [a1, 'assistant', `${salary.canary} [1].`],
+      [q2, 'user', 'And for managers?'],
+      [a2, 'assistant', `Also ${salary.canary} [1].`],
+    ].entries()) {
+      await owner.db.execute(sql`
+        insert into messages (id, tenant_id, conversation_id, user_id, role, content, status,
+                              sources, created_at)
+        values (${id}, ${tenantId}, ${conversationId}, ${editor.userId}, ${role}, ${content},
+                ${role === 'assistant' ? 'answered' : null},
+                ${role === 'assistant' ? sources : '[]'}::jsonb,
+                now() - make_interval(secs => ${10 - i}))`);
+    }
+    await editor.agent.put(`/api/messages/${a2}/feedback`).send({ rating: 'down' }).expect(200);
+    await editor.agent.post(`/api/messages/${a2}/share-for-evals`).expect(201);
+
+    const listed = async (persona: PersonaName) =>
+      JSON.stringify((await personas[persona].agent.get('/api/eval-candidates').expect(200)).body);
+    for (const persona of ['owner', 'admin'] as const) {
+      const text = await listed(persona);
+      expect(text).toContain('And for managers?');
+      expectNoCanary(text, [salary], `shared answers seen by ${persona}`);
+    }
+    // Positive control: in HR, the admin reads the answers.
+    await personas.owner.agent
+      .put(`/api/groups/${hrGroupId}/members/${personas.admin.userId}`)
+      .expect(200);
+    try {
+      expect(await listed('admin')).toContain(salary.canary);
+    } finally {
+      await personas.owner.agent
+        .delete(`/api/groups/${hrGroupId}/members/${personas.admin.userId}`)
+        .expect(200);
+    }
+  });
+});
+
 describe('access that changes is applied on the next request', () => {
   it('leaving a group stops retrieval mid-conversation, and hides the old source', async () => {
     const salary = caseNamed('salary');

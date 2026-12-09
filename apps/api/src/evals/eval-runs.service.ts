@@ -25,6 +25,7 @@ import { decodeCursor, toPage } from '../common/cursor.js';
 import type { Actor } from '../documents/actor.js';
 import { EVAL_RUNS } from '../queue/queue.module.js';
 import { TenantDb } from '../tenancy/tenant-db.js';
+import { readableChunks } from './readable-chunks.js';
 import { ModelNotAvailableError } from '../workspace-settings/workspace-settings.errors.js';
 import {
   MODEL_REGISTRY,
@@ -254,7 +255,13 @@ export class EvalRunsService {
     return toRun(row);
   }
 
+  /**
+   * A run's results as `viewer` may see them: retrieved as the case's askAs groups, so a
+   * passage of a document the viewer can't read keeps only its rank and matches, and the
+   * answer and judge's reason (which may repeat it) are hidden.
+   */
   async listResults(
+    viewer: Actor,
     evalRunId: string,
     query: { limit: number; cursor?: string | undefined; type?: string | undefined },
   ): Promise<{ items: EvalResult[]; nextCursor: string | null }> {
@@ -293,28 +300,47 @@ export class EvalRunsService {
       .orderBy(asc(evalCases.position))
       .limit(query.limit + 1);
     const page = toPage(rows, query.limit, (row) => [String(row.position)]);
+    const retrieved = new Map(
+      page.items.map((row) => [row.caseId, z.array(evalRetrievedSchema).parse(row.retrieved)]),
+    );
+    const readable = await readableChunks(
+      this.tenantDb.tx,
+      viewer.userId,
+      [...retrieved.values()].flat().map((passage) => passage.chunkId),
+    );
     return {
-      items: page.items.map((row) => ({
-        caseId: row.caseId,
-        position: row.position,
-        type: row.type,
-        question: row.question,
-        history: row.history,
-        evidence: row.evidence,
-        referenceAnswer: row.referenceAnswer,
-        answer: row.answer,
-        answerStatus: row.answerStatus,
-        scores: evalCaseScoresSchema.parse(row.scores),
-        retrieved: z.array(evalRetrievedSchema).parse(row.retrieved),
-        citations: z
-          .array(z.object({ n: z.number().int(), verdict: z.string() }))
-          .parse(row.citations),
-        judgeReason:
-          z.object({ correctness: z.string() }).nullable().parse(row.judge)?.correctness ?? null,
-        latencyMs: row.latencyMs,
-        costUsd: Number(row.costUsd),
-        error: row.error,
-      })),
+      items: page.items.map((row) => {
+        const passages = retrieved.get(row.caseId) ?? [];
+        const hidden = passages.some((passage) => !readable.has(passage.chunkId));
+        return {
+          caseId: row.caseId,
+          position: row.position,
+          type: row.type,
+          question: row.question,
+          history: row.history,
+          evidence: row.evidence,
+          referenceAnswer: row.referenceAnswer,
+          answer: hidden ? null : row.answer,
+          answerHidden: hidden && row.answer !== null,
+          answerStatus: row.answerStatus,
+          scores: evalCaseScoresSchema.parse(row.scores),
+          retrieved: passages.map((passage) =>
+            readable.has(passage.chunkId)
+              ? { ...passage, available: true as const }
+              : { available: false as const, rank: passage.rank, matches: passage.matches },
+          ),
+          citations: z
+            .array(z.object({ n: z.number().int(), verdict: z.string() }))
+            .parse(row.citations),
+          judgeReason: hidden
+            ? null
+            : (z.object({ correctness: z.string() }).nullable().parse(row.judge)?.correctness ??
+              null),
+          latencyMs: row.latencyMs,
+          costUsd: Number(row.costUsd),
+          error: row.error,
+        };
+      }),
       nextCursor: page.nextCursor,
     };
   }

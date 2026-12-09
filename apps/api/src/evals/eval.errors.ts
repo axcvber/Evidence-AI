@@ -65,3 +65,41 @@ export class EvalRunActiveError extends DomainError {
     super("A run that is queued or running can't be deleted; wait until it finishes");
   }
 }
+
+export class EvalCandidateNotFoundError extends DomainError {
+  override readonly name = 'EvalCandidateNotFoundError';
+  readonly status = HttpStatus.NOT_FOUND;
+  readonly code = 'EVAL_CANDIDATE_NOT_FOUND';
+
+  constructor() {
+    super('Shared answer not found');
+  }
+}
+
+/** It was already added to a set or dismissed. */
+export class EvalCandidateClosedError extends DomainError {
+  override readonly name = 'EvalCandidateClosedError';
+  readonly status = HttpStatus.CONFLICT;
+  readonly code = 'EVAL_CANDIDATE_CLOSED';
+
+  constructor() {
+    super('This shared answer was already added to a set or dismissed');
+  }
+}
+
+/**
+ * An evidence quote isn't in the current text of a document with that title that the caller
+ * can read (a document they can't read counts as missing: no role bypasses sharing).
+ */
+export class EvidenceNotFoundError extends DomainError {
+  override readonly name = 'EvidenceNotFoundError';
+  readonly status = HttpStatus.BAD_REQUEST;
+  readonly code = 'EVIDENCE_NOT_FOUND';
+
+  override readonly details: { index: number; document: string };
+
+  constructor(index: number, document: string) {
+    super(`Evidence ${String(index + 1)}: the quote isn't in "${document}" (or you can't read it)`);
+    this.details = { index, document };
+  }
+}

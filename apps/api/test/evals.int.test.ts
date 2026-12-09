@@ -25,6 +25,7 @@ import {
   uniqueSlug,
 } from './support/auth.js';
 import { testEnv } from './support/env.js';
+import { addIndexedDocument, vectorOf } from './support/indexed-documents.js';
 
 let t: TestApp;
 let tenantId: string;
@@ -34,6 +35,10 @@ let admin: JoinedMember;
 let editor: JoinedMember;
 let viewer: JoinedMember;
 let otherOwner: Agent;
+let hrGroupId: string;
+/** Chunks of a workspace-wide document and of an HR-only one. */
+let leaveChunk: string;
+let salaryChunk: string;
 const owner = createDb(testEnv.TEST_DATABASE_OWNER_URL, { max: 1 });
 
 const file = (name: string): EvalSetFile =>
@@ -96,11 +101,44 @@ beforeAll(async () => {
   admin = await inviteAndJoin(t.server, t.emails, ownerAgent, 'admin');
   editor = await inviteAndJoin(t.server, t.emails, ownerAgent, 'editor');
   viewer = await inviteAndJoin(t.server, t.emails, ownerAgent, 'viewer');
-  await ownerAgent.post('/api/groups').send({ name: 'HR' }).expect(201);
+  hrGroupId = (
+    (await ownerAgent.post('/api/groups').send({ name: 'HR' }).expect(201)).body as { id: string }
+  ).id;
   await ownerAgent.post('/api/groups').send({ name: 'Engineering' }).expect(201);
 
   otherOwner = await signUpVerified(t.server, t.emails, uniqueEmail('evals-other'));
   otherTenantId = await createWorkspace(otherOwner, 'Other', uniqueSlug('evals-other'));
+
+  const collectionId = crypto.randomUUID();
+  await owner.db.execute(sql`
+    insert into collections (id, tenant_id, name) values (${collectionId}, ${tenantId}, 'Policies')`);
+  const chunkOf = async (documentId: string) => {
+    const { rows } = await owner.db.execute<{ id: string }>(
+      sql`select id from chunks where document_id = ${documentId}`,
+    );
+    return rows[0]?.id ?? '';
+  };
+  const leave = 'Parental leave lasts sixteen weeks.';
+  leaveChunk = await chunkOf(
+    await addIndexedDocument(owner.db, {
+      tenantId,
+      collectionId,
+      title: 'Leave policy',
+      text: leave,
+      vector: await vectorOf(leave),
+    }),
+  );
+  const salary = 'Engineers are paid on band E.';
+  salaryChunk = await chunkOf(
+    await addIndexedDocument(owner.db, {
+      tenantId,
+      collectionId,
+      title: 'Salary bands',
+      text: salary,
+      vector: await vectorOf(salary),
+      groupId: hrGroupId,
+    }),
+  );
 });
 
 afterAll(async () => {
@@ -293,7 +331,7 @@ describe('eval runs', () => {
                                 retrieved, citations, judge, latency_ms, cost_usd)
       values (${tenantId}, ${run.id}, ${rows[0]?.id ?? ''}, 'Sixteen weeks [1].', 'answered',
               ${JSON.stringify(scores)}::jsonb,
-              ${JSON.stringify([{ rank: 1, chunkId: crypto.randomUUID(), documentTitle: 'Leave policy', rerankScore: 0.9, matches: [0], excerpt: 'Parental leave…' }])}::jsonb,
+              ${JSON.stringify([{ rank: 1, chunkId: leaveChunk, documentTitle: 'Leave policy', rerankScore: 0.9, matches: [0], excerpt: 'Parental leave…' }])}::jsonb,
               '[{"n":1,"verdict":"supported"}]'::jsonb, '{"correctness":"Close."}'::jsonb, 900, 0.0123)`);
     const page = (await admin.agent.get(`/api/eval-runs/${run.id}/results`).expect(200)).body as {
       items: EvalResult[];
@@ -306,8 +344,21 @@ describe('eval runs', () => {
         evidence: [{ document: 'Leave policy', quote: 'Parental leave lasts sixteen weeks.' }],
         referenceAnswer: 'Sixteen weeks.',
         history: [],
+        answer: 'Sixteen weeks [1].',
+        answerHidden: false,
         answerStatus: 'answered',
         scores,
+        retrieved: [
+          {
+            available: true,
+            rank: 1,
+            chunkId: leaveChunk,
+            documentTitle: 'Leave policy',
+            rerankScore: 0.9,
+            matches: [0],
+            excerpt: 'Parental leave…',
+          },
+        ],
         citations: [{ n: 1, verdict: 'supported' }],
         judgeReason: 'Close.',
         latencyMs: 900,
@@ -317,6 +368,70 @@ describe('eval runs', () => {
     expect((await admin.agent.get(`/api/eval-runs/${run.id}`).expect(200)).body).toMatchObject({
       doneCount: 1,
     });
+  });
+
+  it("shows a passage the viewer can't read only as its rank, and hides the answer", async () => {
+    // Results were retrieved as the case's askAs groups (HR here), not as the admin viewing.
+    const run = (await start(admin.agent).expect(202)).body as EvalRun;
+    const { rows } = await owner.db.execute<{ id: string }>(
+      sql`select id from eval_cases where eval_set_id = ${setId} and position = 1`,
+    );
+    const retrieved = [
+      {
+        rank: 1,
+        chunkId: salaryChunk,
+        documentTitle: 'Salary bands',
+        rerankScore: 0.9,
+        matches: [],
+        excerpt: 'Engineers are paid on band E.',
+      },
+      {
+        rank: 2,
+        chunkId: leaveChunk,
+        documentTitle: 'Leave policy',
+        rerankScore: 0.8,
+        matches: [0],
+        excerpt: 'Parental leave…',
+      },
+    ];
+    await owner.db.execute(sql`
+      insert into eval_results (tenant_id, run_id, case_id, answer, answer_status, scores,
+                                retrieved, citations, judge, latency_ms, cost_usd)
+      values (${tenantId}, ${run.id}, ${rows[0]?.id ?? ''}, 'Engineers are on band E [1].',
+              'answered', '{"recallAt5":0.5,"recallAt10":0.5,"mrr":0.5,"ndcgAt10":0.5,"faithfulness":1,"citationPrecision":1,"correctness":0,"abstained":false,"leaked":null,"firstTokenMs":null,"reranked":true,"rerankFailed":false}'::jsonb,
+              ${JSON.stringify(retrieved)}::jsonb, '[]'::jsonb,
+              '{"correctness":"Says band E, which is not asked."}'::jsonb, 900, 0)`);
+    const results = async () =>
+      (
+        (await admin.agent.get(`/api/eval-runs/${run.id}/results`).expect(200)).body as {
+          items: EvalResult[];
+        }
+      ).items[0];
+
+    const outside = await results();
+    expect(outside).toMatchObject({
+      answer: null,
+      answerHidden: true,
+      judgeReason: null,
+      retrieved: [
+        { available: false, rank: 1, matches: [] },
+        { available: true, rank: 2, documentTitle: 'Leave policy' },
+      ],
+    });
+    expect(JSON.stringify(outside)).not.toMatch(/band E|Salary bands/);
+
+    // In the HR group, the same admin reads all of it.
+    await ownerAgent.put(`/api/groups/${hrGroupId}/members/${admin.userId}`).expect(200);
+    try {
+      expect(await results()).toMatchObject({
+        answer: 'Engineers are on band E [1].',
+        answerHidden: false,
+        judgeReason: 'Says band E, which is not asked.',
+        retrieved: [{ available: true, documentTitle: 'Salary bands' }, { available: true }],
+      });
+    } finally {
+      await ownerAgent.delete(`/api/groups/${hrGroupId}/members/${admin.userId}`).expect(200);
+    }
   });
 
   it('validates the config', async () => {

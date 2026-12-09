@@ -50,7 +50,7 @@ One PostgreSQL database holds documents, vectors, permissions and eval results, 
 | LLM observability | Langfuse (Langfuse Cloud in production, self-hosted locally) | Traces per question: retrieval, rerank, prompt, tokens, cost, latency |
 | Errors / metrics | Structured JSON logs with request IDs, Dokploy health checks and restart notifications | Enough for one server without another paid service; AI calls are traced in Langfuse |
 | Testing | Vitest, Playwright, plus the eval runner | Unit, end-to-end and quality regression in CI |
-| Infra | Docker Compose locally; production on one Hetzner server run by Dokploy (Postgres with pgvector, Redis, API, worker, web), with Traefik and Let's Encrypt; only the web app is public, the dashboard is reached over SSH; in the app, only issued or invited accounts can sign in | Cheap and simple for a demo-scale product; memory limits per service keep the app within about 2.5–3 GB |
+| Infra | Docker Compose locally; production on one Hetzner server run by Dokploy (Postgres with pgvector, Redis, API, worker, web), with Traefik and Let's Encrypt; only the web app is public, the dashboard is reached over SSH; an access-code gate in front of every route, with open sign-up behind it | Cheap and simple for a demo-scale product; memory limits per service keep the app within about 2.5–3 GB |
 | CI/CD | GitHub Actions | Lint, tests, e2e and the offline eval on every PR; on main, build images to GHCR and deploy through Dokploy's webhook, with migrations as a release step |
 
 ## System architecture

@@ -23,7 +23,7 @@ Full context: `docs/ARCHITECTURE.md` (architecture, data model, features, pages,
 - LLM providers: OpenAI, Google and xAI (Grok) through the AI SDK provider registry; model chosen per workspace. No Anthropic (no API key available)
 - Observability: Langfuse (LLM traces; Langfuse Cloud in production, Docker Compose locally) through OpenTelemetry; structured logs. No Sentry
 - Tests: Vitest (unit/integration), Playwright (e2e), evals
-- Infra: Docker Compose locally; production on one Hetzner server (8 GB RAM, 4 vCPU; this app should stay within about 2.5–3 GB) run by Dokploy, with Traefik and Let's Encrypt (only the web app is public; the Dokploy dashboard is reached through an SSH tunnel); demo users sign in with accounts you issue (open sign-up and social sign-in off in production); Cloudflare only for R2 file storage; images built by GitHub Actions and pushed to GHCR, deployed with Dokploy's webhook (PHASES 5.1 for sign-in, 5.12 for the deploy)
+- Infra: Docker Compose locally; production on one Hetzner server (8 GB RAM, 4 vCPU; this app should stay within about 2.5–3 GB) run by Dokploy, with Traefik and Let's Encrypt (only the web app is public; the Dokploy dashboard is reached through an SSH tunnel); an access-code gate in front of every route (codes managed from the command line, PHASES 5.1), open sign-up behind it; Cloudflare only for R2 file storage; images built by GitHub Actions and pushed to GHCR, deployed with Dokploy's webhook (PHASES 5.1 for the access gate, 5.12 for the deploy)
 
 Use current stable versions. Check official docs for APIs that change often (Next.js, Better Auth, AI SDK, Drizzle, pgvector) instead of relying on memory.
 

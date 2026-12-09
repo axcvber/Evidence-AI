@@ -15,7 +15,8 @@ export type ApiErrorBody = z.output<typeof apiErrorSchema>;
 
 /** Query for cursor-paginated lists. */
 export const cursorQuerySchema = z.object({
-  cursor: z.string().min(1).optional(),
+  // Base64url JSON of the last row's sort keys (a title included at most).
+  cursor: z.string().min(1).max(1000).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
 

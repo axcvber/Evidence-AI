@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../support/test.ts';
 import { SITE_ACCESS_CODE } from '../support/env.ts';
 
 // The site access gate (PHASES 5.1), from a browser that has never entered a code.

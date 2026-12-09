@@ -39,9 +39,17 @@ const SITE_ACCESS_SECRET = 'e2e-site-access-secret-at-least-32-characters';
 /** Where the setup project saves the browser state with the access cookie (site-access.setup.ts). */
 export const SITE_ACCESS_STATE = path.join(ROOT, 'apps/e2e/.auth/site-access.json');
 
-/** The web app's env for the build and the server: the API it proxies to and the gate. */
+/**
+ * The web app's env for the build and the server: the API it proxies to, the gate, and where
+ * browsers upload (the API's S3 endpoint, allowed by the Content-Security-Policy).
+ */
 export function webEnv(): Record<string, string> {
-  return { API_URL, SITE_ACCESS_ENABLED: 'true', SITE_ACCESS_SECRET };
+  return {
+    API_URL,
+    SITE_ACCESS_ENABLED: 'true',
+    SITE_ACCESS_SECRET,
+    UPLOAD_ORIGIN: new URL(required('S3_ENDPOINT')).origin,
+  };
 }
 
 /** The seeded dev accounts' password (DEV_SEED_PASSWORD overrides it, as for the seed). */

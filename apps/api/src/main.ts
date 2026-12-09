@@ -25,7 +25,7 @@ async function bootstrap(): Promise<void> {
     { bodyParser: false },
   );
   const docs = apiDocsEnabled(env);
-  configureApp(app, { docs });
+  configureApp(app, { docs, appOrigin: env.BETTER_AUTH_URL });
 
   await app.listen(env.PORT);
   if (docs)

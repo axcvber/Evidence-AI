@@ -7,6 +7,8 @@ export type ParseErrorCode =
   | 'PDF_UNREADABLE'
   | 'TOO_MANY_PAGES'
   | 'DOCX_UNREADABLE'
+  | 'DOCX_TOO_LARGE'
+  | 'PARSE_TOO_SLOW'
   | 'TOO_MUCH_TEXT';
 
 /**

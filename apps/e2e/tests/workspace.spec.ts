@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../support/test.ts';
 import { ownerWithWorkspace } from '../support/accounts.ts';
 
 test('groups: create one and add a member', async ({ page }) => {

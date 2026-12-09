@@ -13,6 +13,13 @@ export interface StoredFile {
   bytes: Uint8Array;
 }
 
+/** Decoded text, refused before parsing when it is already over the limit. */
+function boundedText(bytes: Uint8Array): string {
+  const text = decodeText(bytes);
+  if (text.length > MAX_EXTRACTED_CHARS) throw tooMuchText();
+  return text;
+}
+
 async function parseByType(type: UploadFileType, bytes: Uint8Array): Promise<ParsedDocument> {
   switch (type) {
     case 'pdf':
@@ -20,9 +27,9 @@ async function parseByType(type: UploadFileType, bytes: Uint8Array): Promise<Par
     case 'docx':
       return parseDocx(bytes);
     case 'md':
-      return parseMarkdown(decodeText(bytes));
+      return parseMarkdown(boundedText(bytes));
     case 'txt':
-      return parseText(decodeText(bytes));
+      return parseText(boundedText(bytes));
   }
 }
 

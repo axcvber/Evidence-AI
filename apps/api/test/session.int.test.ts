@@ -1,5 +1,6 @@
 import { sessionDataSchema } from '@evidence/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { GET_SESSION_PER_MINUTE } from '../src/auth/better-auth/rate-limit.js';
 import { createTestApp, TestApp } from './support/app.js';
 import {
   Agent,
@@ -7,6 +8,7 @@ import {
   expectNoWorkspaceAccess,
   expectSignedIn,
   inviteAndJoin,
+  randomClientIp,
   signUpVerified,
   uniqueEmail,
   uniqueSlug,
@@ -19,7 +21,7 @@ import { testApiEnv } from './support/env.js';
 let t: TestApp;
 
 beforeAll(async () => {
-  // Rate limits on, to prove get-session is exempt while the rest stays limited.
+  // Rate limits on, to check get-session's own per-IP limit and the stricter ones.
   t = await createTestApp({ env: testApiEnv({ AUTH_RATE_LIMIT_ENABLED: 'true' }) });
 });
 
@@ -92,10 +94,15 @@ describe('get-session and the API guard agree', () => {
 });
 
 describe('rate limiting', () => {
-  it('does not limit get-session (Next.js calls it for every visitor from one address)', async () => {
+  it('limits get-session per client IP, generously', async () => {
     const { agent } = await ownerOf('limit');
-    // Above Better Auth's default of 100 requests per minute for one client and path.
-    for (let i = 0; i < 120; i += 1) await agent.get('/api/auth/get-session').expect(200);
+    const ip = randomClientIp();
+    const getSession = (from: string) =>
+      agent.get('/api/auth/get-session').set('X-Forwarded-For', from);
+    for (let i = 0; i < GET_SESSION_PER_MINUTE; i += 1) await getSession(ip).expect(200);
+    await getSession(ip).expect(429);
+    // Another visitor (the web server forwards each visitor's address) has their own budget.
+    await getSession(randomClientIp()).expect(200);
   });
 
   it('still limits credential endpoints', async () => {

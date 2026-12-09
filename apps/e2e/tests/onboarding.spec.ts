@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../support/test.ts';
 import { ownerWithWorkspace, signUp, uniqueEmail } from '../support/accounts.ts';
 import { emailLink } from '../support/outbox.ts';
 

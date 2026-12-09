@@ -71,7 +71,7 @@ export async function createTestApp(
     bodyParser: false,
     logger: false,
   });
-  configureApp(app, { docs: options.docs ?? false });
+  configureApp(app, { docs: options.docs ?? false, appOrigin: env.BETTER_AUTH_URL });
   await app.listen(0);
   return { app, server: app.getHttpServer(), emails, env };
 }

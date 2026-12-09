@@ -5,7 +5,7 @@ import { parseMarkdown, plainHeading } from './markdown.js';
 import { parseFile } from './parse.js';
 import { ParseError } from './parse-error.js';
 import { MAX_EXTRACTED_CHARS, ParsedDocument } from './parsed-document.js';
-import { pdfLoadError } from './pdf.js';
+import { parsePdf, pdfLoadError } from './pdf.js';
 
 const PDF = 'application/pdf';
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -198,6 +198,22 @@ describe('plain text and shared rules', () => {
       parse('huge.txt', 'text/plain', utf8('a'.repeat(MAX_EXTRACTED_CHARS + 1))),
     );
     expect(error.code).toBe('TOO_MUCH_TEXT');
+    // Markdown too, checked before the Markdown parser builds a tree of it.
+    const markdown = await parseError(
+      parse('huge.md', 'text/markdown', utf8(`# Title\n\n${'a'.repeat(MAX_EXTRACTED_CHARS)}`)),
+    );
+    expect(markdown.code).toBe('TOO_MUCH_TEXT');
+  });
+
+  it('stops reading a PDF that takes longer than its time budget', async () => {
+    const bytes = await pdfWith([[{ text: 'Page one.' }], [{ text: 'Page two.' }]]);
+    // Each look at the clock moves it on by 40 s; the budget is 60 s.
+    let clock = 0;
+    const now = () => (clock += 40_000);
+    const error = await parseError(parsePdf(bytes, { now }));
+    expect(error.code).toBe('PARSE_TOO_SLOW');
+    // Within the budget the same file parses.
+    expect((await parsePdf(bytes)).text).toContain('Page two.');
   });
 });
 

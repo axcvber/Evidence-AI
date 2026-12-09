@@ -1,5 +1,8 @@
 import type { BetterAuthOptions } from 'better-auth';
 
+/** get-session calls allowed per client IP per minute. */
+export const GET_SESSION_PER_MINUTE = 120;
+
 /** Per client IP, stored in Redis so every API instance shares the counters. */
 export function rateLimitOptions(enabled: boolean): BetterAuthOptions['rateLimit'] {
   return {
@@ -17,10 +20,10 @@ export function rateLimitOptions(enabled: boolean): BetterAuthOptions['rateLimit
       '/change-password': { window: 60, max: 5 },
       '/change-email': { window: 60, max: 3 },
       '/delete-user': { window: 60, max: 3 },
-      // Read-only, and Next.js Server Components call it for every visitor from one server
-      // address, which would share a single bucket and fail with 429 under normal traffic.
-      // It guards nothing guessable (the session token is random), like the Nest routes.
-      '/get-session': false,
+      // Called on every page load and focus, so generous. The web server forwards the
+      // visitor's X-Forwarded-For on its own calls (getServerSession, serverApi), so each
+      // visitor has their own bucket rather than sharing the web server's address.
+      '/get-session': { window: 60, max: GET_SESSION_PER_MINUTE },
     },
   };
 }

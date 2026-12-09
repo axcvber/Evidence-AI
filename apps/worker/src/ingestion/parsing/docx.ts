@@ -1,6 +1,7 @@
 import mammoth from 'mammoth';
 import { ParseError } from './parse-error.js';
 import { ParsedDocument, TextBuilder } from './parsed-document.js';
+import { assertDocxWithinLimits } from './zip-limits.js';
 
 // mammoth turns Word styles into a small set of HTML tags; these end a block of text.
 const TAG = /<(\/?)([a-z0-9]+)[^>]*>/gi;
@@ -46,6 +47,7 @@ export function htmlToDocument(html: string): ParsedDocument {
 
 /** Word documents through mammoth: headings from Word's heading styles, no pages. */
 export async function parseDocx(bytes: Uint8Array): Promise<ParsedDocument> {
+  assertDocxWithinLimits(bytes);
   let html: string;
   try {
     html = (await mammoth.convertToHtml({ buffer: Buffer.from(bytes) })).value;

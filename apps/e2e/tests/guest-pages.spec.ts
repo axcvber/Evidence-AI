@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '../support/test.ts';
 import { signIn } from '../support/accounts.ts';
 import { SEED_PASSWORD } from '../support/env.ts';
 

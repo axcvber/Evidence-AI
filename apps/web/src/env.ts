@@ -11,12 +11,25 @@ const serverSchema = z
     // cookie's signature with it before rendering any page.
     SITE_ACCESS_ENABLED: z.stringbool().optional(),
     SITE_ACCESS_SECRET: z.string().min(32).optional(),
+    // Origin of the API's S3_ENDPOINT (MinIO locally, the R2 endpoint in production): browsers
+    // PUT uploads straight to it, so the Content-Security-Policy's connect-src allows it.
+    UPLOAD_ORIGIN: z
+      .url({ protocol: /^https?$/ })
+      .transform((url) => new URL(url).origin)
+      .optional(),
   })
   .transform(({ SITE_ACCESS_ENABLED, ...env }) => ({
     ...env,
     SITE_ACCESS_ENABLED: SITE_ACCESS_ENABLED ?? env.NODE_ENV === 'production',
   }))
   .superRefine((env, ctx) => {
+    if (env.NODE_ENV === 'production' && !env.UPLOAD_ORIGIN) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['UPLOAD_ORIGIN'],
+        message: 'Required in production (the origin uploads are sent to)',
+      });
+    }
     if (env.SITE_ACCESS_ENABLED && !env.SITE_ACCESS_SECRET) {
       ctx.addIssue({
         code: 'custom',

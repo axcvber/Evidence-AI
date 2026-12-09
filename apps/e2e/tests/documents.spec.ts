@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createDb } from '@evidence/db';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from '../support/test.ts';
 import { signIn } from '../support/accounts.ts';
 import { SEED_PASSWORD, testDatabaseOwnerUrl } from '../support/env.ts';
 

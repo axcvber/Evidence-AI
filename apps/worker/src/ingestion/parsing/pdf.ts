@@ -10,6 +10,27 @@ import {
 } from './parsed-document.js';
 
 export const MAX_PDF_PAGES = 2_000;
+/** Longest a PDF may take to read; pages are checked against it one by one. */
+export const PDF_PARSE_BUDGET_MS = 60_000;
+
+export interface PdfParseOptions {
+  budgetMs?: number;
+  /** The clock, replaced in tests. */
+  now?: () => number;
+}
+
+/** Throws once the time budget is spent; called between pages, which pdf.js reads one at a time. */
+function deadline({ budgetMs = PDF_PARSE_BUDGET_MS, now = Date.now }: PdfParseOptions) {
+  const end = now() + budgetMs;
+  return () => {
+    if (now() > end) {
+      throw new ParseError(
+        'PARSE_TOO_SLOW',
+        'This PDF takes too long to read. Try saving it again from its original app, or split it.',
+      );
+    }
+  };
+}
 /** Below this many characters per page on average, a PDF has no real text layer. */
 const MIN_CHARS_PER_PAGE = 20;
 /** A line this much larger than the body text may be a heading. */
@@ -96,10 +117,11 @@ function isHeading(line: Line, body: number): boolean {
   );
 }
 
-async function hasImages(pdf: PdfDocument): Promise<boolean> {
+async function hasImages(checkTime: () => void, pdf: PdfDocument): Promise<boolean> {
   const { OPS } = await getResolvedPDFJS();
   const imageOps = new Set<number>([OPS.paintImageXObject, OPS.paintInlineImageXObject]);
   for (let number = 1; number <= pdf.numPages; number++) {
+    checkTime();
     const page = await pdf.getPage(number);
     const operators = await page.getOperatorList();
     if (operators.fnArray.some((op) => imageOps.has(op))) return true;
@@ -112,7 +134,11 @@ async function hasImages(pdf: PdfDocument): Promise<boolean> {
  * range recorded. PDFs carry no heading markup, so a short line set clearly larger than the
  * body text counts as a heading; the larger the size, the higher the level.
  */
-export async function parsePdf(bytes: Uint8Array): Promise<ParsedDocument> {
+export async function parsePdf(
+  bytes: Uint8Array,
+  options: PdfParseOptions = {},
+): Promise<ParsedDocument> {
+  const checkTime = deadline(options);
   let pdf: PdfDocument;
   try {
     // pdf.js may take over the buffer, so it gets a copy.
@@ -131,6 +157,7 @@ export async function parsePdf(bytes: Uint8Array): Promise<ParsedDocument> {
     const pages: Line[][] = [];
     let total = 0;
     for (let number = 1; number <= pdf.numPages; number++) {
+      checkTime();
       const page = await pdf.getPage(number);
       const content = await page.getTextContent();
       const lines = pageLines(content.items as TextItemLike[]);
@@ -139,7 +166,11 @@ export async function parsePdf(bytes: Uint8Array): Promise<ParsedDocument> {
       pages.push(lines);
     }
 
-    if (pdf.numPages > 0 && total / pdf.numPages < MIN_CHARS_PER_PAGE && (await hasImages(pdf))) {
+    if (
+      pdf.numPages > 0 &&
+      total / pdf.numPages < MIN_CHARS_PER_PAGE &&
+      (await hasImages(checkTime, pdf))
+    ) {
       throw new ParseError(
         'SCANNED_PDF',
         "This PDF has no text layer (it looks scanned). Scanned documents aren't supported yet.",

@@ -11,6 +11,7 @@ beforeAll(async () => {
   vi.stubEnv('API_URL', 'http://localhost:4000');
   vi.stubEnv('SITE_ACCESS_ENABLED', 'true');
   vi.stubEnv('SITE_ACCESS_SECRET', SECRET);
+  vi.stubEnv('UPLOAD_ORIGIN', 'https://uploads.example.com/bucket');
   ({ proxy } = await import('./proxy'));
 });
 
@@ -57,5 +58,17 @@ describe('proxy', () => {
     expect(
       location(await visit('/w/acme', { ...access, 'evidence.session_token': 'x' })),
     ).toBeNull();
+  });
+
+  it('gives every page a Content-Security-Policy with a fresh nonce', async () => {
+    const access = { [SITE_ACCESS_COOKIE]: await signSiteAccess(CODE_ID, SECRET) };
+    const csp = async () => (await visit('/login', access)).headers.get('content-security-policy');
+    const first = await csp();
+    const second = await csp();
+    expect(first).toMatch(/script-src 'self' 'nonce-[A-Za-z0-9+/=]{24}' 'strict-dynamic'/);
+    expect(first).toContain("connect-src 'self' https://uploads.example.com;");
+    expect(first).toContain("frame-ancestors 'none'");
+    expect(/script-src ([^;]*)/.exec(first ?? '')?.[1]).not.toMatch(/unsafe-inline|unsafe-eval/);
+    expect(second).not.toBe(first);
   });
 });

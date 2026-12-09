@@ -5,14 +5,15 @@ import { can, ROUTES } from '@evidence/shared';
 import {
   FileText,
   FlaskConical,
+  Gauge,
   History,
   MessageSquare,
   Search,
   Settings,
   ShieldCheck,
+  type LucideIcon,
   Users,
   UsersRound,
-  type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -64,6 +65,12 @@ const sections: { label: string; items: NavItem[] }[] = [
       { label: 'Members', href: (w) => w.SETTINGS.MEMBERS, icon: Users },
       { label: 'Groups', href: (w) => w.SETTINGS.GROUPS, icon: UsersRound },
       { label: 'Access', href: (w) => w.SETTINGS.ACCESS, icon: ShieldCheck },
+      {
+        label: 'Usage',
+        href: (w) => w.SETTINGS.USAGE,
+        icon: Gauge,
+        capability: 'usage.view',
+      },
     ],
   },
 ];

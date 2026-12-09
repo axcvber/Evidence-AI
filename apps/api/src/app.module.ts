@@ -36,6 +36,7 @@ import { HealthModule } from './health/health.module.js';
 import { QueueModule } from './queue/queue.module.js';
 import { RateLimitModule } from './rate-limit/rate-limit.module.js';
 import { UsageLimitsModule } from './usage/usage-limits.module.js';
+import { UsageModule } from './usage/usage.module.js';
 import type { RateLimitOptions } from './rate-limit/rate-limit.service.js';
 import { RedisModule } from './redis/redis.module.js';
 import { SearchModule } from './search/search.module.js';
@@ -154,6 +155,7 @@ export class AppModule {
         GroupsModule,
         DocumentsModule,
         AuditModule,
+        UsageModule,
         EvalsModule,
         SearchModule.forRoot({
           env,

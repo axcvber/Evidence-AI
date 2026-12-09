@@ -41,6 +41,7 @@ export const ROUTES = {
         MEMBERS: `${root}/settings/members`,
         GROUPS: `${root}/settings/groups`,
         ACCESS: `${root}/settings/access`,
+        USAGE: `${root}/settings/usage`,
       },
     };
   },

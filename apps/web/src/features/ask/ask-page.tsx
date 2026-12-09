@@ -27,6 +27,7 @@ import { useConversation } from './queries';
 import { SourcePanel } from './source-panel';
 import { SourcesList } from './sources-list';
 import { useStickToBottom } from './use-stick-to-bottom';
+import { UsageBanner } from '@/features/usage/usage-notice';
 import { useAskChat } from './use-ask-chat';
 
 const stageLabels: Record<ChatStage, string> = {
@@ -218,6 +219,7 @@ function ChatView({
         {busy && last?.role === 'user' && <StageIndicator stage={chat.stage ?? 'searching'} />}
         {chat.error && <ApiErrorAlert error={chat.error} capability="ask" />}
       </div>
+      <UsageBanner />
       <Composer
         busy={busy}
         onSend={(text) => {
@@ -410,6 +412,9 @@ function Composer({
         {tooLong
           ? `Questions can be up to ${String(MAX_CHAT_MESSAGE_LENGTH)} characters (${String(text.length)} now).`
           : 'Enter to send, Shift+Enter for a new line.'}
+      </p>
+      <p className="text-xs text-muted-foreground">
+        Questions the documents can&apos;t answer are shown to workspace admins, without your name.
       </p>
     </form>
   );

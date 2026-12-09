@@ -8,6 +8,7 @@ import { DefaultChatTransport } from 'ai';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError } from '@/lib/api/api-error';
 import { type AskUIMessage, textOf } from './chat-message';
+import { useUsageKey } from '@/features/usage/queries';
 import { useConversationKeys } from './queries';
 
 /** Refusals before the stream starts (400, 402, 404, 503) are JSON: make them ApiErrors. */
@@ -32,6 +33,7 @@ export function useAskChat(input: {
   const [stage, setStage] = useState<ChatStage | null>(null);
   const queryClient = useQueryClient();
   const keys = useConversationKeys();
+  const usageKey = useUsageKey();
 
   const transport = useMemo(
     () =>
@@ -65,8 +67,13 @@ export function useAskChat(input: {
     onFinish: () => {
       setStage(null);
       void queryClient.invalidateQueries({ queryKey: keys.all });
+      // The answer spent: the usage warning may have changed.
+      void queryClient.invalidateQueries({ queryKey: usageKey });
     },
-    onError: () => setStage(null),
+    onError: () => {
+      setStage(null);
+      void queryClient.invalidateQueries({ queryKey: usageKey });
+    },
   });
 
   // The start metadata carries the conversation id of a new chat.

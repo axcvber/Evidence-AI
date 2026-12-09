@@ -1,0 +1,6 @@
+import { UsagePage } from '@/features/usage/usage-page';
+
+export const metadata = { title: 'Usage' };
+export default function Page() {
+  return <UsagePage />;
+}

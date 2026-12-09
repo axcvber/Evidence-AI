@@ -619,6 +619,39 @@ describe('answers shared for evals never show a restricted passage to an admin',
   });
 });
 
+describe("the usage page never shows another workspace's questions or spend", () => {
+  // The other workspace's owner asks something its documents can't answer and spends: the
+  // only read path over other members' messages (migration 0018) must stay in its tenant.
+  it('to any admin of this workspace; its own owner sees them (positive control)', async () => {
+    const otherTenant = caseNamed('otherTenant');
+    const otherOwnerId = (await expectSignedIn(otherOwner)).user.id;
+    const conversationId = randomUUID();
+    await owner.db.execute(sql`
+      insert into conversations (id, tenant_id, user_id, title)
+      values (${conversationId}, ${otherTenantId}, ${otherOwnerId}, 'Deals')`);
+    await owner.db.execute(sql`
+      insert into messages (tenant_id, conversation_id, user_id, role, content, status,
+                            search_query)
+      values (${otherTenantId}, ${conversationId}, ${otherOwnerId}, 'assistant', 'Not found.',
+              'not_found', ${`${otherTenant.canary} pricing`})`);
+    await owner.db.execute(sql`
+      insert into usage_events (tenant_id, user_id, operation, provider, model, cost_usd,
+                                latency_ms)
+      values (${otherTenantId}, ${otherOwnerId}, 'chat.answer', 'openai', 'gpt-test', 9.87, 1)`);
+
+    for (const persona of ['owner', 'admin'] as const) {
+      const res = await personas[persona].agent.get('/api/usage').expect(200);
+      const text = JSON.stringify(res.body);
+      expectNoCanary(text, [otherTenant], `usage seen by ${persona}`);
+      expect(text).not.toContain(otherOwnerId);
+      expect((res.body as { spend: { costUsd: number } }).spend.costUsd).not.toBeGreaterThan(9);
+    }
+    expect(JSON.stringify((await otherOwner.get('/api/usage').expect(200)).body)).toContain(
+      otherTenant.canary,
+    );
+  });
+});
+
 describe('access that changes is applied on the next request', () => {
   it('leaving a group stops retrieval mid-conversation, and hides the old source', async () => {
     const salary = caseNamed('salary');

@@ -13,7 +13,6 @@ const validInput: Record<
 > = {
   inviteMember: { body: { email: 'new.person@example.test' } },
   createGroup: { body: { name: 'HR' } },
-  usage: {},
   deleteWorkspace: {},
 };
 
@@ -78,7 +77,7 @@ describe('dev mocks enforce the capability matrix', () => {
   });
 
   it('requires a session', async () => {
-    await request(t.server).get('/api/dev-mocks/usage').expect(401);
+    await request(t.server).delete('/api/dev-mocks/workspace').expect(401);
   });
 });
 
@@ -88,7 +87,7 @@ describe('dev mocks outside development', () => {
     try {
       const owner = await signUpVerified(off.server, off.emails, uniqueEmail('off'));
       await createWorkspace(owner, 'No mocks', uniqueSlug('nomocks'));
-      await owner.get('/api/dev-mocks/usage').expect(404);
+      await owner.delete('/api/dev-mocks/workspace').expect(404);
     } finally {
       await off.app.close();
     }

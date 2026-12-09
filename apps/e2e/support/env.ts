@@ -32,6 +32,18 @@ function required(name: string): string {
   return value;
 }
 
+/** The site access gate is on in e2e, as in production; the dev seed adds this code. */
+export const SITE_ACCESS_CODE = 'dev-access-code';
+const SITE_ACCESS_SECRET = 'e2e-site-access-secret-at-least-32-characters';
+
+/** Where the setup project saves the browser state with the access cookie (site-access.setup.ts). */
+export const SITE_ACCESS_STATE = path.join(ROOT, 'apps/e2e/.auth/site-access.json');
+
+/** The web app's env for the build and the server: the API it proxies to and the gate. */
+export function webEnv(): Record<string, string> {
+  return { API_URL, SITE_ACCESS_ENABLED: 'true', SITE_ACCESS_SECRET };
+}
+
 /** The seeded dev accounts' password (DEV_SEED_PASSWORD overrides it, as for the seed). */
 export const SEED_PASSWORD = setting('DEV_SEED_PASSWORD') ?? 'evidence-dev-password';
 
@@ -66,6 +78,8 @@ export function apiEnv(): Record<string, string> {
     // No traces from test runs in the local Langfuse.
     LANGFUSE_ENABLED: 'false',
     API_DOCS_ENABLED: 'false',
+    SITE_ACCESS_ENABLED: 'true',
+    SITE_ACCESS_SECRET,
   };
 }
 

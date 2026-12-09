@@ -42,6 +42,12 @@ export const apiEnvSchema = serverEnvSchema
     // Public origin the browser uses. The web app proxies /api/* to this API, so it is the web origin.
     BETTER_AUTH_URL: httpUrl,
 
+    // The site access gate in front of every page and API route (PHASES 5.1): on in
+    // production unless set to false, off elsewhere unless true. The secret signs the gate's
+    // cookie; the web app needs the same one.
+    SITE_ACCESS_ENABLED: z.stringbool().optional(),
+    SITE_ACCESS_SECRET: z.string().min(32).optional(),
+
     // BullMQ queues live in Redis under this prefix; the worker must use the same one.
     QUEUE_PREFIX: z.string().min(1).default('evidence:queue'),
     // Sessions and auth rate limits live in Redis under this prefix.
@@ -154,6 +160,13 @@ export const apiEnvSchema = serverEnvSchema
         message: 'Dev mocks cannot run in production',
       });
     }
+    if (siteAccessEnabled(env) && !env.SITE_ACCESS_SECRET) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SITE_ACCESS_SECRET'],
+        message: 'Required when the site access gate is on (SITE_ACCESS_ENABLED)',
+      });
+    }
     for (const name of ['AUTH_RATE_LIMIT_ENABLED', 'RATE_LIMIT_ENABLED'] as const) {
       if (env.NODE_ENV === 'production' && env[name] === false) {
         ctx.addIssue({ code: 'custom', path: [name], message: 'Cannot be disabled in production' });
@@ -175,6 +188,10 @@ export function authRateLimitEnabled(
   env: Pick<ApiEnv, 'NODE_ENV' | 'AUTH_RATE_LIMIT_ENABLED'>,
 ): boolean {
   return env.AUTH_RATE_LIMIT_ENABLED ?? env.NODE_ENV !== 'test';
+}
+
+export function siteAccessEnabled(env: Pick<ApiEnv, 'NODE_ENV' | 'SITE_ACCESS_ENABLED'>): boolean {
+  return env.SITE_ACCESS_ENABLED ?? env.NODE_ENV === 'production';
 }
 
 export function rateLimitEnabled(env: Pick<ApiEnv, 'NODE_ENV' | 'RATE_LIMIT_ENABLED'>): boolean {

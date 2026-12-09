@@ -1,7 +1,8 @@
 import 'server-only';
 
-import { SessionData, sessionDataSchema } from '@evidence/shared';
+import { ROUTES, SessionData, sessionDataSchema } from '@evidence/shared';
 import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
 import { cache } from 'react';
 import { getServerEnv } from '@/env';
 import { apiUnavailable } from '@/lib/api/api-unavailable';
@@ -22,6 +23,9 @@ export const getServerSession = cache(async (): Promise<SessionData | null> => {
       // fetch itself failed: the API isn't running or is restarting.
       throw apiUnavailable(apiUrl, cause);
     });
+  // get-session is open to anyone, so a 403 is the site access gate: the visitor's code was
+  // revoked or expired after the proxy let the page through.
+  if (error?.status === 403) redirect(ROUTES.SITE_ACCESS);
   if (error) throw new Error(`Could not load the session: ${error.status} ${error.message ?? ''}`);
   // get-session answers null when signed out, although the client's type doesn't say so.
   return sessionDataSchema.nullable().parse(data);

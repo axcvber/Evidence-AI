@@ -1,6 +1,7 @@
 import { createDb } from '@evidence/db';
 import { MIN_PASSWORD_LENGTH, ROUTES, type WorkspaceRole } from '@evidence/shared';
 import { loadApiEnv } from '../env.js';
+import { ensureAccessCode } from '../site-access/access-codes.js';
 import { createRedisClient } from '../redis/redis.module.js';
 import { createSeedAuth, ensureMember, ensureUser, ensureWorkspace } from './seed-accounts.js';
 
@@ -8,6 +9,8 @@ import { createSeedAuth, ensureMember, ensureUser, ensureWorkspace } from './see
 // restore anything you changed (see seed-accounts.ts).
 
 const PASSWORD = process.env.DEV_SEED_PASSWORD ?? 'evidence-dev-password';
+/** The site access gate's code for local use (and e2e), renewed on every run. */
+const DEV_ACCESS_CODE = 'dev-access-code';
 
 const people = {
   owner: { email: 'owner@acme.test', name: 'Olivia Owner' },
@@ -73,6 +76,9 @@ async function main(): Promise<void> {
       }
     }
 
+    await ensureAccessCode(db, { label: 'dev', code: DEV_ACCESS_CODE, days: 365 });
+
+    console.log(`\nSite access code (when SITE_ACCESS_ENABLED): ${DEV_ACCESS_CODE}`);
     console.log(
       `\nDev seed ready. Sign in at ${env.BETTER_AUTH_URL}${ROUTES.LOGIN} with password:`,
       PASSWORD,

@@ -14,7 +14,8 @@
     "seed:dev": "nest build && node --env-file-if-exists=.env dist/scripts/seed-dev.js",
     "seed:demo": "nest build && node --env-file-if-exists=.env dist/scripts/seed-demo.js",
     "eval": "nest build && node --env-file-if-exists=.env dist/scripts/eval.js",
-    "reembed": "nest build && node --env-file-if-exists=.env dist/scripts/reembed.js"
+    "reembed": "nest build && node --env-file-if-exists=.env dist/scripts/reembed.js",
+    "site-access": "nest build && node --env-file-if-exists=.env dist/scripts/access.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1175.0",

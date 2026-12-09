@@ -6,6 +6,7 @@
  */
 export const ROUTES = {
   HOME: '/',
+  SITE_ACCESS: '/access',
   LOGIN: '/login',
   SIGNUP: '/signup',
   FORGOT_PASSWORD: '/forgot-password',

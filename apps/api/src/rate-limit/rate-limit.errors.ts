@@ -2,11 +2,16 @@ import type { RateLimitAction } from '@evidence/shared';
 import { HttpStatus } from '@nestjs/common';
 import { DomainError } from '../common/domain-error.js';
 
-export type RateLimitScope = 'user' | 'workspace';
+/** Per member, per workspace, or per client IP (requests made before anyone signs in). */
+export type RateLimitScope = 'user' | 'workspace' | 'ip';
 
-const doing: Record<RateLimitAction, string> = {
+/** The env-configured actions, plus per-IP ones with fixed limits (`IP_RATE_LIMITS`). */
+export type LimitedAction = RateLimitAction | 'site-access';
+
+const doing: Record<LimitedAction, string> = {
   chat: 'asking questions',
   search: 'searching',
+  'site-access': 'trying access codes',
 };
 
 /** "20 seconds", "3 minutes", "about 5 hours". */
@@ -17,7 +22,7 @@ export function waitText(seconds: number): string {
   return `about ${String(Math.ceil(minutes / 60))} hours`;
 }
 
-/** Too many requests in a window, from this member or from the whole workspace. */
+/** Too many requests in a window, from this member, the whole workspace or one IP. */
 export class RateLimitedError extends DomainError {
   override readonly name = 'RateLimitedError';
   readonly status = HttpStatus.TOO_MANY_REQUESTS;
@@ -25,11 +30,11 @@ export class RateLimitedError extends DomainError {
   override readonly details: { scope: RateLimitScope; retryAfterSeconds: number };
   override readonly headers: Record<string, string>;
 
-  constructor(action: RateLimitAction, scope: RateLimitScope, retryAfterSeconds: number) {
+  constructor(action: LimitedAction, scope: RateLimitScope, retryAfterSeconds: number) {
     super(
-      scope === 'user'
-        ? `You're ${doing[action]} too quickly. Try again in ${waitText(retryAfterSeconds)}.`
-        : `This workspace is making too many requests right now. Try again in ${waitText(retryAfterSeconds)}.`,
+      scope === 'workspace'
+        ? `This workspace is making too many requests right now. Try again in ${waitText(retryAfterSeconds)}.`
+        : `You're ${doing[action]} too quickly. Try again in ${waitText(retryAfterSeconds)}.`,
     );
     this.details = { scope, retryAfterSeconds };
     this.headers = { 'Retry-After': String(retryAfterSeconds) };

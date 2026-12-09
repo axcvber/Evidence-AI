@@ -1,5 +1,14 @@
 import { defineConfig, devices } from '@playwright/test';
-import { API_DIR, API_URL, apiEnv, WEB_DIR, WEB_PORT, WEB_URL } from './support/env.ts';
+import {
+  API_DIR,
+  API_URL,
+  apiEnv,
+  SITE_ACCESS_STATE,
+  WEB_DIR,
+  WEB_PORT,
+  WEB_URL,
+  webEnv,
+} from './support/env.ts';
 
 // Run through `pnpm e2e`, which builds and seeds first (prepare.ts).
 export default defineConfig({
@@ -15,7 +24,15 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    // Enters the access code once; every other test starts past the site access gate.
+    { name: 'site-access', testMatch: /site-access\.setup\.ts/ },
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'], storageState: SITE_ACCESS_STATE },
+      dependencies: ['site-access'],
+    },
+  ],
   webServer: [
     {
       command: 'node --env-file-if-exists=.env dist/main.js',
@@ -30,8 +47,9 @@ export default defineConfig({
     {
       command: `pnpm exec next start -p ${WEB_PORT}`,
       cwd: WEB_DIR,
-      env: { API_URL },
-      url: `${WEB_URL}/login`,
+      env: webEnv(),
+      // The access page: every other page redirects there without the gate's cookie.
+      url: `${WEB_URL}/access`,
       timeout: 60_000,
       reuseExistingServer: false,
     },

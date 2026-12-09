@@ -1,14 +1,37 @@
 import { parseEnv } from '@evidence/shared';
 import { z } from 'zod';
 
-const serverSchema = z.object({
-  // Where Next forwards /api/* (server-side only; the browser always calls same-origin /api).
-  API_URL: z.url({ protocol: /^https?$/ }),
-});
+const serverSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    // Where Next forwards /api/* (server-side only; the browser always calls same-origin /api).
+    API_URL: z.url({ protocol: /^https?$/ }),
+    // The site access gate (PHASES 5.1): on in production unless set to false, off elsewhere
+    // unless true. The secret must be the API's SITE_ACCESS_SECRET: the proxy checks the
+    // cookie's signature with it before rendering any page.
+    SITE_ACCESS_ENABLED: z.stringbool().optional(),
+    SITE_ACCESS_SECRET: z.string().min(32).optional(),
+  })
+  .transform(({ SITE_ACCESS_ENABLED, ...env }) => ({
+    ...env,
+    SITE_ACCESS_ENABLED: SITE_ACCESS_ENABLED ?? env.NODE_ENV === 'production',
+  }))
+  .superRefine((env, ctx) => {
+    if (env.SITE_ACCESS_ENABLED && !env.SITE_ACCESS_SECRET) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['SITE_ACCESS_SECRET'],
+        message: 'Required when the site access gate is on (SITE_ACCESS_ENABLED)',
+      });
+    }
+  });
 
 export type WebServerEnv = z.output<typeof serverSchema>;
 
+let cached: WebServerEnv | undefined;
+
 /** Server-only variables. Never import the result into client components. */
 export function getServerEnv(): WebServerEnv {
-  return parseEnv(serverSchema, process.env);
+  cached ??= parseEnv(serverSchema, process.env);
+  return cached;
 }

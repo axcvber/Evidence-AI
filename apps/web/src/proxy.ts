@@ -1,23 +1,47 @@
-import { ROUTES } from '@evidence/shared';
+import { ROUTES, SITE_ACCESS_COOKIE, verifySiteAccess, withQuery } from '@evidence/shared';
 import { NextResponse, type NextRequest } from 'next/server';
+import { getServerEnv } from './env';
 
 // Better Auth's session cookie (`__Secure-` prefixed when cookies are secure, in production).
 const SESSION_COOKIES = ['evidence.session_token', '__Secure-evidence.session_token'];
 
+// Pages that need a signed-in user, with everything under them.
+const SIGNED_IN_ROOTS = ['/w', ROUTES.ONBOARDING, ROUTES.ACCOUNT.ROOT, ROUTES.INVITATIONS];
+
+const needsSession = (path: string) =>
+  SIGNED_IN_ROOTS.some((root) => path === root || path.startsWith(`${root}/`));
+
 /**
- * Optimistic redirect only: visitors without a session cookie go to sign-in before any page
- * renders. It never authorizes anything; the API checks the session on every request.
+ * Optimistic redirects only, before any page renders:
+ * - the site access gate: without a correctly signed access cookie, every page goes to the
+ *   access page (the API checks the cookie's code is still active on every request);
+ * - pages that need a session go to sign-in without a session cookie.
+ * Neither authorizes anything; the API checks the session on every request.
  */
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+  const here = `${pathname}${search}`;
+  const env = getServerEnv();
+
+  if (env.SITE_ACCESS_ENABLED && pathname !== ROUTES.SITE_ACCESS) {
+    const cookie = request.cookies.get(SITE_ACCESS_COOKIE)?.value;
+    if (!(await verifySiteAccess(cookie, env.SITE_ACCESS_SECRET ?? ''))) {
+      const next = pathname === ROUTES.HOME ? {} : { next: here };
+      return NextResponse.redirect(new URL(withQuery(ROUTES.SITE_ACCESS, next), request.url));
+    }
+  }
+
+  if (!needsSession(pathname)) return NextResponse.next();
   const hasSession = SESSION_COOKIES.some((name) => request.cookies.has(name));
   if (hasSession) return NextResponse.next();
 
   const login = new URL(ROUTES.LOGIN, request.url);
-  login.searchParams.set('next', `${request.nextUrl.pathname}${request.nextUrl.search}`);
+  login.searchParams.set('next', here);
   return NextResponse.redirect(login);
 }
 
-// Literal strings: Next.js reads the matcher at build time. Keep in sync with `ROUTES`.
+// Literal strings: Next.js reads the matcher at build time. Every page; not Next's own files,
+// files with an extension (icons, robots.txt) or /api/*, which the API gates itself.
 export const config = {
-  matcher: ['/w/:path*', '/onboarding', '/account/:path*', '/invitations'],
+  matcher: ['/((?!api/|_next/|.*\\..*).*)'],
 };

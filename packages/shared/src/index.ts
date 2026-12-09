@@ -12,4 +12,5 @@ export * from './rate-limits.js';
 export * from './roles.js';
 export * from './routes.js';
 export * from './session.js';
+export * from './site-access.js';
 export * from './tenancy.js';

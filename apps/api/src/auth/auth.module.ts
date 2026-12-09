@@ -14,10 +14,10 @@ import { REDIS } from '../redis/redis.module.js';
 import { AuthOptions, createAuth } from './better-auth/auth.js';
 import { AuthGuard } from './guards/auth.guard.js';
 import { AuthProvidersController } from './controllers/auth-providers.controller.js';
-import { AUTH, SOCIAL_PROVIDERS } from './auth.constants.js';
+import { AUTH, AUTH_DB, SOCIAL_PROVIDERS } from './auth.constants.js';
 import { RolesGuard } from './guards/roles.guard.js';
 
-export { AUTH };
+export { AUTH, AUTH_DB };
 
 const AUTH_DATABASE_POOL = Symbol('AUTH_DATABASE_POOL');
 
@@ -53,6 +53,9 @@ export class AuthModule {
           useValue: Object.keys(authOptions.socialProviders),
         },
         { provide: AUTH_DATABASE_POOL, useValue: pool },
+        // The auth role's connection, for the few other readers of auth-only tables (the site
+        // access gate's codes).
+        { provide: AUTH_DB, useValue: db },
         AuthDatabaseShutdown,
         {
           provide: AUTH,
@@ -64,7 +67,7 @@ export class AuthModule {
         { provide: APP_GUARD, useClass: AuthGuard }, // 1st: who are you?
         { provide: APP_GUARD, useClass: RolesGuard }, // 2nd: may you do this?
       ],
-      exports: [AUTH],
+      exports: [AUTH, AUTH_DB],
     };
   }
 }

@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import type { ActionLimits, RateLimitAction } from '@evidence/shared';
+import type { ActionLimits, RateLimitAction, RateWindow } from '@evidence/shared';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import { REDIS } from '../redis/redis.module.js';
 import {
+  LimitedAction,
   RateLimitedError,
   RateLimitScope,
   RateLimitUnavailableError,
@@ -47,6 +48,14 @@ end
 return {-1, 0}
 `;
 
+/**
+ * Per-IP limits on requests made before anyone signs in. Fixed, not env settings: they only
+ * slow down guessing (an access code has 80 bits).
+ */
+export const IP_RATE_LIMITS: Record<Exclude<LimitedAction, RateLimitAction>, RateWindow[]> = {
+  'site-access': [{ max: 10, windowSeconds: 15 * 60 }],
+};
+
 interface Window {
   key: string;
   scope: RateLimitScope;
@@ -54,7 +63,10 @@ interface Window {
   windowMs: number;
 }
 
-/** Per-member and per-workspace limits on requests that cost AI money (Redis, all instances). */
+/**
+ * Per-member and per-workspace limits on requests that cost AI money, and per-IP limits on
+ * public endpoints (Redis, all instances).
+ */
 @Injectable()
 export class RateLimitService {
   private readonly logger = new Logger(RateLimitService.name);
@@ -66,8 +78,25 @@ export class RateLimitService {
 
   /** Counts one request, or throws RateLimitedError (429) without counting it. */
   async consume(action: RateLimitAction, tenantId: string, userId: string): Promise<void> {
+    await this.check(action, this.windowsOf(action, tenantId, userId));
+  }
+
+  /** Counts one request from `ip`, or throws RateLimitedError (429) without counting it. */
+  async consumeForIp(action: keyof typeof IP_RATE_LIMITS, ip: string): Promise<void> {
+    const base = `${this.options.keyPrefix}ratelimit:${action}:ip:${ip}`;
+    await this.check(
+      action,
+      IP_RATE_LIMITS[action].map((w) => ({
+        key: `${base}:${String(w.windowSeconds)}`,
+        scope: 'ip' as const,
+        max: w.max,
+        windowMs: w.windowSeconds * 1000,
+      })),
+    );
+  }
+
+  private async check(action: LimitedAction, windows: Window[]): Promise<void> {
     if (!this.options.enabled) return;
-    const windows = this.windowsOf(action, tenantId, userId);
     let result: [number, number];
     try {
       result = (await this.redis.eval(
@@ -94,7 +123,7 @@ export class RateLimitService {
   private windowsOf(action: RateLimitAction, tenantId: string, userId: string): Window[] {
     const limits = this.options.limits[action];
     const base = `${this.options.keyPrefix}ratelimit:${action}`;
-    const of = (scope: RateLimitScope, owner: string) =>
+    const of = (scope: keyof ActionLimits, owner: string) =>
       limits[scope].map((w) => ({
         key: `${base}:${scope}:${owner}:${String(w.windowSeconds)}`,
         scope,

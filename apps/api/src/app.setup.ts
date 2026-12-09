@@ -5,6 +5,8 @@ import { AUTH, AUTH_BASE_PATH } from './auth/auth.constants.js';
 import type { Auth } from './auth/better-auth/auth.js';
 import { requestIdMiddleware } from './common/request-id.js';
 import { setupApiDocs } from './docs/api-docs.js';
+import { siteAccessMiddleware } from './site-access/site-access.middleware.js';
+import { SiteAccessService } from './site-access/site-access.service.js';
 
 export const API_PREFIX = 'api';
 export const KEEP_ALIVE_TIMEOUT_MS = 65_000;
@@ -27,6 +29,9 @@ export function configureApp(app: NestExpressApplication, options: ConfigureAppO
   const auth = app.get<Auth>(AUTH);
   // First, so Better Auth's routes get request IDs too.
   app.use(requestIdMiddleware);
+  // Then the site access gate, before Better Auth and every route (it lets health checks and
+  // POST /api/site-access through).
+  app.use(siteAccessMiddleware(app.get(SiteAccessService)));
   (app.getHttpAdapter().getInstance() as RawRouter).all(
     `${AUTH_BASE_PATH}/*splat`,
     toNodeHandler(auth),

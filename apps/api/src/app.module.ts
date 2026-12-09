@@ -25,6 +25,7 @@ import {
   authRateLimitEnabled,
   rateLimitEnabled,
   rateLimitsFromEnv,
+  siteAccessEnabled,
   devMocksEnabled,
   emailTransport,
   socialProviderCredentials,
@@ -38,6 +39,8 @@ import { UsageLimitsModule } from './usage/usage-limits.module.js';
 import type { RateLimitOptions } from './rate-limit/rate-limit.service.js';
 import { RedisModule } from './redis/redis.module.js';
 import { SearchModule } from './search/search.module.js';
+import { SiteAccessModule } from './site-access/site-access.module.js';
+import { SITE_ACCESS_CACHE_MS, type SiteAccessOptions } from './site-access/site-access.service.js';
 import { StorageModule } from './storage/storage.module.js';
 import { TenancyModule } from './tenancy/tenancy.module.js';
 import { WorkspaceSettingsModule } from './workspace-settings/workspace-settings.module.js';
@@ -63,6 +66,8 @@ export interface AppModuleOptions {
     enabled: boolean;
     limits?: Partial<RateLimitOptions['limits']>;
   };
+  /** Turns the site access gate on in its own tests (off in every other test). */
+  siteAccess?: Partial<Pick<SiteAccessOptions, 'enabled' | 'secret' | 'cacheMs'>>;
   /** Langfuse tracing from main.ts, flushed when the app shuts down. */
   tracing?: Tracing | null;
 }
@@ -88,8 +93,13 @@ export class AppModule {
     rateLimits,
     usageLimits,
     embeddingCache,
+    siteAccess,
     tracing,
   }: AppModuleOptions): DynamicModule {
+    const clientIp = {
+      header: env.CLIENT_IP_HEADER ?? 'x-forwarded-for',
+      trustedProxies: env.TRUSTED_PROXIES,
+    };
     return {
       module: AppModule,
       providers: tracing
@@ -128,11 +138,15 @@ export class AppModule {
           redisKeyPrefix: env.AUTH_REDIS_KEY_PREFIX,
           rateLimit: authRateLimitEnabled(env),
           openApiReference: apiDocsEnabled(env),
-          clientIp: {
-            header: env.CLIENT_IP_HEADER ?? 'x-forwarded-for',
-            trustedProxies: env.TRUSTED_PROXIES,
-          },
+          clientIp,
           socialProviders: socialProviderCredentials(env),
+        }),
+        SiteAccessModule.forRoot({
+          enabled: siteAccess?.enabled ?? siteAccessEnabled(env),
+          secret: siteAccess?.secret ?? env.SITE_ACCESS_SECRET,
+          secureCookie: env.NODE_ENV === 'production',
+          cacheMs: siteAccess?.cacheMs ?? SITE_ACCESS_CACHE_MS,
+          clientIp,
         }),
         ContractsModule,
         TenancyModule,

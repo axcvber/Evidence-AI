@@ -9,9 +9,13 @@ import {
   rateLimitEnabled,
   rateLimitsFromEnv,
   rerankerKind,
+  siteAccessEnabled,
   socialProviderCredentials,
 } from '../src/env.js';
 import { testApiEnv } from './support/env.js';
+
+/** The site access gate is on in production by default, so it needs its secret. */
+const SITE_ACCESS = { SITE_ACCESS_SECRET: 'site-access-secret-at-least-32-characters' };
 
 /** Production requires both monthly usage limits. */
 const USAGE_LIMITS = { MONTHLY_USAGE_LIMIT_USD: '3', MEMBER_MONTHLY_USAGE_LIMIT_USD: '0.5' };
@@ -24,6 +28,7 @@ describe('API env', () => {
   it('requires a Resend key in production', () => {
     const production = {
       NODE_ENV: 'production',
+      ...SITE_ACCESS,
       ...USAGE_LIMITS,
       CLIENT_IP_HEADER: 'x-forwarded-for',
       OPENAI_API_KEY: 'sk-test',
@@ -50,6 +55,7 @@ describe('API env', () => {
   it('requires an OpenAI key for search in production', () => {
     const production = {
       NODE_ENV: 'production',
+      ...SITE_ACCESS,
       ...USAGE_LIMITS,
       RESEND_API_KEY: 're_test',
       CLIENT_IP_HEADER: 'x-forwarded-for',
@@ -62,6 +68,7 @@ describe('API env', () => {
     expect(() =>
       testApiEnv({
         NODE_ENV: 'production',
+        ...SITE_ACCESS,
         ...USAGE_LIMITS,
         RESEND_API_KEY: 're_test',
         CLIENT_IP_HEADER: 'x-forwarded-for',
@@ -76,6 +83,7 @@ describe('API env', () => {
     expect(() =>
       testApiEnv({
         NODE_ENV: 'production',
+        ...SITE_ACCESS,
         ...USAGE_LIMITS,
         RESEND_API_KEY: 're_test',
         CLIENT_IP_HEADER: 'x-forwarded-for',
@@ -96,6 +104,7 @@ describe('API env', () => {
     expect(() =>
       testApiEnv({
         NODE_ENV: 'production',
+        ...SITE_ACCESS,
         ...USAGE_LIMITS,
         RESEND_API_KEY: 're_test',
         CLIENT_IP_HEADER: 'x-forwarded-for',
@@ -108,6 +117,7 @@ describe('API env', () => {
   it('requires an explicit client IP header in production', () => {
     const production = {
       NODE_ENV: 'production',
+      ...SITE_ACCESS,
       ...USAGE_LIMITS,
       RESEND_API_KEY: 're_test',
       OPENAI_API_KEY: 'sk-test',
@@ -122,6 +132,7 @@ describe('API env', () => {
     expect(() =>
       testApiEnv({
         NODE_ENV: 'production',
+        ...SITE_ACCESS,
         ...USAGE_LIMITS,
         RESEND_API_KEY: 're_test',
         OPENAI_API_KEY: 'sk-test',
@@ -134,6 +145,7 @@ describe('API env', () => {
   it('turns chat and search rate limits on in production only, and never off there', () => {
     const production = {
       NODE_ENV: 'production',
+      ...SITE_ACCESS,
       ...USAGE_LIMITS,
       RESEND_API_KEY: 're_test',
       OPENAI_API_KEY: 'sk-test',
@@ -146,6 +158,26 @@ describe('API env', () => {
     expect(rateLimitEnabled(testApiEnv({ NODE_ENV: 'development' }))).toBe(false);
     expect(rateLimitEnabled(testApiEnv())).toBe(false);
     expect(rateLimitEnabled(testApiEnv({ RATE_LIMIT_ENABLED: 'true' }))).toBe(true);
+  });
+
+  it('turns the site access gate on in production unless set to false, and needs its secret', () => {
+    const production = {
+      NODE_ENV: 'production',
+      ...USAGE_LIMITS,
+      RESEND_API_KEY: 're_test',
+      OPENAI_API_KEY: 'sk-test',
+      CLIENT_IP_HEADER: 'x-forwarded-for',
+    };
+    expect(() => testApiEnv(production)).toThrow(/SITE_ACCESS_SECRET/);
+    expect(siteAccessEnabled(testApiEnv({ ...production, ...SITE_ACCESS }))).toBe(true);
+    expect(siteAccessEnabled(testApiEnv({ ...production, SITE_ACCESS_ENABLED: 'false' }))).toBe(
+      false,
+    );
+    expect(siteAccessEnabled(testApiEnv())).toBe(false);
+    expect(() => testApiEnv({ SITE_ACCESS_ENABLED: 'true' })).toThrow(/SITE_ACCESS_SECRET/);
+    expect(() => testApiEnv({ ...SITE_ACCESS, SITE_ACCESS_SECRET: 'short' })).toThrow(
+      /SITE_ACCESS_SECRET/,
+    );
   });
 
   it('reads the rate-limit windows, with defaults', () => {
@@ -178,6 +210,7 @@ describe('API env', () => {
   it('requires both monthly usage limits in production, and has none elsewhere unless set', () => {
     const production = {
       NODE_ENV: 'production',
+      ...SITE_ACCESS,
       RESEND_API_KEY: 're_test',
       OPENAI_API_KEY: 'sk-test',
       CLIENT_IP_HEADER: 'x-forwarded-for',
@@ -232,6 +265,7 @@ describe('social sign-in env', () => {
 describe('email transport', () => {
   const production = {
     NODE_ENV: 'production',
+    ...SITE_ACCESS,
     ...USAGE_LIMITS,
     RESEND_API_KEY: 're_test',
     OPENAI_API_KEY: 'sk-test',

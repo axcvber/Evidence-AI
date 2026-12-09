@@ -42,6 +42,8 @@ export async function createTestApp(
     rateLimits?: AppModuleOptions['rateLimits'];
     /** Replaces the Redis cache of question vectors (null: none). */
     embeddingCache?: AppModuleOptions['embeddingCache'];
+    /** The site access gate is off in tests unless turned on here. */
+    siteAccess?: AppModuleOptions['siteAccess'];
   } = {},
 ): Promise<TestApp> {
   const emails = options.emails ?? new MemoryEmailSender();
@@ -59,6 +61,7 @@ export async function createTestApp(
         chatMaxRetries: 0,
         rateLimits: options.rateLimits,
         embeddingCache: options.embeddingCache,
+        siteAccess: options.siteAccess ?? { enabled: false },
       }),
     ],
     controllers: options.controllers ?? [],

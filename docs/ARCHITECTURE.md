@@ -82,6 +82,7 @@ The API never queries without a tenant context, and Postgres Row-Level Security 
 
 ### Multi-tenancy and permissions
 
+- **Site access gate:** before anything else, every page and API route asks for an access code (codes managed from the command line, stored only as hashes). A good code sets a signed HttpOnly cookie holding the code's id; the web proxy checks its signature before rendering a page, and the API checks it and that the code is still neither revoked nor expired (cached for a minute) before Better Auth and every route, health checks excepted. It keeps the demo private; it authorizes nothing, and behind it sign-up is open and sessions, roles and RLS apply as always.
 - **Tenant isolation:** every table has `tenant_id`. The API sets the tenant on the database session, and RLS policies reject any row from another tenant.
 - **Roles:** Owner, Admin, Editor, Viewer at the workspace level (who can upload, manage users, run evals).
 - **Database roles:** the API and workers connect as an application role that cannot bypass RLS. Better Auth uses a separate role whose policies and grants cover only the auth tables (users, sessions, accounts, workspaces, memberships, invitations), never documents or chunks. Migrations run as the schema owner.
@@ -129,10 +130,11 @@ The MVP is the complete core loop: upload, search, cited answer, eval. v1 comple
 
 ## Pages and screens
 
-The app has 16 screens in five areas. A public demo workspace with sample documents and seeded users (Admin, HR, Engineering) supports one-click demo login.
+The app has 17 screens in five areas. A public demo workspace with sample documents and seeded users (Admin, HR, Engineering) supports one-click demo login.
 
 | Area | Page | Route | What it shows | Who sees it |
 | --- | --- | --- | --- | --- |
+| Public | Access code | /access | One field for the access code; every other page sends visitors here until they enter one | Everyone |
 | Public | Landing | / | Value, 60-second demo video, eval results, "Try the demo" | Everyone |
 | Public | Sign in / sign up | /login, /signup | Auth, accept invite | Everyone |
 | Public | Account recovery | /forgot-password, /reset-password, /verify-email | Reset password, confirm or resend email verification | Everyone |
@@ -159,7 +161,7 @@ Five flows cover the whole product. Each one has a Playwright end-to-end test.
 
 ### 1. Onboarding
 
-1. Sign up, then create a workspace (you become Owner).
+1. Enter the access code you were given (the site access gate), then sign up and create a workspace (you become Owner).
 2. Invite teammates by email and choose their role.
 3. Upload a first batch of documents, or load the sample set.
 4. Land on the Ask page with suggested starter questions from your documents.

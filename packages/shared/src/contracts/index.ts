@@ -8,4 +8,5 @@ export * from './documents.js';
 export * from './evals.js';
 export * from './groups.js';
 export * from './search.js';
+export * from './site-access.js';
 export * from './workspace-settings.js';

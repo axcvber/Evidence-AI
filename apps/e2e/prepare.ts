@@ -12,6 +12,7 @@ import {
   ROOT,
   testDatabaseOwnerUrl,
   WEB_DIR,
+  webEnv,
 } from './support/env.ts';
 
 /**
@@ -39,7 +40,7 @@ function run(command: string, args: string[], cwd: string, env: Record<string, s
 // The API and the packages it imports.
 run('pnpm', ['turbo', 'run', 'build', '--filter=@evidence/api'], ROOT);
 // Built directly (not through turbo's cache): the /api proxy target is fixed at build time.
-run('pnpm', ['exec', 'next', 'build'], WEB_DIR, { API_URL });
+run('pnpm', ['exec', 'next', 'build'], WEB_DIR, webEnv());
 assertProxyTarget();
 
 const { migrateDatabase } = await import('@evidence/db');

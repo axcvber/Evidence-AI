@@ -424,6 +424,7 @@ describe('the auth role (Better Auth) only reaches auth tables', () => {
       'invitations',
       'memberships',
       'sessions',
+      'site_access_codes',
       'tenants',
       'users',
       'verifications',

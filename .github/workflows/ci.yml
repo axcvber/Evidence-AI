@@ -50,6 +50,37 @@ jobs:
         if: failure()
         run: docker compose logs postgres redis minio
 
+  evals:
+    name: Offline evals (no AI calls)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Start Postgres, Redis and MinIO
+        run: docker compose up -d --wait postgres redis minio
+      - run: pnpm db:migrate
+
+      # The corpus is GitLab handbook pages at a pinned commit (packages/evals/src/corpus).
+      - name: Cache the corpus
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/corpus
+          key: corpus-${{ hashFiles('packages/evals/src/corpus/manifest.ts') }}
+
+      # Every case's quotes against the corpus, restricted cases against the manifest.
+      - run: pnpm --filter @evidence/evals validate:dataset
+      # Seeds and indexes the corpus, then runs the whole handbook set retrieval-only with fake
+      # embedder, reranker and chat models (no keys, no cost) and checks the committed baseline:
+      # any leak, failed case, or drop in recall/MRR fails the job.
+      - run: pnpm eval:offline
+
+      - name: Database and Redis logs
+        if: failure()
+        run: docker compose logs postgres redis minio
+
   e2e:
     name: End-to-end tests
     runs-on: ubuntu-24.04

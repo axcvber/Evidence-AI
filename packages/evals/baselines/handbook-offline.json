@@ -1,0 +1,19 @@
+{
+  "note": "Expected numbers for this setup, written by pnpm eval --write-baseline. Runs with fake providers measure retrieval mechanics (permissions, keyword search, fusion, scoring), not answer quality.",
+  "set": "GitLab handbook",
+  "setup": {
+    "retrieval": "hybrid",
+    "rerank": true,
+    "k": 10,
+    "answer": false,
+    "smokeOnly": false
+  },
+  "cases": 190,
+  "metrics": {
+    "recallAt5": 0.690625,
+    "recallAt10": 0.7927083333333333,
+    "mrr": 0.5512599206349205,
+    "ndcgAt10": 0.5952848892307991
+  },
+  "tolerance": 0.01
+}

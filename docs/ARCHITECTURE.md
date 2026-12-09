@@ -214,6 +214,6 @@ Quality is measured offline with a labelled eval set, in CI with a smoke set, an
 
 **Experiments to run and publish:** vector-only vs hybrid; with and without reranking; chunk size 300 vs 600 vs 1000 tokens; two embedding models; query rewriting on or off. Each experiment is one eval run, stored in the database and shown in the Evals page.
 
-**In CI:** a smaller "smoke" set (30–50 cases) runs on every pull request. The build fails if recall@10 or faithfulness drops by more than an agreed threshold, or if permission leakage is above 0.
+**In CI:** no AI calls are made, so nothing is paid per pull request. The leakage suite runs with the tests, and the whole handbook set runs retrieval-only over the real corpus with fake providers (`pnpm eval:offline`): deterministic, so the build fails on any leak or failed case, or when recall@10 or MRR falls below the committed baseline. Answer quality (faithfulness, correctness) needs real models and is measured locally with the smoke set (`pnpm eval --smoke`, about $0.35).
 
 **Online signals:** thumbs up/down with reasons, citation clicks, and "no answer" rates per collection. Downvoted answers can be promoted into the eval set with one click.

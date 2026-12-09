@@ -1,9 +1,11 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createAiProviders, startTracing } from '@evidence/ai';
 import { createDb, evalSets, memberships, tenants, users } from '@evidence/db';
 import type { EvalRunMetrics, EvalMetrics } from '@evidence/shared';
 import { chatModelIdSchema, evalRunConfigSchema, usageLimitsFromEnv } from '@evidence/shared';
-import { runEval } from '@evidence/evals';
+import { checkBaseline, createBaseline, evalBaselineSchema, runEval } from '@evidence/evals';
 import { and, eq } from 'drizzle-orm';
 import type { Actor } from '../documents/actor.js';
 import { EvalRunsService } from '../evals/eval-runs.service.js';
@@ -15,12 +17,15 @@ import { WorkspaceSettingsService } from '../workspace-settings/workspace-settin
 // pnpm eval --workspace demo --set "GitLab handbook" [--smoke] [--model openai:gpt-6-luna]
 //           [--retrieval hybrid|vector|keyword] [--no-rerank] [--k 10] [--retrieval-only]
 //           [--as admin@demo.example] [--judge openai:gpt-6.2-sol] [--concurrency 2]
-//           [--rerank-per-minute 10]
+//           [--rerank-per-minute 10] [--baseline <file.json> [--write-baseline]]
 //
 // Runs an eval set in this process with the API's providers (apps/api/.env): the same
 // pipeline and runner as the worker's eval job, so no worker needs to be running. The run is
 // saved like any other (it shows up in GET /eval-runs). Prints the metrics; exits 1 if any
-// restricted passage leaked, or if the run failed.
+// restricted passage leaked, or if the run failed. With --baseline it also exits 1 when the run
+// falls short of that baseline (checkBaseline in packages/evals); with --write-baseline it
+// writes the run's numbers there instead. CI runs the handbook set this way with fake
+// providers (no AI calls): see the `evals` job in .github/workflows/ci.yml.
 
 const USAGE = 'pnpm eval --workspace <slug> --set "<name>" [options]';
 
@@ -39,6 +44,8 @@ function options() {
       'retrieval-only': { type: 'boolean', default: false },
       concurrency: { type: 'string' },
       'rerank-per-minute': { type: 'string' },
+      baseline: { type: 'string' },
+      'write-baseline': { type: 'boolean', default: false },
     },
   });
   if (!values.workspace || !values.set) throw new Error(`Usage: ${USAGE}`);
@@ -54,7 +61,21 @@ function options() {
     concurrency: number(values.concurrency),
     rerankPerMinute: number(values['rerank-per-minute']),
   });
-  return { workspace: values.workspace, set: values.set, as: values.as, config };
+  if (values['write-baseline'] && !values.baseline) {
+    throw new Error('--write-baseline needs --baseline <file.json>');
+  }
+  // pnpm runs the script in apps/api; a relative path means the directory it was typed in.
+  const baseline = values.baseline
+    ? resolve(process.env.INIT_CWD ?? process.cwd(), values.baseline)
+    : undefined;
+  return {
+    workspace: values.workspace,
+    set: values.set,
+    as: values.as,
+    config,
+    baseline,
+    writeBaseline: values['write-baseline'],
+  };
 }
 
 async function main(): Promise<void> {
@@ -109,11 +130,44 @@ async function main(): Promise<void> {
     if (outcome.status === 'failed' || outcome.metrics.overall.leakedCases > 0) {
       process.exitCode = 1;
     }
+    if (args.baseline) {
+      const run = { set: args.set, config: args.config, metrics: outcome.metrics.overall };
+      if (!(await baselineHolds(args.baseline, args.writeBaseline, run))) process.exitCode = 1;
+    }
   } finally {
     await tracing?.shutdown();
     await app.pool.end();
     await auth.pool.end();
   }
+}
+
+/** Writes the run as the new baseline, or checks it against the saved one. */
+async function baselineHolds(
+  path: string,
+  write: boolean,
+  run: Parameters<typeof checkBaseline>[1],
+): Promise<boolean> {
+  if (write) {
+    const baseline = createBaseline({
+      note:
+        `Expected numbers for this setup, written by pnpm eval --write-baseline. ` +
+        `Runs with fake providers measure retrieval mechanics (permissions, keyword search, ` +
+        `fusion, scoring), not answer quality.`,
+      ...run,
+    });
+    await writeFile(path, `${JSON.stringify(baseline, null, 2)}\n`);
+    console.log(`Baseline written to ${path}`);
+    return true;
+  }
+  const baseline = evalBaselineSchema.parse(JSON.parse(await readFile(path, 'utf8')));
+  const problems = checkBaseline(baseline, run);
+  if (problems.length === 0) {
+    console.log(`Meets the baseline (${path})`);
+    return true;
+  }
+  console.error(`Falls short of the baseline (${path}):`);
+  for (const problem of problems) console.error(`  - ${problem}`);
+  return false;
 }
 
 /** The workspace by slug and who runs it: the given member, or its first owner. */

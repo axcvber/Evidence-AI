@@ -45,7 +45,7 @@ function parseArgs(argv: string[]): { wait: boolean; limit: number | undefined }
 }
 
 /** The monorepo root (where pnpm-workspace.yaml is), so the cache is shared by every app. */
-function repoRoot(): string {
+export function repoRoot(): string {
   let dir = process.cwd();
   while (!existsSync(join(dir, 'pnpm-workspace.yaml'))) {
     const parent = dirname(dir);
@@ -154,7 +154,7 @@ async function main(): Promise<void> {
 }
 
 /** Polls until no document is still being indexed; fails the run if any failed. */
-async function waitForIndexing(db: Parameters<typeof demoStatus>[0], tenantId: string) {
+export async function waitForIndexing(db: Parameters<typeof demoStatus>[0], tenantId: string) {
   console.log('\nWaiting for the worker to index the corpus (is it running?)…');
   for (;;) {
     const status = await demoStatus(db, tenantId);

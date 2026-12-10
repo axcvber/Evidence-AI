@@ -105,6 +105,14 @@ The API never queries without a tenant context, and Postgres Row-Level Security 
 - **Usage page** (admins): spend for a calendar month (UTC) against the monthly usage limits (read-only deploy configuration), by purpose (questions and search, indexing, evals), model, day and member, with a warning at 80% of a limit; questions answered, not found and failed with p50/p95 answer time; and the top unanswered questions. Every member's Ask page warns at 80% of their own allowance or the workspace's, and says when questions are refused. Spend comes from `usage_events`, which the workspace may read.
 - **A deliberate read path over private messages:** messages stay private to their author, even from admins. The Usage page's question numbers come from two `SECURITY DEFINER` functions (migration 0018) that read only the caller's tenant (no tenant parameter) and return counts, latency percentiles and the text of questions the documents couldn't answer, grouped, with how often and by how many people they were asked, never who asked or the conversation. The Ask page tells members this. Deleting a conversation removes its questions from the page.
 
+### User demos
+
+The public demo is private per visitor: you issue each person a demo from the command line, and it ends on its own.
+
+- **Template:** one workspace (`pnpm demo:template`), built once with real AI calls: the handbook corpus indexed, three personas (owner, HR editor, Engineering editor), chats with citations and "not found" answers, a shared downvoted answer, a sharing change and eval runs. It is never given out.
+- **A demo is a copy:** `pnpm demo:issue --user "<name>" [--days 2]` creates a workspace, three persona logins with generated passwords and a site access code valid until the demo expires (2 days by default), then copies the template's rows and files into it with new ids, rewriting every reference. It makes no AI call and takes seconds. The template is read and the copy written in their own tenant transactions, so RLS holds on both sides; a failed copy leaves nothing. The copy starts with no usage, and gets the same rate and usage limits as any workspace.
+- **End:** `pnpm demo:revoke` deletes a demo at once (workspace, files, persona accounts and their sessions, access code); a daily job in the API does the same for expired ones. There is no reset: to give someone more time, issue them a new demo. Demos are recorded in `demo_workspaces`, readable by the auth role only.
+
 ### Prompt injection
 
 Documents are untrusted input: any editor can upload one, and its text reaches the answer, rewrite, citation-check and eval-judge prompts. Permissions are pre-filters, so a document can never widen what a model sees; it can only try to steer what the model says about what it was given. Each threat, its defence, and where it is tested:

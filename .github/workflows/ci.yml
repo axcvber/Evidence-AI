@@ -73,9 +73,9 @@ jobs:
         run: docker compose logs postgres redis minio
 
   evals:
-    name: Offline evals (no AI calls)
+    name: Offline evals and demo (no AI calls)
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -98,6 +98,10 @@ jobs:
       # embedder, reranker and chat models (no keys, no cost) and checks the committed baseline:
       # any leak, failed case, or drop in recall/MRR fails the job.
       - run: pnpm eval:offline
+      # The user demo lifecycle with the same fake providers: builds the demo template (upload,
+      # indexing, showcase through the real chat, sharing and eval services), issues a demo
+      # from it (refused if any demo page would be empty), lists and revokes it.
+      - run: pnpm demo:offline
 
       - name: Database and Redis logs
         if: failure()

@@ -6,6 +6,7 @@ export * from './evals.js';
 export * from './groups.js';
 export * from './invitations.js';
 export * from './memberships.js';
+export * from './demos.js';
 export * from './site-access.js';
 export * from './tenants.js';
 export * from './usage.js';

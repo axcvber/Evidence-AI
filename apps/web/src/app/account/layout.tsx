@@ -2,8 +2,8 @@ import { ROUTES, withQuery } from '@evidence/shared';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { AccountNav } from '@/features/account/account-nav';
-import { SessionHydrator } from '@/features/auth/session-hydrator';
+import { AccountNav } from '@/features/account/components/account-nav';
+import { SessionHydrator } from '@/features/auth/components/session-hydrator';
 import { getServerSession } from '@/lib/session';
 
 export default async function AccountLayout({ children }: { children: ReactNode }) {

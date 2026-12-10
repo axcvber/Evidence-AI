@@ -1,4 +1,4 @@
-import { AccessForm } from '@/features/site-access/access-form';
+import { AccessForm } from '@/features/site-access/components/access-form';
 import { safeRedirectPath } from '@/lib/redirect';
 
 export const metadata = { title: 'Access code' };

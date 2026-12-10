@@ -1,4 +1,4 @@
-import { ResetPasswordForm } from '@/features/auth/reset-password-form';
+import { ResetPasswordForm } from '@/features/auth/components/reset-password-form';
 
 export const metadata = { title: 'Choose a new password' };
 

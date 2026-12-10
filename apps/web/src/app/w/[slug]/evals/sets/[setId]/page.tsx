@@ -1,4 +1,4 @@
-import { SetCasesPage } from '@/features/evals/set-cases-page';
+import { SetCasesPage } from '@/features/evals/components/set-cases-page';
 
 export const metadata = { title: 'Eval set' };
 

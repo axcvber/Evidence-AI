@@ -1,7 +1,7 @@
 import { ROUTES, withQuery } from '@evidence/shared';
 import { redirect } from 'next/navigation';
 import { PageHeader } from '@/components/page-header';
-import { ProfileForm } from '@/features/account/profile-form';
+import { ProfileForm } from '@/features/account/components/profile-form';
 import { getServerSession } from '@/lib/session';
 
 export const metadata = { title: 'Profile' };

@@ -1,6 +1,6 @@
 import { ROUTES, withQuery } from '@evidence/shared';
 import { redirect } from 'next/navigation';
-import { ConfirmDelete } from '@/features/account/confirm-delete';
+import { ConfirmDelete } from '@/features/account/components/confirm-delete';
 import { getServerSession } from '@/lib/session';
 
 export const metadata = { title: 'Delete account' };

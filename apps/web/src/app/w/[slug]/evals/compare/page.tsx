@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { ComparePage } from '@/features/evals/compare-page';
+import { ComparePage } from '@/features/evals/components/compare-page';
 
 export const metadata = { title: 'Compare eval runs' };
 

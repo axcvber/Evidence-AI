@@ -1,4 +1,4 @@
-import { RunDetailPage } from '@/features/evals/run-detail-page';
+import { RunDetailPage } from '@/features/evals/components/run-detail-page';
 
 export const metadata = { title: 'Eval run' };
 

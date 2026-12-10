@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { DocumentDetailPage } from '@/features/documents/document-detail-page';
+import { DocumentDetailPage } from '@/features/documents/components/document-detail-page';
 
 export const metadata = { title: 'Document' };
 

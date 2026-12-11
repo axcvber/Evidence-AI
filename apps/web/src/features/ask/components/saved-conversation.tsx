@@ -1,14 +1,11 @@
 'use client';
 
-import { ROUTES } from '@evidence/shared';
-import Link from 'next/link';
 import { ApiErrorAlert } from '@/components/api-error-alert';
-import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useWorkspace } from '@/features/workspace/context/workspace-context';
 import { isApiError } from '@/lib/api/api-error';
 import { useConversation } from '../api/queries';
 import { toUIMessages } from '../lib/chat-message';
+import { isConversationId } from '../lib/conversation-id';
 import { ChatView } from './chat-view';
 
 /** A conversation opened from the URL: its saved messages, then the chat continues from them. */
@@ -19,8 +16,9 @@ export function SavedConversation({
   conversationId: string;
   onConversation: (id: string) => void;
 }) {
-  const { workspace } = useWorkspace();
-  const conversation = useConversation(conversationId);
+  const valid = isConversationId(conversationId);
+  const conversation = useConversation(valid ? conversationId : null);
+  if (!valid) return <ConversationMissing />;
   if (conversation.isPending) {
     return (
       <div className="space-y-4">
@@ -30,19 +28,10 @@ export function SavedConversation({
     );
   }
   if (conversation.error) {
-    return (
-      <div className="space-y-3">
-        {isApiError(conversation.error, 'CONVERSATION_NOT_FOUND') ? (
-          <p className="text-muted-foreground">
-            This conversation doesn&apos;t exist or was deleted.
-          </p>
-        ) : (
-          <ApiErrorAlert error={conversation.error} capability="ask" />
-        )}
-        <Button asChild variant="outline" size="sm">
-          <Link href={ROUTES.WORKSPACE(workspace.slug).ASK}>Start a new chat</Link>
-        </Button>
-      </div>
+    return isApiError(conversation.error, 'CONVERSATION_NOT_FOUND') ? (
+      <ConversationMissing />
+    ) : (
+      <ApiErrorAlert error={conversation.error} capability="ask" />
     );
   }
   return (
@@ -51,5 +40,12 @@ export function SavedConversation({
       initialMessages={toUIMessages(conversation.data)}
       onConversation={onConversation}
     />
+  );
+}
+
+/** No conversation to show: deleted, someone else's, or not an id. */
+function ConversationMissing() {
+  return (
+    <p className="text-muted-foreground">This conversation doesn&apos;t exist or was deleted.</p>
   );
 }

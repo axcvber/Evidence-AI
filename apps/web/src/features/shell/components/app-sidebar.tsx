@@ -29,6 +29,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
+  useSidebar,
 } from '@/components/ui/sidebar';
 import { AccountMenu } from '@/features/account/components/account-menu';
 import { useWorkspace } from '../../workspace/context/workspace-context';
@@ -78,6 +79,8 @@ const sections: { label: string; items: NavItem[] }[] = [
 export function AppSidebar() {
   const pathname = usePathname();
   const { workspace } = useWorkspace();
+  // On phones the sidebar is a sheet over the page: close it once a link is followed.
+  const { setOpenMobile } = useSidebar();
   const paths = ROUTES.WORKSPACE(workspace.slug);
 
   return (
@@ -102,7 +105,7 @@ export function AppSidebar() {
                           isActive={pathname.startsWith(href)}
                           tooltip={item.label}
                         >
-                          <Link href={href}>
+                          <Link href={href} onClick={() => setOpenMobile(false)}>
                             <item.icon />
                             <span>{item.label}</span>
                           </Link>

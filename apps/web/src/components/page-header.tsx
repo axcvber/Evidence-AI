@@ -10,9 +10,14 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-4">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+    // Phones: the title on its own line, the actions below it. From sm: side by side.
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+      {/* min-w-0 and truncate: a long unbroken title (a file name) ends with "…" instead of
+          pushing the page wider; the full title shows on hover. */}
+      <div className="min-w-0 space-y-1 sm:flex-1">
+        <h1 className="truncate text-2xl font-semibold tracking-tight" title={title}>
+          {title}
+        </h1>
         {description && <p className="text-muted-foreground">{description}</p>}
       </div>
       {actions}

@@ -1,18 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import { Modal, ModalCancel } from '@/components/modal';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
 import { FormError } from '@/features/auth/components/auth-card';
 import { authClient } from '@/lib/auth-client';
 
@@ -46,29 +37,26 @@ export function DeleteAccountCard({ email }: { email: string }) {
             an hour to delete your account.
           </p>
         ) : (
-          <Dialog>
-            <DialogTrigger asChild>
-              <Button variant="destructive">Delete my account</Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Delete your account?</DialogTitle>
-                <DialogDescription>
-                  We&apos;ll email a confirmation link to {email}. Your account is deleted only when
-                  you open it. This cannot be undone.
-                </DialogDescription>
-              </DialogHeader>
-              <FormError>{error}</FormError>
-              <DialogFooter>
-                <DialogClose asChild>
-                  <Button variant="outline">Cancel</Button>
-                </DialogClose>
+          <Modal
+            trigger={<Button variant="destructive">Delete my account</Button>}
+            title="Delete your account?"
+            description={
+              <>
+                We&apos;ll email a confirmation link to {email}. Your account is deleted only when
+                you open it. This cannot be undone.
+              </>
+            }
+            footer={
+              <>
+                <ModalCancel />
                 <Button variant="destructive" disabled={pending} onClick={() => void request()}>
                   Email me the link
                 </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+              </>
+            }
+          >
+            <FormError>{error}</FormError>
+          </Modal>
         )}
       </CardContent>
     </Card>

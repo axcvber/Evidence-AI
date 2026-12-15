@@ -6,15 +6,8 @@ import { useState, type SubmitEvent } from 'react';
 import { toast } from 'sonner';
 import { ApiErrorAlert } from '@/components/api-error-alert';
 import { PageHeader } from '@/components/page-header';
+import { Modal } from '@/components/modal';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -52,41 +45,35 @@ function CreateGroupDialog() {
   }
 
   return (
-    <Dialog
+    <Modal
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
         create.reset();
       }}
-    >
-      <DialogTrigger asChild>
+      trigger={
         <Button>
           <Plus /> New group
         </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>New group</DialogTitle>
-          <DialogDescription>
-            Groups let you share documents with many people at once.
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={onSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="new-group-name">Name</Label>
-            <Input id="new-group-name" name="name" required maxLength={80} placeholder="Legal" />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="new-group-description">Description (optional)</Label>
-            <Input id="new-group-description" name="description" maxLength={500} />
-          </div>
-          <FormError>{create.error instanceof Error ? create.error.message : ''}</FormError>
-          <Button type="submit" disabled={create.isPending}>
-            Create group
-          </Button>
-        </form>
-      </DialogContent>
-    </Dialog>
+      }
+      title="New group"
+      description="Groups let you share documents with many people at once."
+    >
+      <form onSubmit={onSubmit} className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="new-group-name">Name</Label>
+          <Input id="new-group-name" name="name" required maxLength={80} placeholder="Legal" />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="new-group-description">Description (optional)</Label>
+          <Input id="new-group-description" name="description" maxLength={500} />
+        </div>
+        <FormError>{create.error instanceof Error ? create.error.message : ''}</FormError>
+        <Button type="submit" disabled={create.isPending}>
+          Create group
+        </Button>
+      </form>
+    </Modal>
   );
 }
 

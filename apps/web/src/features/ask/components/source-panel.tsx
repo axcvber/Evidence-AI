@@ -16,6 +16,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useLastValue } from '@/hooks/use-last-value';
 import { useDocument, useDocumentChunks } from '@/features/documents/api/queries';
 import { useWorkspace } from '@/features/workspace/context/workspace-context';
 import { cn } from '@/lib/utils';
@@ -36,13 +37,15 @@ export function SourcePanel({
   source: ChatSource | null;
   onClose: () => void;
 }) {
+  // The last source stays in the panel while it slides out.
+  const shown = useLastValue(source);
   return (
     <Sheet open={source !== null} onOpenChange={(open) => !open && onClose()}>
       <SheetContent
         side="right"
         className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
       >
-        {source && <SourceDetail source={source} />}
+        {shown && <SourceDetail source={shown} />}
       </SheetContent>
     </Sheet>
   );

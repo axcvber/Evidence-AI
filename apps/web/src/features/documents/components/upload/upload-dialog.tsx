@@ -6,16 +6,8 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { ApiErrorAlert } from '@/components/api-error-alert';
+import { Modal, ModalCancel, ModalFooter } from '@/components/modal';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -25,7 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Dropzone, precheckFile } from '@/features/documents/components/dropzone';
+import { Dropzone, precheckFile } from '@/features/documents/components/upload/dropzone';
 import {
   useCollections,
   useCreateCollection,
@@ -37,7 +29,7 @@ import {
   SharingPicker,
   toSharing,
   WORKSPACE_CHOICE,
-} from '@/features/documents/components/sharing-picker';
+} from '@/features/documents/components/sharing/sharing-picker';
 import { UploadStep, useUploadDocument } from '@/features/documents/hooks/use-upload-document';
 import { useWorkspace } from '@/features/workspace/context/workspace-context';
 import { isApiError } from '@/lib/api/api-error';
@@ -129,7 +121,10 @@ function ItemRow({
   );
 }
 
-/** Mounted only while the dialog is open: fresh collections and groups, fresh state. */
+/**
+ * Mounted with the dialog's content, which Radix removes once the close animation ends: each
+ * opening starts with fresh collections, groups and state.
+ */
 function UploadForm({
   onBusyChange,
   onDone,
@@ -264,21 +259,24 @@ function UploadForm({
         )}
       </div>
 
-      <DialogFooter>
+      <ModalFooter>
         {finished ? (
           <Button variant="outline" onClick={onDone}>
             Close
           </Button>
         ) : (
-          <Button onClick={() => void submit()} disabled={!ready || running}>
-            {running
-              ? 'Uploading…'
-              : waiting.length > 1
-                ? `Upload ${String(waiting.length)} files`
-                : 'Upload'}
-          </Button>
+          <>
+            <ModalCancel disabled={running} />
+            <Button onClick={() => void submit()} disabled={!ready || running}>
+              {running
+                ? 'Uploading…'
+                : waiting.length > 1
+                  ? `Upload ${String(waiting.length)} files`
+                  : 'Upload'}
+            </Button>
+          </>
         )}
-      </DialogFooter>
+      </ModalFooter>
     </>
   );
 }
@@ -288,30 +286,26 @@ export function UploadDialog() {
   const [busy, setBusy] = useState(false);
 
   return (
-    <Dialog
+    <Modal
       open={open}
-      onOpenChange={(next) => {
-        if (!busy) setOpen(next);
-      }}
-    >
-      <DialogTrigger asChild>
+      size="md"
+      locked={busy}
+      onOpenChange={setOpen}
+      trigger={
         <Button>
           <Upload /> Upload
         </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Upload documents</DialogTitle>
-          <DialogDescription>
-            Files are indexed in the background; you can close this once they&apos;re uploaded.
-          </DialogDescription>
-          <p className="text-xs text-muted-foreground">
-            Their text is sent to the AI providers that answer questions, and to our tracing service
-            (Langfuse) for debugging. Don&apos;t upload confidential files to this demo.
-          </p>
-        </DialogHeader>
-        {open && <UploadForm onBusyChange={setBusy} onDone={() => setOpen(false)} />}
-      </DialogContent>
-    </Dialog>
+      }
+      title="Upload documents"
+      description={
+        <>Files are indexed in the background; you can close this once they&apos;re uploaded.</>
+      }
+    >
+      <p className="text-xs text-muted-foreground">
+        Their text is sent to the AI providers that answer questions, and to our tracing service
+        (Langfuse) for debugging. Don&apos;t upload confidential files to this demo.
+      </p>
+      <UploadForm onBusyChange={setBusy} onDone={() => setOpen(false)} />
+    </Modal>
   );
 }

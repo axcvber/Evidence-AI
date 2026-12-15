@@ -30,6 +30,8 @@
   --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-highlight: var(--highlight);
@@ -84,6 +86,8 @@
   --success-soft: oklch(0.975 0.025 155.8);
   --warning: oklch(0.52 0.15 52); /* partial, over 80% */
   --warning-soft: oklch(0.985 0.03 90);
+  --info: oklch(0.5 0.14 245); /* notices: 5.4:1 on info-soft */
+  --info-soft: oklch(0.97 0.02 240);
   --danger: oklch(0.505 0.213 27.5); /* unsupported, invalid, leaked, worse, limit reached */
   --danger-soft: oklch(0.971 0.013 17.4);
   --highlight: oklch(0.945 0.129 101.5); /* search hits and the cited passage */

@@ -3,18 +3,9 @@
 import { ROUTES } from '@evidence/shared';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { Modal, ModalCancel } from '@/components/modal';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FormError } from '@/features/auth/components/auth-card';
@@ -68,40 +59,22 @@ export function DeleteWorkspaceCard() {
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <Dialog
+        <Modal
           onOpenChange={() => {
             setConfirmSlug('');
             setError('');
           }}
-        >
-          <DialogTrigger asChild>
-            <Button variant="destructive">Delete this workspace</Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Delete {workspace.name}?</DialogTitle>
-              <DialogDescription>
-                Everyone in it loses access immediately. Type <strong>{workspace.slug}</strong> to
-                confirm.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="space-y-2">
-              <Label htmlFor="confirmSlug" className="sr-only">
-                Workspace URL name
-              </Label>
-              <Input
-                id="confirmSlug"
-                value={confirmSlug}
-                onChange={(e) => setConfirmSlug(e.target.value)}
-                autoComplete="off"
-                placeholder={workspace.slug}
-              />
-            </div>
-            <FormError>{error}</FormError>
-            <DialogFooter>
-              <DialogClose asChild>
-                <Button variant="outline">Cancel</Button>
-              </DialogClose>
+          trigger={<Button variant="destructive">Delete this workspace</Button>}
+          title={<>Delete {workspace.name}?</>}
+          description={
+            <>
+              Everyone in it loses access immediately. Type <strong>{workspace.slug}</strong> to
+              confirm.
+            </>
+          }
+          footer={
+            <>
+              <ModalCancel />
               <Button
                 variant="destructive"
                 disabled={pending || confirmSlug !== workspace.slug}
@@ -109,9 +82,23 @@ export function DeleteWorkspaceCard() {
               >
                 Delete permanently
               </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+            </>
+          }
+        >
+          <div className="space-y-2">
+            <Label htmlFor="confirmSlug" className="sr-only">
+              Workspace URL name
+            </Label>
+            <Input
+              id="confirmSlug"
+              value={confirmSlug}
+              onChange={(e) => setConfirmSlug(e.target.value)}
+              autoComplete="off"
+              placeholder={workspace.slug}
+            />
+          </div>
+          <FormError>{error}</FormError>
+        </Modal>
       </CardContent>
     </Card>
   );

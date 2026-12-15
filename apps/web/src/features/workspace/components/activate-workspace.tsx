@@ -30,7 +30,7 @@ export function ActivateWorkspace({ slug }: { slug: string }) {
   if (failed === 'server') {
     return (
       <main className="mx-auto max-w-md p-8">
-        <Alert>
+        <Alert variant={'destructive'}>
           <AlertTitle>Can&apos;t reach the server</AlertTitle>
           <AlertDescription>
             It may be restarting. Reload the page in a moment, or{' '}
@@ -43,7 +43,7 @@ export function ActivateWorkspace({ slug }: { slug: string }) {
   if (failed === 'not-member') {
     return (
       <main className="mx-auto max-w-md p-8">
-        <Alert>
+        <Alert variant={'destructive'}>
           <AlertTitle>Workspace not available</AlertTitle>
           <AlertDescription>
             It doesn&apos;t exist or you aren&apos;t a member.{' '}

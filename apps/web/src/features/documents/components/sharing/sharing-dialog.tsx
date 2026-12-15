@@ -5,23 +5,15 @@ import { Users } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ApiErrorAlert } from '@/components/api-error-alert';
+import { Modal, ModalCancel, ModalFooter } from '@/components/modal';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
 import { useUpdateSharing } from '@/features/documents/api/queries';
 import {
   isCompleteChoice,
   SharingChoice,
   SharingPicker,
   toSharing,
-} from '@/features/documents/components/sharing-picker';
+} from '@/features/documents/components/sharing/sharing-picker';
 import { Can } from '@/features/workspace/context/workspace-context';
 
 /** Who can see the document, in one line. */
@@ -41,7 +33,10 @@ function choiceOf(sharing: DocumentDetail['sharing']): SharingChoice {
       };
 }
 
-/** Mounted only while the dialog is open, so each opening starts from the saved sharing. */
+/**
+ * Mounted with the dialog's content, which Radix removes once the close animation ends, so each
+ * opening starts from the saved sharing.
+ */
 function SharingForm({ document, onDone }: { document: DocumentDetail; onDone: () => void }) {
   const [choice, setChoice] = useState(() => choiceOf(document.sharing));
   const update = useUpdateSharing(document.id);
@@ -60,14 +55,15 @@ function SharingForm({ document, onDone }: { document: DocumentDetail; onDone: (
     <>
       <SharingPicker choice={choice} disabled={update.isPending} onChange={setChoice} />
       {update.error && <ApiErrorAlert error={update.error} capability="documents.share" />}
-      <DialogFooter>
+      <ModalFooter>
+        <ModalCancel disabled={update.isPending} />
         <Button
           onClick={() => void save()}
           disabled={!isCompleteChoice(choice) || update.isPending}
         >
           {update.isPending ? 'Saving…' : 'Save'}
         </Button>
-      </DialogFooter>
+      </ModalFooter>
     </>
   );
 }
@@ -76,25 +72,27 @@ export function SharingDialog({ document }: { document: DocumentDetail }) {
   const [open, setOpen] = useState(false);
   return (
     <Can capability="documents.share">
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogTrigger asChild>
+      <Modal
+        size="md"
+        open={open}
+        onOpenChange={setOpen}
+        trigger={
           <Button size="sm" variant="outline">
             <Users />
             Share
           </Button>
-        </DialogTrigger>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Who can see “{document.title}”</DialogTitle>
-            <DialogDescription>
-              People who lose access can no longer open it, and it stops appearing in their search
-              results and answers. While the change is applied, it is left out of everyone&apos;s
-              search for a few seconds.
-            </DialogDescription>
-          </DialogHeader>
-          {open && <SharingForm document={document} onDone={() => setOpen(false)} />}
-        </DialogContent>
-      </Dialog>
+        }
+        title={<>Who can see “{document.title}”</>}
+        description={
+          <>
+            People who lose access can no longer open it, and it stops appearing in their search
+            results and answers. While the change is applied, it is left out of everyone&apos;s
+            search for a few seconds.
+          </>
+        }
+      >
+        <SharingForm document={document} onDone={() => setOpen(false)} />
+      </Modal>
     </Can>
   );
 }

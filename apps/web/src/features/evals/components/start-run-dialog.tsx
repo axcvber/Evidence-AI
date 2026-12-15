@@ -6,16 +6,8 @@ import { Play } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ApiErrorAlert } from '@/components/api-error-alert';
+import { Modal } from '@/components/modal';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -82,149 +74,22 @@ export function StartRunDialog({ sets, defaultSetId }: { sets: EvalSet[]; defaul
   const chosenModel = model ?? models.data?.chatModel;
 
   return (
-    <Dialog
+    <Modal
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
         start.reset();
       }}
-    >
-      <DialogTrigger asChild>
+      trigger={
         <Button disabled={sets.length === 0}>
           <Play /> Run eval
         </Button>
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Run an eval</DialogTitle>
-          <DialogDescription>
-            Every case goes through the same pipeline as the Ask page. The worker runs it; this page
-            follows its progress.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-4">
-          <div className="grid gap-2">
-            <Label htmlFor="eval-set">Eval set</Label>
-            <Select value={set?.id} onValueChange={setSetId}>
-              <SelectTrigger id="eval-set">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {sets.map((s) => (
-                  <SelectItem key={s.id} value={s.id}>
-                    {s.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div className="grid gap-2">
-              <Label htmlFor="eval-retrieval">Retrieval</Label>
-              <Select value={retrieval} onValueChange={(v) => setRetrieval(v as EvalRetrievalMode)}>
-                <SelectTrigger id="eval-retrieval">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {evalRetrievalModes.map((mode) => (
-                    <SelectItem key={mode} value={mode}>
-                      {mode === 'hybrid'
-                        ? 'Hybrid'
-                        : mode === 'vector'
-                          ? 'Vector only'
-                          : 'Keyword only'}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="eval-k">Passages scored (k)</Label>
-              <Input
-                id="eval-k"
-                type="number"
-                min={5}
-                max={50}
-                value={k}
-                onChange={(event) => setK(Number(event.target.value))}
-              />
-            </div>
-          </div>
-          <Check id="eval-rerank" label="Rerank" checked={rerank} onChange={setRerank} />
-          {rerank && (
-            <div className="grid gap-2">
-              <Label htmlFor="eval-rerank-pace">Rerank calls per minute</Label>
-              <Input
-                id="eval-rerank-pace"
-                type="number"
-                min={1}
-                placeholder="No limit"
-                value={rerankPerMinute}
-                onChange={(event) => setRerankPerMinute(event.target.value)}
-              />
-              <p className="text-xs text-muted-foreground">
-                10 for a Cohere trial key; over its limit, reranking falls back and the run says so.
-                Leave blank for no limit.
-              </p>
-            </div>
-          )}
-          <Check
-            id="eval-smoke"
-            label="Smoke cases only"
-            checked={smokeOnly}
-            onChange={setSmokeOnly}
-            hint="The smaller set CI runs."
-          />
-          <Check
-            id="eval-answer"
-            label="Answer and judge"
-            checked={answer}
-            onChange={setAnswer}
-            hint="Off: retrieval only, which costs embeddings only."
-          />
-          {answer && (
-            <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-2">
-                <Label htmlFor="eval-model">Answer model</Label>
-                <Select value={chosenModel} onValueChange={(v) => setModel(v as ChatModelId)}>
-                  <SelectTrigger id="eval-model">
-                    <SelectValue placeholder="Workspace model" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {available.map((m) => (
-                      <SelectItem key={m.id} value={m.id}>
-                        {m.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="eval-judge">Judge model</Label>
-                <Select value={judgeModel} onValueChange={(v) => setJudgeModel(v as ChatModelId)}>
-                  <SelectTrigger id="eval-judge">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {available.map((m) => (
-                      <SelectItem key={m.id} value={m.id}>
-                        {m.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-          )}
-          <p className="text-sm text-muted-foreground">
-            {cases} case{cases === 1 ? '' : 's'} ·{' '}
-            {answer
-              ? `about $${(cases * USD_PER_ANSWERED_CASE).toFixed(2)} in model calls`
-              : 'embeddings only (well under a cent)'}
-          </p>
-          {start.error && <ApiErrorAlert error={start.error} capability="evals.run" />}
-        </div>
-        <DialogFooter>
+      }
+      title="Run an eval"
+      description="Every case goes through the same pipeline as the Ask page. The worker runs it; this page follows its progress."
+      size="lg"
+      footer={
+        <>
           <Button
             disabled={!set || start.isPending}
             onClick={() => {
@@ -255,8 +120,131 @@ export function StartRunDialog({ sets, defaultSetId }: { sets: EvalSet[]; defaul
           >
             Start run
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <div className="grid gap-4">
+        <div className="grid gap-2">
+          <Label htmlFor="eval-set">Eval set</Label>
+          <Select value={set?.id} onValueChange={setSetId}>
+            <SelectTrigger id="eval-set">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {sets.map((s) => (
+                <SelectItem key={s.id} value={s.id}>
+                  {s.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-2">
+            <Label htmlFor="eval-retrieval">Retrieval</Label>
+            <Select value={retrieval} onValueChange={(v) => setRetrieval(v as EvalRetrievalMode)}>
+              <SelectTrigger id="eval-retrieval">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {evalRetrievalModes.map((mode) => (
+                  <SelectItem key={mode} value={mode}>
+                    {mode === 'hybrid'
+                      ? 'Hybrid'
+                      : mode === 'vector'
+                        ? 'Vector only'
+                        : 'Keyword only'}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="eval-k">Passages scored (k)</Label>
+            <Input
+              id="eval-k"
+              type="number"
+              min={5}
+              max={50}
+              value={k}
+              onChange={(event) => setK(Number(event.target.value))}
+            />
+          </div>
+        </div>
+        <Check id="eval-rerank" label="Rerank" checked={rerank} onChange={setRerank} />
+        {rerank && (
+          <div className="grid gap-2">
+            <Label htmlFor="eval-rerank-pace">Rerank calls per minute</Label>
+            <Input
+              id="eval-rerank-pace"
+              type="number"
+              min={1}
+              placeholder="No limit"
+              value={rerankPerMinute}
+              onChange={(event) => setRerankPerMinute(event.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              10 for a Cohere trial key; over its limit, reranking falls back and the run says so.
+              Leave blank for no limit.
+            </p>
+          </div>
+        )}
+        <Check
+          id="eval-smoke"
+          label="Smoke cases only"
+          checked={smokeOnly}
+          onChange={setSmokeOnly}
+          hint="The smaller set CI runs."
+        />
+        <Check
+          id="eval-answer"
+          label="Answer and judge"
+          checked={answer}
+          onChange={setAnswer}
+          hint="Off: retrieval only, which costs embeddings only."
+        />
+        {answer && (
+          <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-2">
+              <Label htmlFor="eval-model">Answer model</Label>
+              <Select value={chosenModel} onValueChange={(v) => setModel(v as ChatModelId)}>
+                <SelectTrigger id="eval-model">
+                  <SelectValue placeholder="Workspace model" />
+                </SelectTrigger>
+                <SelectContent>
+                  {available.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>
+                      {m.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="eval-judge">Judge model</Label>
+              <Select value={judgeModel} onValueChange={(v) => setJudgeModel(v as ChatModelId)}>
+                <SelectTrigger id="eval-judge">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {available.map((m) => (
+                    <SelectItem key={m.id} value={m.id}>
+                      {m.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        )}
+        <p className="text-sm text-muted-foreground">
+          {cases} case{cases === 1 ? '' : 's'} ·{' '}
+          {answer
+            ? `about $${(cases * USD_PER_ANSWERED_CASE).toFixed(2)} in model calls`
+            : 'embeddings only (well under a cent)'}
+        </p>
+        {start.error && <ApiErrorAlert error={start.error} capability="evals.run" />}
+      </div>
+    </Modal>
   );
 }

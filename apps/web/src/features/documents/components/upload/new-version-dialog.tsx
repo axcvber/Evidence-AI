@@ -6,17 +6,9 @@ import { FileUp, Upload } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { Modal, ModalCancel, ModalFooter } from '@/components/modal';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
-import { Dropzone, precheckFile } from '@/features/documents/components/dropzone';
+import { Dropzone, precheckFile } from '@/features/documents/components/upload/dropzone';
 import { useInvalidateDocuments } from '@/features/documents/api/queries';
 import { UploadStep, useUploadDocument } from '@/features/documents/hooks/use-upload-document';
 import { Can, useWorkspace } from '@/features/workspace/context/workspace-context';
@@ -28,7 +20,10 @@ const stepLabels: Record<UploadStep, string> = {
   creating: 'Adding…',
 };
 
-/** Mounted only while the dialog is open, so each opening starts empty. */
+/**
+ * Mounted with the dialog's content, which Radix removes once the close animation ends, so each
+ * opening starts empty.
+ */
 function NewVersionForm({
   document,
   onBusyChange,
@@ -105,11 +100,12 @@ function NewVersionForm({
           </p>
         )}
       </div>
-      <DialogFooter>
+      <ModalFooter>
+        <ModalCancel disabled={upload.isPending} />
         <Button onClick={submit} disabled={!file || invalid !== null || upload.isPending}>
           {upload.isPending ? 'Uploading…' : `Upload as version ${String(document.version + 1)}`}
         </Button>
-      </DialogFooter>
+      </ModalFooter>
     </>
   );
 }
@@ -129,13 +125,12 @@ export function NewVersionDialog({
 
   return (
     <Can capability="documents.upload">
-      <Dialog
+      <Modal
         open={open}
-        onOpenChange={(next) => {
-          if (!busy) setOpen(next);
-        }}
-      >
-        <DialogTrigger asChild>
+        size="md"
+        locked={busy}
+        onOpenChange={setOpen}
+        trigger={
           <Button
             size="sm"
             variant="outline"
@@ -144,24 +139,17 @@ export function NewVersionDialog({
           >
             <Upload /> New version
           </Button>
-        </DialogTrigger>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>New version of “{document.title}”</DialogTitle>
-            <DialogDescription>
-              It keeps the document&apos;s title, collection and sharing. Search keeps using the
-              current version until the new one is indexed.
-            </DialogDescription>
-          </DialogHeader>
-          {open && (
-            <NewVersionForm
-              document={document}
-              onBusyChange={setBusy}
-              onDone={() => setOpen(false)}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+        }
+        title={<>New version of “{document.title}”</>}
+        description={
+          <>
+            It keeps the document&apos;s title, collection and sharing. Search keeps using the
+            current version until the new one is indexed.
+          </>
+        }
+      >
+        <NewVersionForm document={document} onBusyChange={setBusy} onDone={() => setOpen(false)} />
+      </Modal>
     </Can>
   );
 }

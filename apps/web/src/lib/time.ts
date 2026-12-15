@@ -39,3 +39,12 @@ export function clockTime(iso: string, timeZone?: string): string {
     timeZone,
   }).format(new Date(iso));
 }
+
+/** A date and time as "Dec 15, 2026, 2:22 AM", in the given time zone (the browser's by default). */
+export function dateTime(iso: string, timeZone?: string): string {
+  return new Intl.DateTimeFormat('en-US', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone,
+  }).format(new Date(iso));
+}

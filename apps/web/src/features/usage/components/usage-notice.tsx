@@ -36,7 +36,7 @@ export function UsageNotice({ usage }: { usage: MyUsage }) {
         ? `You have used ${formatPercent(member.spentUsd, member.limitUsd)} of your AI allowance for the month.`
         : null;
     return (
-      <Alert>
+      <Alert variant={'warning'}>
         <TriangleAlert />
         <AlertTitle>Close to the monthly AI limit</AlertTitle>
         <AlertDescription>

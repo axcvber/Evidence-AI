@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clockTime, daysAgo, timeAgo } from './time';
+import { clockTime, dateTime, daysAgo, timeAgo } from './time';
 
 const now = Date.parse('2026-12-10T12:00:00.000Z');
 const before = (ms: number) => new Date(now - ms).toISOString();
@@ -45,5 +45,11 @@ describe('clockTime', () => {
 
   it('uses the given time zone', () => {
     expect(clockTime('2026-12-10T02:22:00.000Z', 'America/New_York')).toBe('09:22 PM');
+  });
+});
+
+describe('dateTime', () => {
+  it('shows the date and the time', () => {
+    expect(dateTime('2026-12-15T02:22:00.000Z', 'UTC')).toBe('Dec 15, 2026, 2:22 AM');
   });
 });

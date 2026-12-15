@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
+import { useLastValue } from '@/hooks/use-last-value';
 import { FormError } from '@/features/auth/components/auth-card';
 import { useCan } from '@/features/workspace/context/workspace-context';
 import { authClient } from '@/lib/auth-client';
@@ -177,12 +178,20 @@ function GroupMembers({ group }: { group: Group }) {
   );
 }
 
-export function GroupSheet({ group, onClose }: { group: Group | null; onClose: () => void }) {
+export function GroupSheet({
+  group: selected,
+  onClose,
+}: {
+  group: Group | null;
+  onClose: () => void;
+}) {
+  // The last group stays in the sheet while it slides out.
+  const group = useLastValue(selected);
   const canManage = useCan('groups.manage');
   const deleteGroup = useDeleteGroup();
 
   return (
-    <Sheet open={group !== null} onOpenChange={(open) => !open && onClose()}>
+    <Sheet open={selected !== null} onOpenChange={(open) => !open && onClose()}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-md">
         {group && (
           <div className="space-y-6 p-4">

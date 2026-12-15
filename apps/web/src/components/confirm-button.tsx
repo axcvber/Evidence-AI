@@ -1,17 +1,8 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
+import { Modal, ModalCancel } from '@/components/modal';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
 
 /** A button that asks before doing something destructive. `onConfirm` returning false keeps it open. */
 export function ConfirmButton({
@@ -44,26 +35,24 @@ export function ConfirmButton({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
+    <Modal
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
         <Button variant={variant} size={size} disabled={disabled}>
           {children}
         </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="outline">Cancel</Button>
-          </DialogClose>
+      }
+      title={title}
+      description={description}
+      footer={
+        <>
+          <ModalCancel />
           <Button variant="destructive" disabled={pending} onClick={() => void confirm()}>
             {confirmLabel}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    />
   );
 }

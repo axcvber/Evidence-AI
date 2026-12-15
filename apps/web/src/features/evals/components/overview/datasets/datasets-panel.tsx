@@ -17,19 +17,9 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useWorkspace } from '@/features/workspace/context/workspace-context';
-import { exportEvalSet, useDeleteEvalSet, useImportEvalSet } from '../api/queries';
-import { caseTypeLabels } from '../lib/case-types';
-
-function download(name: string, data: unknown) {
-  const url = URL.createObjectURL(
-    new Blob([`${JSON.stringify(data, null, 2)}\n`], { type: 'application/json' }),
-  );
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `${name.replace(/[^\w.-]+/g, '-').toLowerCase()}.json`;
-  link.click();
-  URL.revokeObjectURL(url);
-}
+import { exportEvalSet, useDeleteEvalSet, useImportEvalSet } from '../../../api/queries';
+import { caseTypeLabels } from '../../../lib/case-types';
+import { downloadJson } from '../../../lib/download-json';
 
 /** Eval sets: import from and export to their JSON file, open their cases, delete them. */
 export function DatasetsPanel({ sets }: { sets: EvalSet[] }) {
@@ -139,7 +129,7 @@ export function DatasetsPanel({ sets }: { sets: EvalSet[] }) {
                       aria-label={`Export ${set.name}`}
                       onClick={() => {
                         exportEvalSet(set.id).then(
-                          (file) => download(set.name, file),
+                          (file) => downloadJson(set.name, file),
                           (error: unknown) =>
                             toast.error(error instanceof Error ? error.message : 'Export failed'),
                         );

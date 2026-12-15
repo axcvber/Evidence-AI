@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clockTime, dateTime, daysAgo, timeAgo } from './time';
+import { calendarDate, clockTime, dateTime, daysAgo, timeAgo } from './time';
 
 const now = Date.parse('2026-12-10T12:00:00.000Z');
 const before = (ms: number) => new Date(now - ms).toISOString();
@@ -51,5 +51,12 @@ describe('clockTime', () => {
 describe('dateTime', () => {
   it('shows the date and the time', () => {
     expect(dateTime('2026-12-15T02:22:00.000Z', 'UTC')).toBe('Dec 15, 2026, 2:22 AM');
+  });
+});
+
+describe('calendarDate', () => {
+  it('shows the date alone', () => {
+    expect(calendarDate('2026-12-15T23:30:00.000Z', 'UTC')).toBe('Dec 15, 2026');
+    expect(calendarDate('2026-12-15T23:30:00.000Z', 'Europe/Kyiv')).toBe('Dec 16, 2026');
   });
 });

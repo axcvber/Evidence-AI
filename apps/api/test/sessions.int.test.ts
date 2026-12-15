@@ -149,6 +149,21 @@ describe('auth rate limits shared through Redis', () => {
     // Another client is unaffected: limits are per client IP, not global.
     await signIn(b, email, randomClientIp());
   });
+
+  it('limits invitations (each one sends an email) to 10 a minute per IP', async () => {
+    const admin = await signUpVerified(a.server, emails, uniqueEmail('inviter'));
+    await createWorkspace(admin, 'Inviter', uniqueSlug('inviter'));
+    const invite = () =>
+      admin
+        .post('/api/auth/organization/invite-member')
+        .send({ email: uniqueEmail('invitee'), role: 'viewer' });
+
+    const statuses: number[] = [];
+    for (let i = 0; i < 11; i++) statuses.push((await invite()).status);
+
+    expect(statuses.slice(0, 10).every((s) => s === 200)).toBe(true);
+    expect(statuses[10]).toBe(429);
+  });
 });
 
 describe('when Redis is unreachable', () => {

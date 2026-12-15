@@ -4,7 +4,6 @@ import type {
   AddEvalCaseBody,
   EvalCandidateStatus,
   EvalCaseType,
-  EvalRun,
   EvalRunConfigInput,
   EvalSetFile,
 } from '@evidence/shared';
@@ -14,13 +13,14 @@ import { useWorkspace } from '@/features/workspace/context/workspace-context';
 import { workspaceKeys } from '@/features/workspace/api/keys';
 import { browserApi } from '@/lib/api/browser-api';
 import { evalKeys } from './keys';
-
-/** How often runs refresh while one is queued or running. */
-const POLL_MS = 3_000;
-const PAGE_SIZE = 100;
-
-export const isActive = (run: Pick<EvalRun, 'status'>) =>
-  run.status === 'queued' || run.status === 'running';
+import {
+  evalCaseListOptions,
+  evalComparisonOptions,
+  evalResultListOptions,
+  evalRunListOptions,
+  evalRunOptions,
+  evalSetListOptions,
+} from './options';
 
 function useKeys() {
   const id = useWorkspace().workspace.id;
@@ -28,24 +28,13 @@ function useKeys() {
 }
 
 export function useEvalSets() {
-  return useQuery({
-    queryKey: useKeys().sets,
-    queryFn: () => browserApi(evalEndpoints.listSets, { query: { limit: 100 } }),
-  });
+  return useQuery(evalSetListOptions(useWorkspace().workspace.id, browserApi));
 }
 
 export function useEvalCases(evalSetId: string, type: EvalCaseType | undefined) {
-  const keys = useKeys();
-  return useInfiniteQuery({
-    queryKey: [...keys.sets, evalSetId, 'cases', type ?? 'all'],
-    initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) =>
-      browserApi(evalEndpoints.listCases, {
-        params: { evalSetId },
-        query: { limit: PAGE_SIZE, cursor: pageParam, type },
-      }),
-    getNextPageParam: (page) => page.nextCursor ?? undefined,
-  });
+  return useInfiniteQuery(
+    evalCaseListOptions(useWorkspace().workspace.id, evalSetId, type, browserApi),
+  );
 }
 
 export function useImportEvalSet() {
@@ -77,45 +66,22 @@ export function exportEvalSet(evalSetId: string) {
 
 /** Runs, newest first (one page of 100); refreshes while any is queued or running. */
 export function useEvalRuns(evalSetId?: string) {
-  const keys = useKeys();
-  return useQuery({
-    queryKey: [...keys.runs, 'list', evalSetId ?? 'all'],
-    queryFn: () => browserApi(evalEndpoints.listRuns, { query: { limit: 100, evalSetId } }),
-    refetchInterval: (query) => (query.state.data?.items.some(isActive) ? POLL_MS : false),
-  });
+  return useQuery(evalRunListOptions(useWorkspace().workspace.id, evalSetId, browserApi));
 }
 
 export function useEvalRun(evalRunId: string) {
-  const keys = useKeys();
-  return useQuery({
-    queryKey: [...keys.runs, 'detail', evalRunId],
-    queryFn: () => browserApi(evalEndpoints.getRun, { params: { evalRunId } }),
-    refetchInterval: (query) => (query.state.data && isActive(query.state.data) ? POLL_MS : false),
-  });
+  return useQuery(evalRunOptions(useWorkspace().workspace.id, evalRunId, browserApi));
 }
 
 /** Every result of a run (pages of 100); refreshes with the run while it is active. */
 export function useEvalResults(evalRunId: string, active: boolean) {
-  const keys = useKeys();
-  return useInfiniteQuery({
-    queryKey: [...keys.runs, 'results', evalRunId],
-    initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) =>
-      browserApi(evalEndpoints.listResults, {
-        params: { evalRunId },
-        query: { limit: PAGE_SIZE, cursor: pageParam },
-      }),
-    getNextPageParam: (page) => page.nextCursor ?? undefined,
-    refetchInterval: active ? POLL_MS : false,
-  });
+  return useInfiniteQuery(
+    evalResultListOptions(useWorkspace().workspace.id, evalRunId, active, browserApi),
+  );
 }
 
 export function useEvalComparison(base: string, target: string) {
-  const keys = useKeys();
-  return useQuery({
-    queryKey: [...keys.runs, 'compare', base, target],
-    queryFn: () => browserApi(evalEndpoints.compareRuns, { query: { base, target } }),
-  });
+  return useQuery(evalComparisonOptions(useWorkspace().workspace.id, base, target, browserApi));
 }
 
 export function useStartEvalRun() {

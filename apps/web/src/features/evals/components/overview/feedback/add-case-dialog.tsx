@@ -18,16 +18,14 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { caseTypeLabels } from '../lib/case-types';
-import { useAddEvalCase, useReadableDocumentTitles } from '../api/queries';
-import { Check } from './start-run-dialog';
+import { caseTypeLabels, expectsNotFound } from '../../../lib/case-types';
+import { useAddEvalCase, useReadableDocumentTitles } from '../../../api/queries';
+import { CheckField } from '../../shared/check-field';
 
 interface EvidenceRow {
   document: string;
   quote: string;
 }
-
-const expectsAnswer = (type: EvalCaseType) => type !== 'unanswerable' && type !== 'restricted';
 
 /**
  * Turns a shared answer into a case of a set. The admin writes the evidence (a document they
@@ -65,7 +63,7 @@ export function AddCaseDialog({ candidate, sets }: { candidate: EvalCandidate; s
       question,
       history: type === 'follow_up' ? visibleHistory : [],
       evidence: needsEvidence ? evidence.filter((e) => e.document || e.quote) : [],
-      referenceAnswer: expectsAnswer(type) ? reference || undefined : undefined,
+      referenceAnswer: !expectsNotFound(type) ? reference || undefined : undefined,
       askAs: {
         groups: groups
           .split(',')
@@ -224,7 +222,7 @@ export function AddCaseDialog({ candidate, sets }: { candidate: EvalCandidate; s
           </fieldset>
         )}
 
-        {expectsAnswer(type) ? (
+        {!expectsNotFound(type) ? (
           <div className="grid gap-2">
             <Label htmlFor={`${ids}-reference`}>Reference answer</Label>
             <Textarea
@@ -262,7 +260,7 @@ export function AddCaseDialog({ candidate, sets }: { candidate: EvalCandidate; s
             placeholder="No group"
           />
         </div>
-        <Check
+        <CheckField
           id={`${ids}-smoke`}
           label="In the smoke set"
           checked={smoke}

@@ -27,8 +27,10 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { LocalTime } from '@/components/local-time';
 import { Can, useCan, useWorkspace } from '@/features/workspace/context/workspace-context';
 import { authClient } from '@/lib/auth-client';
+import { useWorkspaceMembers } from '../api/queries';
 
 /** Roles the current user may hand out: owners can make owners, admins everything below. */
 function assignableRoles(myRole: WorkspaceRole): WorkspaceRole[] {
@@ -118,7 +120,7 @@ export function MembersPage() {
   const router = useRouter();
   const { user, workspace } = useWorkspace();
   const canInvite = useCan('members.invite');
-  const { data: full, isPending, refetch } = authClient.useActiveOrganization();
+  const { data: full, isPending, refetch } = useWorkspaceMembers();
   const [busy, setBusy] = useState(false);
   const pendingInvitations = (full?.invitations ?? []).filter(
     (i) => i.status === 'pending' && new Date(i.expiresAt).getTime() > Date.now(),
@@ -243,7 +245,8 @@ export function MembersPage() {
                     </Badge>
                   </TableCell>
                   <TableCell className="text-muted-foreground">
-                    Expires {new Date(invitation.expiresAt).toLocaleDateString()}
+                    Expires{' '}
+                    <LocalTime iso={new Date(invitation.expiresAt).toISOString()} format="date" />
                   </TableCell>
                   <TableCell className="space-x-2 text-right">
                     <Button

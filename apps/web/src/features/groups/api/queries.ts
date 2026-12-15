@@ -5,22 +5,14 @@ import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-q
 import { useWorkspace } from '@/features/workspace/context/workspace-context';
 import { browserApi } from '@/lib/api/browser-api';
 import { groupKeys } from './keys';
-
-const PAGE_SIZE = 25;
+import { groupListOptions, PAGE_SIZE } from './options';
 
 function useGroupKeys() {
   return groupKeys(useWorkspace().workspace.id);
 }
 
 export function useGroups() {
-  const keys = useGroupKeys();
-  return useInfiniteQuery({
-    queryKey: keys.all,
-    initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) =>
-      browserApi(groupEndpoints.list, { query: { limit: PAGE_SIZE, cursor: pageParam } }),
-    getNextPageParam: (page) => page.nextCursor ?? undefined,
-  });
+  return useInfiniteQuery(groupListOptions(useWorkspace().workspace.id, browserApi));
 }
 
 export function useGroupMembers(groupId: string) {

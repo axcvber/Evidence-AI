@@ -1,19 +1,22 @@
 'use client';
 
-import { ApiErrorAlert, RoleRequired } from '@/components/api-error-alert';
+import { ApiErrorAlert } from '@/components/api-error-alert';
 import { PageHeader } from '@/components/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useCan } from '@/features/workspace/context/workspace-context';
-import { DatasetsPanel } from './datasets-panel';
-import { FeedbackPanel } from './feedback-panel';
-import { useEvalSets } from '../api/queries';
-import { RunsPanel } from './runs-panel';
+import { DatasetsPanel } from './datasets/datasets-panel';
+import { FeedbackPanel } from './feedback/feedback-panel';
+import { useEvalSets } from '../../api/queries';
+import { RunsPanel } from './runs/runs-panel';
+import { EvalsOnly } from '../shared/evals-only';
 
+/** Evals: runs with their trends, the eval sets, and answers members shared for review. */
 export function EvalsPage() {
-  const allowed = useCan('evals.run');
-  if (!allowed) return <RoleRequired capability="evals.run" />;
-  return <Evals />;
+  return (
+    <EvalsOnly>
+      <Evals />
+    </EvalsOnly>
+  );
 }
 
 function Evals() {

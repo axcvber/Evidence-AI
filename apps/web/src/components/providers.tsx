@@ -13,7 +13,7 @@ export function Providers({ children }: { children: ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         {children}
-        <Toaster richColors />
+        <Toaster richColors theme="light" />
       </TooltipProvider>
       {/* Left out of production builds by the package itself. */}
       <ReactQueryDevtools buttonPosition="bottom-right" />

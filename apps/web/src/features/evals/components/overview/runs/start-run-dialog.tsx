@@ -6,7 +6,7 @@ import { Play } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ApiErrorAlert } from '@/components/api-error-alert';
-import { Modal } from '@/components/modal';
+import { Modal, ModalCancel } from '@/components/modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -17,40 +17,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { useAvailableModels, useStartEvalRun } from '../api/queries';
+import { useAvailableModels, useStartEvalRun } from '../../../api/queries';
+import { CheckField } from '../../shared/check-field';
 
 /** Rough cost of a run with answers, from the real handbook runs (4.5): ≈ $0.008 a case. */
 const USD_PER_ANSWERED_CASE = 0.008;
-
-export function Check({
-  id,
-  label,
-  checked,
-  onChange,
-  hint,
-}: {
-  id: string;
-  label: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  hint?: string;
-}) {
-  return (
-    <div className="flex items-start gap-2">
-      <input
-        id={id}
-        type="checkbox"
-        className="mt-1 size-4 accent-primary"
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-      />
-      <div>
-        <Label htmlFor={id}>{label}</Label>
-        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-      </div>
-    </div>
-  );
-}
 
 /** Starts a run of a set; the worker runs it and the runs list follows it. */
 export function StartRunDialog({ sets, defaultSetId }: { sets: EvalSet[]; defaultSetId?: string }) {
@@ -90,6 +61,7 @@ export function StartRunDialog({ sets, defaultSetId }: { sets: EvalSet[]; defaul
       size="lg"
       footer={
         <>
+          <ModalCancel disabled={start.isPending} />
           <Button
             disabled={!set || start.isPending}
             onClick={() => {
@@ -171,7 +143,7 @@ export function StartRunDialog({ sets, defaultSetId }: { sets: EvalSet[]; defaul
             />
           </div>
         </div>
-        <Check id="eval-rerank" label="Rerank" checked={rerank} onChange={setRerank} />
+        <CheckField id="eval-rerank" label="Rerank" checked={rerank} onChange={setRerank} />
         {rerank && (
           <div className="grid gap-2">
             <Label htmlFor="eval-rerank-pace">Rerank calls per minute</Label>
@@ -189,14 +161,14 @@ export function StartRunDialog({ sets, defaultSetId }: { sets: EvalSet[]; defaul
             </p>
           </div>
         )}
-        <Check
+        <CheckField
           id="eval-smoke"
           label="Smoke cases only"
           checked={smokeOnly}
           onChange={setSmokeOnly}
           hint="The smaller set CI runs."
         />
-        <Check
+        <CheckField
           id="eval-answer"
           label="Answer and judge"
           checked={answer}

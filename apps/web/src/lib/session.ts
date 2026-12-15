@@ -5,8 +5,8 @@ import { redirect } from 'next/navigation';
 import { cache } from 'react';
 import { getServerEnv } from '@/env';
 import { apiUnavailable } from '@/lib/api/api-unavailable';
-import { forwardedHeaders } from '@/lib/api/forwarded-headers';
 import { authClient } from '@/lib/auth-client';
+import { serverAuthFetchOptions } from '@/lib/server-auth-fetch';
 
 /**
  * The session in Server Components: Better Auth's getSession with the visitor's cookies, as the
@@ -17,9 +17,7 @@ import { authClient } from '@/lib/auth-client';
 export const getServerSession = cache(async (): Promise<SessionData | null> => {
   const apiUrl = getServerEnv().API_URL;
   const { data, error } = await authClient
-    .getSession({
-      fetchOptions: { baseURL: `${apiUrl}/api/auth`, headers: await forwardedHeaders() },
-    })
+    .getSession({ fetchOptions: await serverAuthFetchOptions() })
     .catch((cause: unknown) => {
       // fetch itself failed: the API isn't running or is restarting.
       throw apiUnavailable(apiUrl, cause);

@@ -20,6 +20,8 @@ export function rateLimitOptions(enabled: boolean): BetterAuthOptions['rateLimit
       '/change-password': { window: 60, max: 5 },
       '/change-email': { window: 60, max: 3 },
       '/delete-user': { window: 60, max: 3 },
+      // Invite and the Members page's Resend: each call emails someone outside the workspace.
+      '/organization/invite-member': { window: 60, max: 10 },
       // Called on every page load and focus, so generous. The web server forwards the
       // visitor's X-Forwarded-For on its own calls (getServerSession, serverApi), so each
       // visitor has their own bucket rather than sharing the web server's address.

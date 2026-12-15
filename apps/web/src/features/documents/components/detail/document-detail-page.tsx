@@ -7,6 +7,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { ApiErrorAlert } from '@/components/api-error-alert';
 import { PageHeader } from '@/components/page-header';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspace } from '@/features/workspace/context/workspace-context';
 import { isApiError } from '@/lib/api/api-error';
@@ -43,9 +44,11 @@ export function DocumentDetailPage({ documentId }: { documentId: string }) {
   const clearFocus = () => router.replace(pathname, { scroll: false });
 
   const back = (
-    <Link href={routes.DOCUMENTS} className="inline-flex items-center gap-1 text-sm underline">
-      <ArrowLeft className="size-4" /> Documents
-    </Link>
+    <Button asChild variant="ghost" size="sm" className="-ml-2 w-fit">
+      <Link href={routes.DOCUMENTS}>
+        <ArrowLeft /> Documents
+      </Link>
+    </Button>
   );
 
   if (document.isPending) return <Skeleton className="h-64 w-full" />;

@@ -5,12 +5,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useWorkspace } from '@/features/workspace/context/workspace-context';
 import { browserApi } from '@/lib/api/browser-api';
 import { usageKeys } from './keys';
+import { usageReportOptions } from './options';
 
 export function useUsageReport(month: string | undefined) {
-  return useQuery({
-    queryKey: usageKeys(useWorkspace().workspace.id).report(month),
-    queryFn: () => browserApi(usageEndpoints.report, { query: { month } }),
-  });
+  return useQuery(usageReportOptions(useWorkspace().workspace.id, month, browserApi));
 }
 
 export function useMyUsage() {

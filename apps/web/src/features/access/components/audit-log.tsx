@@ -1,10 +1,10 @@
 'use client';
 
 import type { AuditAction } from '@evidence/shared';
-import { auditActionNames, auditEndpoints } from '@evidence/shared';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { auditActionNames } from '@evidence/shared';
 import { useState } from 'react';
 import { ApiErrorAlert } from '@/components/api-error-alert';
+import { LocalTime } from '@/components/local-time';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,23 +16,10 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useWorkspace } from '@/features/workspace/context/workspace-context';
-import { browserApi } from '@/lib/api/browser-api';
+import { useAuditLog } from '../api/queries';
 import { actionLabels, describeAudit } from '../lib/describe-audit';
 
-const PAGE_SIZE = 25;
 const ALL = '__all__';
-function useAuditLog(action: AuditAction | undefined) {
-  // Keys start with the workspace ID so another workspace's cached data never shows up.
-  const workspaceId = useWorkspace().workspace.id;
-  return useInfiniteQuery({
-    queryKey: ['workspace', workspaceId, 'audit-log', action ?? 'all'],
-    initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) =>
-      browserApi(auditEndpoints.list, { query: { limit: PAGE_SIZE, cursor: pageParam, action } }),
-    getNextPageParam: (page) => page.nextCursor ?? undefined,
-  });
-}
 
 /** For admins and owners: who changed document sharing and group membership, newest first. */
 export function AuditLog() {
@@ -76,9 +63,11 @@ export function AuditLog() {
               <li key={entry.id} className="flex flex-wrap items-baseline gap-2 px-3 py-2">
                 <Badge variant="outline">{actionLabels[entry.action]}</Badge>
                 <span className="flex-1">{describeAudit(entry)}</span>
-                <time className="text-xs text-muted-foreground" dateTime={entry.createdAt}>
-                  {new Date(entry.createdAt).toLocaleString()}
-                </time>
+                <LocalTime
+                  iso={entry.createdAt}
+                  format="dateTime"
+                  className="text-xs text-muted-foreground"
+                />
               </li>
             ))}
           </ul>

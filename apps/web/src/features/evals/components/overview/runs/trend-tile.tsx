@@ -3,10 +3,11 @@
 import type { EvalRun } from '@evidence/shared';
 import { ArrowDownRight, ArrowUpRight, ShieldAlert } from 'lucide-react';
 import { useState } from 'react';
+import { LocalTime } from '@/components/local-time';
 import { Card, CardContent } from '@/components/ui/card';
-import type { MetricKey } from '../lib/metric-format';
-import { configSummary, delta, formatDelta, metricDef, setupKey } from '../lib/metric-format';
-import { nearestIndex, trendGeometry } from '../lib/trend';
+import type { MetricKey } from '../../../lib/metric-format';
+import { configSummary, delta, formatDelta, metricDef, setupKey } from '../../../lib/metric-format';
+import { nearestIndex, trendGeometry } from '../../../lib/trend';
 
 const BOX = { width: 240, height: 56, pad: 6 };
 
@@ -141,10 +142,7 @@ export function TrendTile({ metric, runs }: { metric: MetricKey; runs: EvalRun[]
             >
               <div className="font-medium tabular-nums">{def.format(point.value)}</div>
               <div className="text-muted-foreground">
-                {new Date(pointRun.createdAt).toLocaleString(undefined, {
-                  dateStyle: 'medium',
-                  timeStyle: 'short',
-                })}
+                <LocalTime iso={pointRun.createdAt} format="dateTime" />
               </div>
               <div className="text-muted-foreground">{configSummary(pointRun.config)}</div>
               {(pointRun.metrics?.overall.leakedCases ?? 0) > 0 && (

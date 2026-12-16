@@ -180,7 +180,7 @@ Smoke runs vary by a case or two between runs; one case is about 2.3–2.6 point
   - Gemini could also spend its whole output budget thinking and return nothing, so its reasoning level is set per model, measured on real prompts.
 - **An admin could read HR-only text through the evals.** Eval runs retrieve as each case's groups, and the results page showed those passages and answers to every admin. Found while building feedback-to-evals. Results and shared answers now apply the viewer's own sharing, and both read paths have cases in the leakage suite.
 - **The first quality numbers were misleading.** Faithfulness was low mostly because a parser bug dropped citations written right after a full stop (`weeks.[2]`), so real citations went unchecked on the Ask page too; much of the low correctness was the judge penalising correct extra detail. Lesson: read the failing cases before tuning the system.
-- **Experiments were skipped.** The planned vector-vs-hybrid, rerank on/off, chunk-size and two-embedding-model comparisons would have used up the Cohere trial key's monthly calls and needed a second index. The accuracy pass's before/after runs stand in for them for now.
+- **Experiments were dropped.** The planned vector-vs-hybrid, rerank on/off, chunk-size and two-embedding-model comparisons would have used up the Cohere trial key's monthly calls and needed a second index. The accuracy pass's before/after runs stand in for them.
 - **"Thanks" gets a full answer.** Every message runs the question path, so "thanks" costs a search and can come back as an uncited "You're welcome!", breaking the every-sentence-cites rule. It's the first item of Phase 6.
 
 ## Running it locally

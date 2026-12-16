@@ -34,7 +34,7 @@ export function ActivateWorkspace({ slug }: { slug: string }) {
           <AlertTitle>Can&apos;t reach the server</AlertTitle>
           <AlertDescription>
             It may be restarting. Reload the page in a moment, or{' '}
-            <Link href={ROUTES.HOME}>go to your workspaces</Link>.
+            <Link href={ROUTES.APP}>go to your workspaces</Link>.
           </AlertDescription>
         </Alert>
       </main>
@@ -47,7 +47,7 @@ export function ActivateWorkspace({ slug }: { slug: string }) {
           <AlertTitle>Workspace not available</AlertTitle>
           <AlertDescription>
             It doesn&apos;t exist or you aren&apos;t a member.{' '}
-            <Link href={ROUTES.HOME}>Go to your workspaces</Link>.
+            <Link href={ROUTES.APP}>Go to your workspaces</Link>.
           </AlertDescription>
         </Alert>
       </main>

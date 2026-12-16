@@ -1,14 +1,24 @@
-import { ROUTES } from '@evidence/shared';
-import { redirect } from 'next/navigation';
-import { getServerSession } from '@/lib/session';
+import type { Metadata } from 'next';
+import { cookies } from 'next/headers';
+import { getServerEnv } from '@/env';
+import { LandingPage } from '@/features/landing/components/landing-page';
+import { hasSessionCookie } from '@/lib/session-cookie';
 
-/** Sends signed-in users to their workspace and everyone else to sign in. */
+const description =
+  'Answers from your documents with verifiable citations, permission-aware search and measured quality.';
+
+export const metadata: Metadata = {
+  title: { absolute: 'Evidence AI - Answers with verifiable citations' },
+  description,
+  openGraph: { title: 'Evidence AI', description, type: 'website' },
+};
+
+/** Public: outside the site access gate (proxy.ts), and it calls no API. */
 export default async function Home() {
-  const session = await getServerSession();
-  if (!session) redirect(ROUTES.LOGIN);
-  redirect(
-    session.activeWorkspace
-      ? ROUTES.WORKSPACE(session.activeWorkspace.slug).ASK
-      : ROUTES.ONBOARDING,
+  return (
+    <LandingPage
+      signedIn={hasSessionCookie(await cookies())}
+      demoEmail={getServerEnv().DEMO_REQUEST_EMAIL}
+    />
   );
 }

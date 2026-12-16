@@ -18,7 +18,7 @@ export function LeaveWorkspaceButton() {
       toast.error(error.message ?? 'Could not leave the workspace');
       return false;
     }
-    router.push(ROUTES.HOME);
+    router.push(ROUTES.APP);
     router.refresh();
     return true;
   }

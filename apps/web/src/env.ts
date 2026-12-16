@@ -17,6 +17,12 @@ const serverSchema = z
       .url({ protocol: /^https?$/ })
       .transform((url) => new URL(url).origin)
       .optional(),
+    // Where the landing page's "Request a demo" button emails (mailto). Unset or empty hides the
+    // button. Server-side only: it is rendered into the landing page's HTML.
+    DEMO_REQUEST_EMAIL: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.email().optional(),
+    ),
   })
   .transform(({ SITE_ACCESS_ENABLED, ...env }) => ({
     ...env,

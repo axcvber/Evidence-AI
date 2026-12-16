@@ -18,7 +18,7 @@ export default async function InvitationsPage() {
           Workspaces that invited <strong>{session.user.email}</strong>.
         </>
       }
-      footer={<Link href={ROUTES.HOME}>Back</Link>}
+      footer={<Link href={ROUTES.APP}>Back</Link>}
     >
       <MyInvitations emptyText="You have no pending invitations." />
     </AuthCard>

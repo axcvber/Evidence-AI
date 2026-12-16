@@ -171,7 +171,8 @@ The app has 17 screens in five areas. A public demo workspace with sample docume
 | Area | Page | Route | What it shows | Who sees it |
 | --- | --- | --- | --- | --- |
 | Public | Access code | /access | One field for the access code; every other page sends visitors here until they enter one | Everyone |
-| Public | Landing | / | Value, 60-second demo video, eval results, "Try the demo" | Everyone |
+| Public | Landing | / | Value, demo video (a screenshot until 5.11), how it works, eval results, architecture, "Request a demo" (mailto); outside the access gate, calls no API | Everyone |
+| Public | App entry | /app | Redirects into the active workspace, onboarding or sign-in (where in-app "home" links go) | Everyone |
 | Public | Sign in / sign up | /login, /signup | Auth, accept invite | Everyone |
 | Public | Account recovery | /forgot-password, /reset-password, /verify-email | Reset password, confirm or resend email verification | Everyone |
 | Account | Account settings | /account/profile, /account/security, /account/sessions | Profile, password, email, connected Google/GitHub accounts, active sessions, delete account | Signed-in users |

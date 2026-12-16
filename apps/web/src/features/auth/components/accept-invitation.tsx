@@ -22,7 +22,7 @@ export function AcceptInvitation({ invitationId }: { invitationId: string }) {
       return;
     }
     await authClient.organization.setActive({ organizationId: data.member.organizationId });
-    router.push(ROUTES.HOME);
+    router.push(ROUTES.APP);
     router.refresh();
   }
 
@@ -35,7 +35,7 @@ export function AcceptInvitation({ invitationId }: { invitationId: string }) {
       setError(error.message ?? 'This invitation cannot be declined');
       return;
     }
-    router.push(ROUTES.HOME);
+    router.push(ROUTES.APP);
     router.refresh();
   }
 

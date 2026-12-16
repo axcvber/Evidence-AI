@@ -18,10 +18,13 @@ export async function ownerQuery(text: string, params: unknown[]) {
 export async function indexedDocument(title: string, text: string, shared: 'workspace' | 'group') {
   const documentId = randomUUID();
   const versionId = randomUUID();
+  // A collection of its own, made on first use (parallel workers may race: the upsert keeps
+  // one), so it never depends on what other tests left behind.
   const { rows } = await ownerQuery(
-    `select t.id as tenant_id, c.id as collection_id
-     from tenants t join collections c on c.tenant_id = t.id
-     where t.slug = 'acme-dev' order by c.created_at limit 1`,
+    `insert into collections (tenant_id, name)
+     select id, 'E2E fixtures' from tenants where slug = 'acme-dev'
+     on conflict (tenant_id, name) do update set name = excluded.name
+     returning tenant_id, id as collection_id`,
     [],
   );
   const { tenant_id: tenantId, collection_id: collectionId } = rows[0] as {

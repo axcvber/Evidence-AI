@@ -22,13 +22,31 @@ async function ownerQuery(text: string, params: unknown[]) {
   }
 }
 
+// Each upload test makes a collection of its own (reruns against the same database never
+// collide) and removes it afterwards, documents first, pass or fail. Leftovers would fill the
+// upload dialog's list, which shows the first 100 collections by name.
+const createdCollections: string[] = [];
+
+async function newCollection(page: Page): Promise<string> {
+  const name = `E2E ${randomUUID().slice(0, 8)}`;
+  expect((await page.request.post('/api/collections', { data: { name } })).status()).toBe(201);
+  createdCollections.push(name);
+  return name;
+}
+
+test.afterEach(async () => {
+  for (const name of createdCollections.splice(0)) {
+    await ownerQuery(
+      'delete from documents where collection_id in (select id from collections where name = $1)',
+      [name],
+    );
+    await ownerQuery('delete from collections where name = $1', [name]);
+  }
+});
+
 test('an editor uploads, retries a failure, opens and deletes a document', async ({ page }) => {
-  // A collection of its own, so reruns against the same database never collide.
-  const collection = `E2E ${randomUUID().slice(0, 8)}`;
   await signIn(page, 'editor@acme.test', SEED_PASSWORD);
-  expect(
-    (await page.request.post('/api/collections', { data: { name: collection } })).status(),
-  ).toBe(201);
+  const collection = await newCollection(page);
   await page.goto('/w/acme-dev/documents');
   const name = `handbook-${randomUUID().slice(0, 8)}`;
 
@@ -80,11 +98,8 @@ test('an editor uploads a new version; search keeps the old one until it is read
   page,
   browser,
 }) => {
-  const collection = `E2E ${randomUUID().slice(0, 8)}`;
   await signIn(page, 'editor@acme.test', SEED_PASSWORD);
-  expect(
-    (await page.request.post('/api/collections', { data: { name: collection } })).status(),
-  ).toBe(201);
+  const collection = await newCollection(page);
   await page.goto('/w/acme-dev/documents');
   const name = `policy-${randomUUID().slice(0, 8)}`;
 

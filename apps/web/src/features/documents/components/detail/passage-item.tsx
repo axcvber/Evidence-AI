@@ -32,7 +32,12 @@ export function PassageItem({
   const long = chunk.text.length > PREVIEW_CHARS;
   const item = useRef<HTMLLIElement>(null);
   useEffect(() => {
-    if (focused) item.current?.scrollIntoView({ block: 'center' });
+    const element = item.current;
+    if (!focused || !element) return;
+    // Centred when it fits; a passage taller than the screen starts at the top instead, or its
+    // heading would end up above the viewport (scroll-mt keeps it clear of the sticky header).
+    const fits = element.getBoundingClientRect().height < window.innerHeight * 0.7;
+    element.scrollIntoView({ block: fits ? 'center' : 'start' });
   }, [focused]);
   return (
     <li
@@ -40,7 +45,7 @@ export function PassageItem({
       aria-current={focused ? 'true' : undefined}
       className={
         focused
-          ? 'space-y-1 rounded-md border-b bg-highlight/30 px-2 py-3 ring-2 ring-warning/50 last:border-0'
+          ? 'scroll-mt-16 space-y-1 rounded-md border-b bg-highlight/30 px-2 py-3 ring-2 ring-warning/50 last:border-0'
           : 'space-y-1 border-b py-3 last:border-0'
       }
     >

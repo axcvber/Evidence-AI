@@ -15,10 +15,12 @@ export const metadata: Metadata = {
 
 /** Public: outside the site access gate (proxy.ts), and it calls no API. */
 export default async function Home() {
+  const env = getServerEnv();
   return (
     <LandingPage
       signedIn={hasSessionCookie(await cookies())}
-      demoEmail={getServerEnv().DEMO_REQUEST_EMAIL}
+      demoEmail={env.DEMO_REQUEST_EMAIL}
+      videoUrl={env.LANDING_VIDEO_URL}
     />
   );
 }

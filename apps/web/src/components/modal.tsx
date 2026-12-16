@@ -69,7 +69,11 @@ export function Modal({
   return (
     <Dialog open={isOpen} onOpenChange={change}>
       {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
-      <DialogContent className={cn('max-h-[90svh] overflow-y-auto', sizes[size], className)}>
+      {/* [&>*]:min-w-0: the content is a grid, whose items would otherwise grow to fit long
+          unbroken text (an email, a file name) and push past the modal's edge. */}
+      <DialogContent
+        className={cn('max-h-[90svh] overflow-y-auto [&>*]:min-w-0', sizes[size], className)}
+      >
         {/* min-w-0 lets the header shrink to the modal's width, so a long unbroken title (a file
             name) ends with "…" instead of widening the modal; pr-6 keeps it clear of the close
             button in the corner. */}

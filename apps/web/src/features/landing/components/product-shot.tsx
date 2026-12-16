@@ -1,18 +1,33 @@
-import Image from 'next/image';
-import askScreenshot from '../../../../public/landing/ask.png';
+/** A frame of the demo video (a cited answer): its poster, or the picture when there's no video. */
+const POSTER = '/landing/demo-poster.jpg';
+const DESCRIPTION =
+  'Demo video: asking questions with cited answers, permissions, search, sharing and evals';
 
-/** The Ask page with a cited answer and its source open. The demo video (PHASES 5.11) goes here. */
-export function ProductShot() {
+/**
+ * The demo video, a walkthrough of a user demo with voiceover, served from a public R2 bucket
+ * (`LANDING_VIDEO_URL`). Only its first bytes download until it plays (preload="metadata").
+ * Without the URL the poster frame stands alone.
+ */
+export function ProductShot({ videoUrl }: { videoUrl: string | undefined }) {
   return (
     <section className="mx-auto max-w-6xl px-6 pb-20">
       <figure className="overflow-hidden rounded-xl border bg-muted shadow-sm">
-        <Image
-          src={askScreenshot}
-          alt="The Ask page: an answer about paid time off with numbered citations, and the cited passage open beside it"
-          priority
-          sizes="(min-width: 1152px) 1104px, 100vw"
-          className="h-auto w-full"
-        />
+        {videoUrl ? (
+          <video
+            src={videoUrl}
+            poster={POSTER}
+            controls
+            playsInline
+            preload="metadata"
+            width={1440}
+            height={900}
+            className="h-auto w-full"
+            aria-label={DESCRIPTION}
+          />
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element -- a fixed-size static frame
+          <img src={POSTER} alt={DESCRIPTION} width={1440} height={900} className="h-auto w-full" />
+        )}
       </figure>
     </section>
   );

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 /** How close to the bottom (px) still counts as "at the bottom". */
 const THRESHOLD = 96;
@@ -23,9 +23,12 @@ function scrollToBottom(): void {
  * Keeps the page scrolled to the bottom while `content` grows (a streaming answer), as long as
  * the reader is at the bottom: scrolling up to read stops it, scrolling back down resumes it.
  * `pin()` jumps to the bottom and follows again, e.g. when a question is sent.
+ *
+ * `content` is a callback ref: a new chat renders its messages only after the first question,
+ * so the element can appear after mount, and the observer has to attach when it does.
  */
 export function useStickToBottom<T extends HTMLElement>() {
-  const content = useRef<T>(null);
+  const [element, content] = useState<T | null>(null);
   const following = useRef(true);
 
   useEffect(() => {
@@ -40,16 +43,17 @@ export function useStickToBottom<T extends HTMLElement>() {
       lastTop = top;
     };
     window.addEventListener('scroll', onScroll, { passive: true });
-    const element = content.current;
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    if (!element) return;
     const observer = new ResizeObserver(() => {
       if (following.current) scrollToBottom();
     });
-    if (element) observer.observe(element);
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      observer.disconnect();
-    };
-  }, []);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
 
   const pin = useCallback(() => {
     following.current = true;

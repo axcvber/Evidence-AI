@@ -19,6 +19,12 @@ const serverSchema = z
       .optional(),
     // Where the landing page's "Request a demo" button emails (mailto). Unset or empty hides the
     // button. Server-side only: it is rendered into the landing page's HTML.
+    // The landing page's demo video (a file in a public R2 bucket). Unset or empty: the page
+    // shows its poster image instead. Its origin is allowed in the CSP's media-src.
+    LANDING_VIDEO_URL: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.url({ protocol: /^https?$/ }).optional(),
+    ),
     DEMO_REQUEST_EMAIL: z.preprocess(
       (value) => (value === '' ? undefined : value),
       z.email().optional(),

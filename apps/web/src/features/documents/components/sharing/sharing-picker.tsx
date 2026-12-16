@@ -52,8 +52,10 @@ function CheckList({
               disabled={disabled}
               onChange={(e) => onChange(toggle(selected, item.id, e.target.checked))}
             />
-            <span className="truncate">{item.name}</span>
-            {item.hint && <span className="truncate text-muted-foreground">{item.hint}</span>}
+            <span className="min-w-0 truncate">{item.name}</span>
+            {item.hint && (
+              <span className="min-w-0 truncate text-muted-foreground">{item.hint}</span>
+            )}
           </label>
         ))}
       </div>

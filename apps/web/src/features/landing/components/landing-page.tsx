@@ -15,9 +15,11 @@ import { RequestDemo } from './request-demo';
 export function LandingPage({
   signedIn,
   demoEmail,
+  videoUrl,
 }: {
   signedIn: boolean;
   demoEmail: string | undefined;
+  videoUrl: string | undefined;
 }) {
   const demoHref = demoEmail ? demoRequestHref(demoEmail) : null;
   return (
@@ -25,7 +27,7 @@ export function LandingPage({
       <LandingHeader signedIn={signedIn} demoHref={demoHref} />
       <main className="flex-1">
         <Hero demoHref={demoHref} />
-        <ProductShot />
+        <ProductShot videoUrl={videoUrl} />
         <HowItWorks />
         <EvalResults />
         <Architecture />

@@ -55,6 +55,7 @@ function withCsp(request: NextRequest, env: ReturnType<typeof getServerEnv>): Ne
   const csp = contentSecurityPolicy(createNonce(), {
     dev: env.NODE_ENV === 'development',
     uploadOrigin: env.UPLOAD_ORIGIN,
+    mediaOrigin: env.LANDING_VIDEO_URL && new URL(env.LANDING_VIDEO_URL).origin,
   });
   const headers = new Headers(request.headers);
   headers.set('Content-Security-Policy', csp);

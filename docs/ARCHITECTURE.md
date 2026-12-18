@@ -50,7 +50,7 @@ One PostgreSQL database holds documents, vectors, permissions and eval results, 
 | LLM observability | Langfuse (Langfuse Cloud in production, self-hosted locally) | Traces per question: retrieval, rerank, prompt, tokens, cost, latency |
 | Errors / metrics | Structured JSON logs with request IDs, Dokploy health checks and restart notifications | Enough for one server without another paid service; AI calls are traced in Langfuse |
 | Testing | Vitest, Playwright, plus the eval runner | Unit, end-to-end and quality regression in CI |
-| Infra | Docker Compose locally; production on one Hetzner server run by Dokploy (Postgres with pgvector, Redis, API, worker, web), with Traefik and Let's Encrypt; only the web app is public, the dashboard is reached over SSH; an access-code gate in front of every route, with open sign-up behind it | Cheap and simple for a demo-scale product; memory limits per service keep the app within about 2.5–3 GB |
+| Infra | Docker Compose locally; production on one Hetzner server run by Dokploy (Postgres with pgvector, Redis, API, worker, web), with Traefik and Let's Encrypt; only the web app is public, the Dokploy dashboard is reached through a Cloudflare Tunnel behind Cloudflare Access; an access-code gate in front of every route, with open sign-up behind it | Cheap and simple for a demo-scale product; the server is shared with other apps, so memory limits per service keep this one within about 2.5–3 GB |
 | CI/CD | GitHub Actions | Lint, tests, e2e and the offline eval on every PR; on main, build images to GHCR and deploy through Dokploy's webhook, with migrations as a release step |
 
 ## System architecture
@@ -129,6 +129,14 @@ Documents are untrusted input: any editor can upload one, and its text reaches t
 | Shared feedback text reaching admins | Comments and questions are shown as escaped text and never sent to a model | Feedback panel rendering |
 
 Passages that read like instructions are noted on the trace (`suspectedInjection`, a heuristic for people reading traces; it blocks nothing). What remains: a model can still be steered within the facts of a passage it was given, for example to stress one source over another. The citation check flags sentences their sources don't back, and the injection cases measure it on every smoke run.
+
+### Deployment
+
+One Hetzner CX33 (4 vCPU, 8 GB, Ubuntu 24.04, Falkenstein) runs Dokploy, shared with other apps (PHASES 5.12).
+
+- **Access:** the firewall (Hetzner Cloud Firewall, in front of the server) opens 80 and 443 to everyone and SSH to one IP. Traefik serves `evidence.axlisovsky.dev` (DNS only, Let's Encrypt) to the web container, which proxies `/api` to the API. The Dokploy dashboard has no public port: `dokploy.axlisovsky.dev` goes through a Cloudflare Tunnel (`cloudflared` on the host, to `localhost:3000`) behind Cloudflare Access (one email, one-time PIN), and the tunnel itself checks the Access token. Dokploy has no domain of its own, so Traefik never serves the dashboard on the server's IP.
+- **Services:** Postgres (pgvector image) and Redis are Dokploy database services, so Dokploy schedules Postgres backups to R2. The app is a Compose app from `infra/dokploy/docker-compose.yml`: `evidence-migrate` (the release step: migrations as `evidence_owner`, `packages/db/src/migrate-cli.ts`), then `evidence-api` and `evidence-worker`, then `evidence-web`. Every service has a memory limit; service names are prefixed because `dokploy-network` is shared with other apps. Roles and the `vector` extension come from `infra/postgres/prod-bootstrap.sql`, run once.
+- **Release:** after CI passes on `main`, `.github/workflows/release.yml` builds the three images (`apps/*/Dockerfile`: `turbo prune`, multi-stage, non-root, health checks) and pushes them to GHCR as `main` and `sha-<commit>`, then calls Dokploy's deploy webhook through the tunnel with a Cloudflare Access service token. The web image's `/api` destination (`http://evidence-api:4000`) is fixed at build time; no secret is needed to build, and every server checks its environment at startup. Rolling back is setting `IMAGE_TAG` to an older `sha-…` and redeploying.
 
 ### Data model
 

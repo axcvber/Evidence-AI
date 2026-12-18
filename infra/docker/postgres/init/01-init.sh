@@ -8,7 +8,7 @@
 #   grants on the auth tables (users, sessions, accounts, tenants, memberships, ...) only.
 # - `evidence` (dev) and `evidence_test` (integration tests) databases with pgvector.
 # - A separate role and database for Langfuse.
-# Production (RDS) runs the equivalent bootstrap once as the master user (step 1.9).
+# Production runs the same setup once by hand: infra/postgres/prod-bootstrap.sql (PHASES 5.12).
 set -eu
 
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \

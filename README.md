@@ -48,7 +48,7 @@ Excalidraw diagrams, each naming the real code it describes ([sources and conven
 | [Eval loop](docs/diagrams/eval-loop.excalidraw)                     | datasets, runs, review and feedback into the set                     |
 | [Multi-tenancy](docs/diagrams/multi-tenancy.excalidraw)             | database roles, the tenant per transaction, RLS                      |
 | [Auth](docs/diagrams/auth.excalidraw)                               | sign-in, sessions, guards and roles                                  |
-| [Deployment](docs/diagrams/deployment.excalidraw)                   | the planned Hetzner and Dokploy setup                                |
+| [Deployment](docs/diagrams/deployment.excalidraw)                   | the Hetzner and Dokploy setup                                        |
 
 - **Monorepo** (Turborepo + pnpm, TypeScript strict):
   - `apps/web`: Next.js App Router, TanStack Query with server prefetch, shadcn/ui, AI SDK UI.

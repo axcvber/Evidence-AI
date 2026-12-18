@@ -1,0 +1,20 @@
+# Build context for apps/{api,worker,web}/Dockerfile (built from the repository root).
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/coverage
+**/*.tsbuildinfo
+.cache
+.git
+.githooks
+.github
+.vscode
+docs
+postman
+apps/e2e
+**/.env
+**/.env.*
+!**/.env.example
+**/.DS_Store
+**/*.log

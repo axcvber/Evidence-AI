@@ -53,6 +53,18 @@ const serverSchema = z
 
 export type WebServerEnv = z.output<typeof serverSchema>;
 
+// What next.config reads at build time: the /api rewrite's destination and NODE_ENV. Only these
+// are fixed in the build output, so a production image is built without any secret.
+const buildSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  API_URL: z.url({ protocol: /^https?$/ }),
+});
+
+/** The variables next.config needs when the app is built (see `buildSchema`). */
+export function getBuildEnv(): z.output<typeof buildSchema> {
+  return parseEnv(buildSchema, process.env);
+}
+
 let cached: WebServerEnv | undefined;
 
 /** Server-only variables. Never import the result into client components. */

@@ -77,9 +77,13 @@ services:
       TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7
       RESEND_API_KEY: ${RESEND_API_KEY:?}
       EMAIL_FROM: ${EMAIL_FROM:?}
-      # Not listed (the API refuses them empty): social sign-in (GOOGLE_*/GITHUB_* client ID and
-      # secret, add both of a provider here when you enable it) and DEMO_SEED_PASSWORD (pass it
-      # with `docker exec -e` when running the demo seed).
+      # Social sign-in: a provider is on when both its client ID and secret are set; empty = off.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      # Not listed (the API refuses it empty): DEMO_SEED_PASSWORD, only for `pnpm db:seed`; pass
+      # it with `docker exec -e` when running that seed.
     deploy:
       resources:
         limits: { memory: 512M }

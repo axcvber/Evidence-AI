@@ -4,6 +4,7 @@ import {
   aiEnvSchema,
   MIN_PASSWORD_LENGTH,
   missingUsageLimits,
+  optionalKey,
   parseEnv,
   serverEnvSchema,
   SocialProviderId,
@@ -93,11 +94,12 @@ export const apiEnvSchema = serverEnvSchema
     // Password of the demo accounts made by `pnpm db:seed`; required to run it in production.
     DEMO_SEED_PASSWORD: z.string().min(MIN_PASSWORD_LENGTH).optional(),
 
-    // Social sign-in. Each provider is on only when both its client ID and secret are set.
-    GOOGLE_CLIENT_ID: z.string().min(1).optional(),
-    GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
-    GITHUB_CLIENT_ID: z.string().min(1).optional(),
-    GITHUB_CLIENT_SECRET: z.string().min(1).optional(),
+    // Social sign-in. Each provider is on only when both its client ID and secret are set; an
+    // empty value counts as unset (the production compose file passes them as `${VAR:-}`).
+    GOOGLE_CLIENT_ID: optionalKey,
+    GOOGLE_CLIENT_SECRET: optionalKey,
+    GITHUB_CLIENT_ID: optionalKey,
+    GITHUB_CLIENT_SECRET: optionalKey,
   })
   .superRefine((env, ctx) => {
     for (const name of missingUsageLimits(env)) {

@@ -260,6 +260,22 @@ describe('social sign-in env', () => {
   ])('rejects half a provider config: %o', (half) => {
     expect(() => testApiEnv(half)).toThrow(/Set both/);
   });
+
+  it('treats empty values as unset, so a provider can be left blank', () => {
+    const blank = {
+      GOOGLE_CLIENT_ID: '',
+      GOOGLE_CLIENT_SECRET: '',
+      GITHUB_CLIENT_ID: '',
+      GITHUB_CLIENT_SECRET: '',
+    };
+    expect(socialProviderCredentials(testApiEnv(blank))).toEqual({});
+    expect(
+      socialProviderCredentials(
+        testApiEnv({ ...blank, GOOGLE_CLIENT_ID: 'g-id', GOOGLE_CLIENT_SECRET: 'g-secret' }),
+      ),
+    ).toEqual({ google: { clientId: 'g-id', clientSecret: 'g-secret' } });
+    expect(() => testApiEnv({ ...blank, GITHUB_CLIENT_ID: 'gh-id' })).toThrow(/Set both/);
+  });
 });
 
 describe('email transport', () => {

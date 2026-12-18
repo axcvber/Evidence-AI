@@ -62,15 +62,28 @@ jobs:
     environment: production
     steps:
       # Dokploy's dashboard is only reachable through the Cloudflare Tunnel behind Cloudflare
-      # Access: the service token passes Access for the deploy path only.
+      # Access: the service token passes Access for the deploy path only. Dokploy's compose
+      # webhook (server/routes/deploy/compose.ts) deploys a GitHub-sourced compose only for a
+      # GitHub-style push to its branch, and answers a mismatch with 301, so the step sends that
+      # shape and accepts nothing but 200.
       - name: Redeploy on Dokploy
         env:
           DEPLOY_URL: ${{ secrets.DOKPLOY_DEPLOY_URL }}
           CF_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          curl --fail-with-body --silent --show-error --max-time 60 -X POST "$DEPLOY_URL" \
+          payload=$(jq -nc --arg sha "$SHA" \
+            '{ref: "refs/heads/main", after: $sha, head_commit: {id: $sha, message: ("Release " + $sha)}, commits: []}')
+          status=$(curl --silent --show-error --max-time 60 -o response.json -w '%{http_code}' \
+            -X POST "$DEPLOY_URL" \
             -H "CF-Access-Client-Id: $CF_ID" \
             -H "CF-Access-Client-Secret: $CF_SECRET" \
             -H 'Content-Type: application/json' \
-            --data '{}'
+            -H 'X-GitHub-Event: push' \
+            --data "$payload")
+          cat response.json; echo
+          if [ "$status" != 200 ]; then
+            echo "::error::Dokploy answered $status"
+            exit 1
+          fi

@@ -1,7 +1,7 @@
 'use client';
 
-import type { Capability, DevMockName, EndpointDefinition } from '@evidence/shared';
-import { can, capabilities, devMockCapabilities, devMocks } from '@evidence/shared';
+import type { Capability } from '@evidence/shared';
+import { accessCheckEndpoints, can, capabilities } from '@evidence/shared';
 import { Check, X } from 'lucide-react';
 import { useState } from 'react';
 import { PageHeader } from '@/components/page-header';
@@ -19,33 +19,20 @@ import {
 import { AuditLog } from '@/features/access/components/audit-log';
 import { Can, useWorkspace } from '@/features/workspace/context/workspace-context';
 import { isApiError } from '@/lib/api/api-error';
-import { callEndpoint } from '@/lib/api/call-endpoint';
-
-/**
- * A valid sample request per capability, sent to its dev-mock endpoint by "Try it". Capabilities
- * that are real features already (member management, renaming) are tried on their own pages.
- */
-const samples: Partial<Record<Capability, { mock: DevMockName; input: object }>> = {
-  'members.invite': { mock: 'inviteMember', input: { body: { email: 'someone@example.test' } } },
-  'groups.manage': { mock: 'createGroup', input: { body: { name: 'HR' } } },
-  'workspace.delete': { mock: 'deleteWorkspace', input: {} },
-};
+import { browserApi } from '@/lib/api/browser-api';
 
 type Outcome = { status: 'allowed' } | { status: 'refused'; code: string } | { status: 'error' };
 
+/**
+ * "Try it": the API checks the caller's role against the capability's minimum role, the same
+ * check the real endpoint's @Roles makes, and performs nothing (`GET /access/capabilities/:id`).
+ */
 function TryIt({ capability }: { capability: Capability }) {
-  const sample = samples[capability];
-  if (!sample) return <span className="text-xs text-muted-foreground">On its own page</span>;
-  return <TryItButton sample={sample} />;
-}
-
-function TryItButton({ sample }: { sample: { mock: DevMockName; input: object } }) {
   const [outcome, setOutcome] = useState<Outcome | null>(null);
 
   async function run() {
     try {
-      const contract: EndpointDefinition = devMocks[sample.mock];
-      await callEndpoint({ baseUrl: '' }, contract, sample.input as never);
+      await browserApi(accessCheckEndpoints.check, { params: { capability } });
       setOutcome({ status: 'allowed' });
     } catch (error) {
       setOutcome(
@@ -78,7 +65,7 @@ export function AccessPage() {
     <>
       <PageHeader
         title="Access"
-        description="What your role can do here. “Try it” asks the API, which makes the real decision."
+        description="What your role can do here. “Try it” asks the API to check your role, the same check the real action makes."
       />
       <Card>
         <CardHeader>
@@ -132,11 +119,4 @@ export function AccessPage() {
       </Can>
     </>
   );
-}
-
-// Every capability must have a sample, and it must hit the mock for that capability.
-for (const [capability, sample] of Object.entries(samples)) {
-  if (devMockCapabilities[sample.mock] !== capability) {
-    throw new Error(`Access sample for ${capability} calls the wrong mock (${sample.mock})`);
-  }
 }

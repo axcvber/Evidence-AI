@@ -10,6 +10,7 @@ import { chatProvidersFromEnv } from '@evidence/ai';
 import type { ChatProvider } from '@evidence/shared';
 import { usageLimitsFromEnv } from '@evidence/shared';
 import { BeforeApplicationShutdown, DynamicModule, Module } from '@nestjs/common';
+import { AccessCheckModule } from './access-check/access-check.module.js';
 import { AuditModule } from './audit/audit.module.js';
 import { EvalsModule } from './evals/evals.module.js';
 import { AuthModule } from './auth/auth.module.js';
@@ -18,7 +19,6 @@ import { ContractsModule } from './contracts/contracts.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { EmailSender } from './email/email-sender.js';
 import { EmailModule } from './email/email.module.js';
-import { DevMocksModule } from './dev-mocks/dev-mocks.module.js';
 import {
   ApiEnv,
   apiDocsEnabled,
@@ -26,7 +26,6 @@ import {
   rateLimitEnabled,
   rateLimitsFromEnv,
   siteAccessEnabled,
-  devMocksEnabled,
   emailTransport,
   socialProviderCredentials,
 } from './env.js';
@@ -175,7 +174,7 @@ export class AppModule {
           providers: chatProviders ?? chatProvidersFromEnv(env),
         }),
         ChatModule.forRoot({ minRelevance: env.ANSWER_MIN_RELEVANCE, maxRetries: chatMaxRetries }),
-        ...(devMocksEnabled(env) ? [DevMocksModule] : []),
+        AccessCheckModule,
       ],
     };
   }

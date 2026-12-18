@@ -36,7 +36,7 @@ for (const role of roles) {
       atLeast(role, 'editor') ? 1 : 0,
     );
 
-    // Evals are a real feature now: its API decides, not a dev-mock "Try it".
+    // The real endpoint decides too, with the same minimum role as the Access page's check.
     expect((await page.request.get('/api/eval-runs')).status()).toBe(
       atLeast(role, 'admin') ? 200 : 403,
     );
@@ -44,6 +44,9 @@ for (const role of roles) {
     await page.goto('/w/acme-dev/settings/access');
     await expect(await tryIt(page, 'Manage groups')).toHaveText(
       atLeast(role, 'admin') ? 'API: 200 allowed' : 'API: 403 INSUFFICIENT_ROLE',
+    );
+    await expect(await tryIt(page, 'Upload documents')).toHaveText(
+      atLeast(role, 'editor') ? 'API: 200 allowed' : 'API: 403 INSUFFICIENT_ROLE',
     );
 
     // Usage is a real page for admins and owners; everyone can read their own spend.

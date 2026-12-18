@@ -24,13 +24,3 @@ export function PageHeader({
     </div>
   );
 }
-
-/** Marks data that comes from /api/dev-mocks until the real feature exists. */
-export function MockNotice({ phase }: { phase: string }) {
-  return (
-    <p className="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">
-      Mock data: this page uses canned responses until {phase}. Permissions are real: the API checks
-      your role on every request.
-    </p>
-  );
-}

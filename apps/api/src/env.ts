@@ -33,8 +33,6 @@ export const apiEnvSchema = serverEnvSchema
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     // Swagger UI exposes the full API surface, so it is off in production unless enabled explicitly.
     API_DOCS_ENABLED: z.stringbool().optional(),
-    // Canned /api/dev-mocks/* endpoints for features from later phases; never in production.
-    DEV_MOCKS_ENABLED: z.stringbool().optional(),
 
     // Better Auth connects as evidence_auth: auth tables only (see packages/db/src/schema/rls.ts).
     AUTH_DATABASE_URL: postgresUrl,
@@ -153,13 +151,6 @@ export const apiEnvSchema = serverEnvSchema
         message: 'Required in production (the header your load balancer sets)',
       });
     }
-    if (env.NODE_ENV === 'production' && env.DEV_MOCKS_ENABLED === true) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['DEV_MOCKS_ENABLED'],
-        message: 'Dev mocks cannot run in production',
-      });
-    }
     if (siteAccessEnabled(env) && !env.SITE_ACCESS_SECRET) {
       ctx.addIssue({
         code: 'custom',
@@ -235,10 +226,6 @@ export function emailTransport(
   env: Pick<ApiEnv, 'EMAIL_TRANSPORT' | 'RESEND_API_KEY'>,
 ): 'resend' | 'console' | 'outbox' {
   return env.EMAIL_TRANSPORT ?? (env.RESEND_API_KEY ? 'resend' : 'console');
-}
-
-export function devMocksEnabled(env: Pick<ApiEnv, 'NODE_ENV' | 'DEV_MOCKS_ENABLED'>): boolean {
-  return env.NODE_ENV !== 'production' && (env.DEV_MOCKS_ENABLED ?? true);
 }
 
 export { rerankerKind } from '@evidence/shared';

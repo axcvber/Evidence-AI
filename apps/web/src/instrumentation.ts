@@ -1,15 +1,8 @@
-// Runs once when a Next.js server starts, before it handles a request: check every server
-// variable now, so a misconfigured deploy fails at startup instead of on the first request.
-// (next.config only reads what the build needs: `getBuildEnv` in env.ts.) Next keeps serving
-// 500s when `register` throws, so the process exits instead: the container then fails to start
-// and its log says which variable is wrong.
+// Runs once when a Next.js server starts, before it handles a request. Next calls `register` in
+// every runtime and bundles this file for each, so Node-only code lives in instrumentation-node.ts,
+// imported only in Node.js (Next's "Importing runtime-specific code"); the Edge bundle leaves it out.
 export async function register(): Promise<void> {
-  if (process.env.NEXT_RUNTIME !== 'nodejs') return;
-  const { getServerEnv } = await import('./env');
-  try {
-    getServerEnv();
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : error);
-    process.exit(1);
+  if (process.env.NEXT_RUNTIME === 'nodejs') {
+    await import('./instrumentation-node');
   }
 }

@@ -1,0 +1,123 @@
+# Production stack of Evidence AI on Dokploy (PHASES 5.12): a Compose app whose source is this
+# repository (compose path `infra/dokploy/docker-compose.yml`). Postgres (pgvector) and Redis are
+# Dokploy database services, reached over `dokploy-network` by their internal hosts, so their
+# scheduled backups run from Dokploy's UI.
+#
+# - Images come from GHCR, built by .github/workflows/release.yml after CI passes on main; nothing
+#   is built on the server. IMAGE_TAG picks a version (default `main`; `sha-<commit>` to roll back).
+# - Dokploy writes the Environment tab to `.env` next to this file; each service gets only the
+#   variables it needs, listed below (infra/dokploy/.env.example documents them).
+# - Service names are prefixed: `dokploy-network` is shared with other apps on the server, where
+#   a plain `api` or `web` could resolve to another app's container.
+# - Only evidence-web is public: its domain is set in Dokploy's Domains tab (port 3000), which adds
+#   the Traefik labels. The API, worker and databases have no published port.
+# - Memory limits keep the stack at about 2 GB (plus Postgres 768 MB and Redis 192 MB, set on the
+#   database services), so the server's other apps keep their share.
+
+x-image: &image
+  pull_policy: always
+  restart: unless-stopped
+  networks: [dokploy-network]
+
+x-common-env: &common-env
+  NODE_ENV: production
+  LOG_FORMAT: json
+  DATABASE_URL: ${DATABASE_URL:?}
+  REDIS_URL: ${REDIS_URL:?}
+  QUEUE_PREFIX: ${QUEUE_PREFIX:-evidence:queue}
+  S3_ENDPOINT: ${S3_ENDPOINT:?}
+  S3_REGION: ${S3_REGION:-auto}
+  S3_BUCKET: ${S3_BUCKET:?}
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?}
+  S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
+  LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:?}
+  LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:?}
+  LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:?}
+  MONTHLY_USAGE_LIMIT_USD: ${MONTHLY_USAGE_LIMIT_USD:?}
+  MEMBER_MONTHLY_USAGE_LIMIT_USD: ${MEMBER_MONTHLY_USAGE_LIMIT_USD:?}
+  # AI providers: the API and the worker must use the same ones (eval runs measure what users get).
+  OPENAI_API_KEY: ${OPENAI_API_KEY:?}
+  COHERE_API_KEY: ${COHERE_API_KEY:-}
+  GOOGLE_GENERATIVE_AI_API_KEY: ${GOOGLE_GENERATIVE_AI_API_KEY:-}
+  XAI_API_KEY: ${XAI_API_KEY:-}
+  RERANK_USD_PER_1K_SEARCHES: ${RERANK_USD_PER_1K_SEARCHES:-0}
+
+services:
+  # Release step: applies pending migrations as evidence_owner, then exits; the API starts after.
+  evidence-migrate:
+    <<: *image
+    image: ghcr.io/axcvber/evidence-ai-api:${IMAGE_TAG:-main}
+    restart: 'no'
+    command: ['node', '/app/packages/db/dist/migrate-cli.js']
+    environment:
+      DATABASE_OWNER_URL: ${DATABASE_OWNER_URL:?}
+    deploy:
+      resources:
+        limits: { memory: 256M }
+
+  evidence-api:
+    <<: *image
+    image: ghcr.io/axcvber/evidence-ai-api:${IMAGE_TAG:-main}
+    depends_on:
+      evidence-migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *common-env
+      NODE_OPTIONS: --max-old-space-size=384
+      PORT: '4000'
+      AUTH_DATABASE_URL: ${AUTH_DATABASE_URL:?}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}
+      BETTER_AUTH_URL: ${PUBLIC_URL:?}
+      SITE_ACCESS_SECRET: ${SITE_ACCESS_SECRET:?}
+      # Traefik sets X-Forwarded-For to the visitor's address, and the web container's proxy
+      # may add its own hop: every private address is one of ours, so the right-most public
+      # address in the header is the visitor (common/client-ip.ts).
+      CLIENT_IP_HEADER: x-forwarded-for
+      TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7
+      RESEND_API_KEY: ${RESEND_API_KEY:?}
+      EMAIL_FROM: ${EMAIL_FROM:?}
+      # Not listed (the API refuses them empty): social sign-in (GOOGLE_*/GITHUB_* client ID and
+      # secret, add both of a provider here when you enable it) and DEMO_SEED_PASSWORD (pass it
+      # with `docker exec -e` when running the demo seed).
+    deploy:
+      resources:
+        limits: { memory: 512M }
+
+  evidence-worker:
+    <<: *image
+    image: ghcr.io/axcvber/evidence-ai-worker:${IMAGE_TAG:-main}
+    depends_on:
+      evidence-migrate:
+        condition: service_completed_successfully
+    environment:
+      <<: *common-env
+      NODE_OPTIONS: --max-old-space-size=576
+      # One document at a time: parsing a large PDF is the biggest memory spike on the server.
+      INGESTION_CONCURRENCY: '1'
+    deploy:
+      resources:
+        limits: { memory: 768M }
+
+  evidence-web:
+    <<: *image
+    image: ghcr.io/axcvber/evidence-ai-web:${IMAGE_TAG:-main}
+    depends_on:
+      evidence-api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      NODE_OPTIONS: --max-old-space-size=288
+      # Must match the API_URL the image was built with (the /api rewrite is fixed at build time).
+      API_URL: http://evidence-api:4000
+      SITE_ACCESS_SECRET: ${SITE_ACCESS_SECRET:?}
+      UPLOAD_ORIGIN: ${S3_ENDPOINT:?}
+      LANDING_VIDEO_URL: ${LANDING_VIDEO_URL:-}
+      DEMO_REQUEST_EMAIL: ${DEMO_REQUEST_EMAIL:-}
+    deploy:
+      resources:
+        limits: { memory: 384M }
+
+networks:
+  dokploy-network:
+    external: true

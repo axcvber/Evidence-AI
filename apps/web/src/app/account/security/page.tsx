@@ -1,10 +1,10 @@
 import { ROUTES, withQuery } from '@evidence/shared';
 import { redirect } from 'next/navigation';
 import { PageHeader } from '@/components/page-header';
-import { ConnectedAccountsCard } from '@/features/account/connected-accounts-card';
-import { DeleteAccountCard } from '@/features/account/delete-account-card';
-import { EmailCard } from '@/features/account/email-card';
-import { PasswordCard } from '@/features/account/password-card';
+import { ConnectedAccountsCard } from '@/features/account/components/connected-accounts-card';
+import { DeleteAccountCard } from '@/features/account/components/delete-account-card';
+import { EmailCard } from '@/features/account/components/email-card';
+import { PasswordCard } from '@/features/account/components/password-card';
 import { getSocialProviders } from '@/lib/auth-providers';
 import { getServerSession } from '@/lib/session';
 

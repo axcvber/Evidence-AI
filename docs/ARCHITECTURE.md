@@ -50,7 +50,7 @@ One PostgreSQL database holds documents, vectors, permissions and eval results, 
 | LLM observability | Langfuse (Langfuse Cloud in production, self-hosted locally) | Traces per question: retrieval, rerank, prompt, tokens, cost, latency |
 | Errors / metrics | Structured JSON logs with request IDs, Dokploy health checks and restart notifications | Enough for one server without another paid service; AI calls are traced in Langfuse |
 | Testing | Vitest, Playwright, plus the eval runner | Unit, end-to-end and quality regression in CI |
-| Infra | Docker Compose locally; production on one Hetzner server run by Dokploy (Postgres with pgvector, Redis, API, worker, web), with Traefik and Let's Encrypt; only the web app is public, the dashboard is reached over SSH; an access-code gate in front of every route, with open sign-up behind it | Cheap and simple for a demo-scale product; memory limits per service keep the app within about 2.5–3 GB |
+| Infra | Docker Compose locally; production on one Hetzner server run by Dokploy (Postgres with pgvector, Redis, API, worker, web), with Traefik and Let's Encrypt; only the web app is public, the Dokploy dashboard is reached through a Cloudflare Tunnel behind Cloudflare Access; an access-code gate in front of every route, with open sign-up behind it | Cheap and simple for a demo-scale product; the server is shared with other apps, so memory limits per service keep this one within about 2.5–3 GB |
 | CI/CD | GitHub Actions | Lint, tests, e2e and the offline eval on every PR; on main, build images to GHCR and deploy through Dokploy's webhook, with migrations as a release step |
 
 ## System architecture
@@ -102,6 +102,16 @@ The API never queries without a tenant context, and Postgres Row-Level Security 
 - **Privacy:** traces hold prompts, so the passages given to the model go to Langfuse as well as to the model providers. That's fine for the public demo corpus; the upload dialog tells people not to upload confidential files.
 - **Logs:** no Sentry. API and worker write one JSON object per line in production, each with the request ID (API) or queue and job id (worker), and the API writes one access line per request. Request bodies, questions, document text, cookies and tokens are never logged. Dokploy shows the logs per service.
 - **Health:** the API (`/api/health`, `/api/health/ready`), the worker (an internal port: `/health`, `/health/ready`, which checks Postgres, Redis and that its queue workers run) and the web app (`/healthz`) have health endpoints for Dokploy's container health checks.
+- **Usage page** (admins): spend for a calendar month (UTC) against the monthly usage limits (read-only deploy configuration), by purpose (questions and search, indexing, evals), model, day and member, with a warning at 80% of a limit; questions answered, not found and failed with p50/p95 answer time; and the top unanswered questions. Every member's Ask page warns at 80% of their own allowance or the workspace's, and says when questions are refused. Spend comes from `usage_events`, which the workspace may read.
+- **A deliberate read path over private messages:** messages stay private to their author, even from admins. The Usage page's question numbers come from two `SECURITY DEFINER` functions (migration 0018) that read only the caller's tenant (no tenant parameter) and return counts, latency percentiles and the text of questions the documents couldn't answer, grouped, with how often and by how many people they were asked, never who asked or the conversation. The Ask page tells members this. Deleting a conversation removes its questions from the page.
+
+### User demos
+
+The public demo is private per visitor: you issue each person a demo from the command line, and it ends on its own.
+
+- **Template:** one workspace (`pnpm demo:template`), built once with real AI calls: the handbook corpus indexed, three personas (owner, HR editor, Engineering editor), chats with citations and "not found" answers, a shared downvoted answer, a sharing change and eval runs. It is never given out.
+- **A demo is a copy:** `pnpm demo:issue --user "<name>" [--days 2]` creates a workspace, three persona logins with generated passwords and a site access code valid until the demo expires (2 days by default), then copies the template's rows and files into it with new ids, rewriting every reference. It makes no AI call and takes seconds. The template is read and the copy written in their own tenant transactions, so RLS holds on both sides; a failed copy leaves nothing. The copy starts with no usage, and gets the same rate and usage limits as any workspace.
+- **End:** `pnpm demo:revoke` deletes a demo at once (workspace, files, persona accounts and their sessions, access code); a daily job in the API does the same for expired ones. There is no reset: to give someone more time, issue them a new demo. Demos are recorded in `demo_workspaces`, readable by the auth role only.
 
 ### Prompt injection
 
@@ -119,6 +129,14 @@ Documents are untrusted input: any editor can upload one, and its text reaches t
 | Shared feedback text reaching admins | Comments and questions are shown as escaped text and never sent to a model | Feedback panel rendering |
 
 Passages that read like instructions are noted on the trace (`suspectedInjection`, a heuristic for people reading traces; it blocks nothing). What remains: a model can still be steered within the facts of a passage it was given, for example to stress one source over another. The citation check flags sentences their sources don't back, and the injection cases measure it on every smoke run.
+
+### Deployment
+
+One Hetzner CX33 (4 vCPU, 8 GB, Ubuntu 24.04, Falkenstein) runs Dokploy, shared with other apps (PHASES 5.12).
+
+- **Access:** the firewall (Hetzner Cloud Firewall, in front of the server) opens 80 and 443 to everyone and SSH to one IP. Traefik serves `evidence.axlisovsky.dev` (DNS only, Let's Encrypt) to the web container, which proxies `/api` to the API. The Dokploy dashboard has no public port: `dokploy.axlisovsky.dev` goes through a Cloudflare Tunnel (`cloudflared` on the host, to `localhost:3000`) behind Cloudflare Access (one email, one-time PIN), and the tunnel itself checks the Access token. Dokploy has no domain of its own, so Traefik never serves the dashboard on the server's IP.
+- **Services:** Postgres (pgvector image) and Redis are Dokploy database services, so Dokploy schedules Postgres backups to R2. The app is a Compose app from `infra/dokploy/docker-compose.yml`: `evidence-migrate` (the release step: migrations as `evidence_owner`, `packages/db/src/migrate-cli.ts`), then `evidence-api` and `evidence-worker`, then `evidence-web`. Every service has a memory limit; service names are prefixed because `dokploy-network` is shared with other apps. Roles and the `vector` extension come from `infra/postgres/prod-bootstrap.sql`, run once.
+- **Release:** after CI passes on `main`, `.github/workflows/release.yml` builds the three images (`apps/*/Dockerfile`: `turbo prune`, multi-stage, non-root, health checks) and pushes them to GHCR as `main` and `sha-<commit>`, then calls Dokploy's deploy webhook through the tunnel with a Cloudflare Access service token. The web image's `/api` destination (`http://evidence-api:4000`) is fixed at build time; no secret is needed to build, and every server checks its environment at startup. Rolling back is setting `IMAGE_TAG` to an older `sha-…` and redeploying.
 
 ### Data model
 
@@ -161,7 +179,8 @@ The app has 17 screens in five areas. A public demo workspace with sample docume
 | Area | Page | Route | What it shows | Who sees it |
 | --- | --- | --- | --- | --- |
 | Public | Access code | /access | One field for the access code; every other page sends visitors here until they enter one | Everyone |
-| Public | Landing | / | Value, 60-second demo video, eval results, "Try the demo" | Everyone |
+| Public | Landing | / | Value, demo video (a screenshot until 5.11), how it works, eval results, architecture, "Request a demo" (mailto); outside the access gate, calls no API | Everyone |
+| Public | App entry | /app | Redirects into the active workspace, onboarding or sign-in (where in-app "home" links go) | Everyone |
 | Public | Sign in / sign up | /login, /signup | Auth, accept invite | Everyone |
 | Public | Account recovery | /forgot-password, /reset-password, /verify-email | Reset password, confirm or resend email verification | Everyone |
 | Account | Account settings | /account/profile, /account/security, /account/sessions | Profile, password, email, connected Google/GitHub accounts, active sessions, delete account | Signed-in users |
@@ -241,7 +260,7 @@ Quality is measured offline with a labelled eval set, in CI with a smoke set, an
 
 **How the runner scores** (`packages/evals`, PHASES 4.5): each case goes through the same pipeline as the chat (`answerQuestion` in `packages/ai/src/pipeline`: rewrite, retrieve, not-found threshold, answer, citation check), asked as a workspace member in the case's groups, with its calls metered as `eval.*`. A retrieved passage is relevant when it is from the case's document and contains its quote (or the first or last 40 characters of it, for a quote split between chunks). Recall@5/@10, MRR and nDCG@10 (binary, each evidence item counted once) score the top k retrieved; faithfulness is the share of answer sentences with a supported citation (uncited sentences count against it); citation precision is supported citations over all; correctness is an LLM judge against the reference answer (1 / 0.5 / 0; "not found" on an answerable case scores 0; detail beyond the reference that doesn't contradict it is not an error, since answers come from the documents and the reference holds only what the question needs, and a reference fact beyond what the question asks isn't required); abstention counts unanswerable and restricted cases that end "not found", false abstention answerable ones that do; a restricted case leaks if any passage of its restricted document is retrieved. Latency is p50/p95 per case; cost is the sum of the case's `usage_events`. A run varies the chat model, retrieval mode (hybrid, vector-only, keyword-only), reranking and k; chunk size and embedding model belong to the index, so a run records them and experiments on them use workspaces indexed differently. Runs start from `POST /eval-sets/:id/runs` (the worker runs them) or `pnpm eval` (in-process).
 
-**Experiments to run and publish:** vector-only vs hybrid; with and without reranking; chunk size 300 vs 600 vs 1000 tokens; two embedding models; query rewriting on or off. Each experiment is one eval run, stored in the database and shown in the Evals page.
+**Experiments (planned, dropped: PHASES 4.7):** vector-only vs hybrid; with and without reranking; chunk size 300 vs 600 vs 1000 tokens; two embedding models; query rewriting on or off. Each would be one eval run, stored in the database and shown in the Evals page; the retrieval and reranking comparisons can still be run from the run config (`retrieval`, `rerank`), while chunk size and embedding model would need a re-index.
 
 **In CI:** no AI calls are made, so nothing is paid per pull request. The leakage suite runs with the tests, and the whole handbook set runs retrieval-only over the real corpus with fake providers (`pnpm eval:offline`): deterministic, so the build fails on any leak or failed case, or when recall@10 or MRR falls below the committed baseline. Answer quality (faithfulness, correctness) needs real models and is measured locally with the smoke set (`pnpm eval --smoke`, about $0.35).
 

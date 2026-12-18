@@ -1,6 +1,8 @@
 import {
+  CopyObjectCommand,
   DeleteObjectsCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   NotFound,
   PutObjectCommand,
   S3Client,
@@ -111,6 +113,35 @@ export class ObjectStorage {
         }),
       );
     }
+  }
+
+  /** Copies an object inside the bucket, server-side (the bytes never pass through here). */
+  async copy(fromKey: string, toKey: string): Promise<void> {
+    await this.client.send(
+      new CopyObjectCommand({
+        Bucket: this.bucket,
+        Key: toKey,
+        // Bucket and key, URL-encoded except for the slashes between path segments.
+        CopySource: `${this.bucket}/${fromKey}`.split('/').map(encodeURIComponent).join('/'),
+      }),
+    );
+  }
+
+  /** Deletes every object whose key starts with `prefix`; returns how many there were. */
+  async deletePrefix(prefix: string): Promise<number> {
+    if (!prefix.endsWith('/')) throw new Error('A prefix to delete must end with "/"');
+    let deleted = 0;
+    let token: string | undefined;
+    do {
+      const page = await this.client.send(
+        new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, ContinuationToken: token }),
+      );
+      const keys = (page.Contents ?? []).flatMap((object) => (object.Key ? [object.Key] : []));
+      await this.delete(keys);
+      deleted += keys.length;
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
+    return deleted;
   }
 
   destroy(): void {

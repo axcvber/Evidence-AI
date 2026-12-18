@@ -11,7 +11,7 @@ export function ApiErrorAlert({ error, capability }: { error: unknown; capabilit
   if (isApiError(error, 'INSUFFICIENT_ROLE') || isApiError(error, 'NO_ACTIVE_WORKSPACE')) {
     const needed = capability ? capabilities[capability].minRole : null;
     return (
-      <Alert>
+      <Alert variant={'destructive'}>
         <ShieldAlert />
         <AlertTitle>You don&apos;t have access</AlertTitle>
         <AlertDescription>
@@ -24,7 +24,7 @@ export function ApiErrorAlert({ error, capability }: { error: unknown; capabilit
   // Limits, not failures: say what happened and what to do, without a request ID.
   if (isApiError(error, 'RATE_LIMITED')) {
     return (
-      <Alert>
+      <Alert variant={'destructive'}>
         <Clock />
         <AlertTitle>Please wait a moment</AlertTitle>
         <AlertDescription>{error.message}</AlertDescription>
@@ -33,7 +33,7 @@ export function ApiErrorAlert({ error, capability }: { error: unknown; capabilit
   }
   if (isApiError(error, API_UNAVAILABLE)) {
     return (
-      <Alert>
+      <Alert variant={'destructive'}>
         <WifiOff />
         <AlertTitle>Can&apos;t reach the server</AlertTitle>
         <AlertDescription>{error.message}</AlertDescription>
@@ -42,7 +42,7 @@ export function ApiErrorAlert({ error, capability }: { error: unknown; capabilit
   }
   if (isApiError(error, 'COST_LIMIT_EXCEEDED')) {
     return (
-      <Alert>
+      <Alert variant={'destructive'}>
         <Wallet />
         <AlertTitle>Monthly AI budget reached</AlertTitle>
         <AlertDescription>{error.message}</AlertDescription>
@@ -64,7 +64,7 @@ export function ApiErrorAlert({ error, capability }: { error: unknown; capabilit
 /** Shown instead of a page whose minimum role the user doesn't have. */
 export function RoleRequired({ capability }: { capability: Capability }) {
   return (
-    <Alert>
+    <Alert variant={'destructive'}>
       <ShieldAlert />
       <AlertTitle>{capabilities[capability].label} requires a higher role</AlertTitle>
       <AlertDescription>

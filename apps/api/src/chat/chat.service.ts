@@ -42,6 +42,7 @@ import { DATABASE } from '../database/database.module.js';
 import type { Actor } from '../documents/actor.js';
 import { CostLimitError } from '../search/search.errors.js';
 import { SearchService } from '../search/search.service.js';
+import { runInTenantTransaction } from '../tenancy/run-in-tenant-transaction.js';
 import { TenantDb } from '../tenancy/tenant-db.js';
 import { USAGE_LIMITS } from '../usage/usage-limits.module.js';
 import {
@@ -160,6 +161,29 @@ export class ChatService {
 
   /** Checks and saves the question in the request's transaction; the answer streams after. */
   async start(actor: Actor, input: ChatInput, response: ServerResponse): Promise<void> {
+    const turn = await this.prepare(actor, input);
+    this.tenantDb.afterCommit(() => {
+      this.respond(turn, response);
+      return Promise.resolve();
+    });
+  }
+
+  /**
+   * One whole turn without HTTP, for scripts (the demo template's showcase): the question is
+   * saved in its own tenant transaction, then the answer is generated, checked and saved as
+   * for a request. Resolves when the answer is saved.
+   */
+  async askAndWait(actor: Actor, input: ChatInput): Promise<{ conversationId: string }> {
+    const turn = await runInTenantTransaction(this.db, actor, () => this.prepare(actor, input));
+    const reader = this.uiStream(turn, new AbortController().signal).getReader();
+    while (!(await reader.read()).done) {
+      // Only the saved answer matters here, not the stream.
+    }
+    return { conversationId: turn.conversationId };
+  }
+
+  /** The checks and the saved question of a turn, in the current tenant transaction. */
+  private async prepare(actor: Actor, input: ChatInput): Promise<Turn> {
     const startedAt = performance.now();
     if (!this.search.configured || this.registry.available().length === 0) {
       throw new ChatNotConfiguredError();
@@ -196,10 +220,7 @@ export class ChatService {
       collectionIds: input.collectionIds,
       startedAt,
     };
-    this.tenantDb.afterCommit(() => {
-      this.respond(turn, response);
-      return Promise.resolve();
-    });
+    return turn;
   }
 
   private async startConversation(
@@ -240,31 +261,7 @@ export class ChatService {
     response.on('close', () => {
       if (!response.writableFinished) abort.abort();
     });
-    const stream = createUIMessageStream<ChatUIMessage>({
-      execute: async ({ writer }) => {
-        await withTrace(
-          'chat',
-          { ...turn.actor, input: { question: turn.question, followUp: turn.history.length > 0 } },
-          () =>
-            withUsageMetadata({ messageId: turn.messageId }, () =>
-              this.answer(turn, writer, abort.signal),
-            ),
-          (status) => ({ status }),
-        );
-      },
-      onError: (error) => {
-        if (
-          !(error instanceof CostLimitExceededError) &&
-          !(error instanceof CostLimitError) &&
-          !isProviderOutage(error)
-        ) {
-          this.logger.error(
-            `Answer failed: ${error instanceof Error ? (error.stack ?? error.message) : 'unknown error'}`,
-          );
-        }
-        return clientMessage(error);
-      },
-    });
+    const stream = this.uiStream(turn, abort.signal);
     void pipeUIMessageStreamToResponse({
       response,
       stream,
@@ -288,6 +285,35 @@ export class ChatService {
       this.logger.warn(
         `Streaming the answer failed: ${error instanceof Error ? error.message : 'unknown error'}`,
       );
+    });
+  }
+
+  /** The turn's answer as a UI message stream; generating it saves the answer. */
+  private uiStream(turn: Turn, abortSignal: AbortSignal) {
+    return createUIMessageStream<ChatUIMessage>({
+      execute: async ({ writer }) => {
+        await withTrace(
+          'chat',
+          { ...turn.actor, input: { question: turn.question, followUp: turn.history.length > 0 } },
+          () =>
+            withUsageMetadata({ messageId: turn.messageId }, () =>
+              this.answer(turn, writer, abortSignal),
+            ),
+          (status) => ({ status }),
+        );
+      },
+      onError: (error) => {
+        if (
+          !(error instanceof CostLimitExceededError) &&
+          !(error instanceof CostLimitError) &&
+          !isProviderOutage(error)
+        ) {
+          this.logger.error(
+            `Answer failed: ${error instanceof Error ? (error.stack ?? error.message) : 'unknown error'}`,
+          );
+        }
+        return clientMessage(error);
+      },
     });
   }
 

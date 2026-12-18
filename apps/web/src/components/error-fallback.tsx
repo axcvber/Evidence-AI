@@ -38,7 +38,7 @@ export function ErrorFallback({ error, retry }: { error: unknown; retry: () => v
           Try again
         </Button>
         <Button variant="outline" asChild>
-          <Link href={ROUTES.HOME}>Go to the home page</Link>
+          <Link href={ROUTES.APP}>Go to the home page</Link>
         </Button>
       </div>
     </main>

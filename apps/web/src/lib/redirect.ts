@@ -5,10 +5,7 @@ import { redirect } from 'next/navigation';
 import { getServerSession } from '@/lib/session';
 
 /** Only same-site relative paths are allowed as post-login destinations (no open redirects). */
-export function safeRedirectPath(
-  value: string | undefined,
-  fallback: string = ROUTES.HOME,
-): string {
+export function safeRedirectPath(value: string | undefined, fallback: string = ROUTES.APP): string {
   if (!value?.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) return fallback;
   return value;
 }
@@ -19,12 +16,12 @@ const GUEST_ONLY_PATHS: string[] = [ROUTES.LOGIN, ROUTES.SIGNUP, ROUTES.FORGOT_P
 
 /**
  * Sends a signed-in visitor away from a sign-in or sign-up page, to `next` (already checked
- * with safeRedirectPath) or home. Pages call it instead of proxy.ts doing it: the proxy only sees
- * that a session cookie exists, and a revoked or expired one would bounce between /login and /
+ * with safeRedirectPath) or into the app. Pages call it instead of proxy.ts doing it: the proxy only sees
+ * that a session cookie exists, and a revoked or expired one would bounce between /login and /app
  * forever.
  */
-export async function redirectIfSignedIn(next: string = ROUTES.HOME): Promise<void> {
+export async function redirectIfSignedIn(next: string = ROUTES.APP): Promise<void> {
   if (!(await getServerSession())) return;
   const path = new URL(next, 'http://local').pathname;
-  redirect(GUEST_ONLY_PATHS.includes(path) ? ROUTES.HOME : next);
+  redirect(GUEST_ONLY_PATHS.includes(path) ? ROUTES.APP : next);
 }

@@ -1,8 +1,8 @@
 import { ROUTES, withQuery } from '@evidence/shared';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { AuthCard } from '@/features/auth/auth-card';
-import { MyInvitations } from '@/features/invitations/my-invitations';
+import { AuthCard } from '@/features/auth/components/auth-card';
+import { MyInvitations } from '@/features/invitations/components/my-invitations';
 import { getServerSession } from '@/lib/session';
 
 export const metadata = { title: 'Invitations' };
@@ -18,7 +18,7 @@ export default async function InvitationsPage() {
           Workspaces that invited <strong>{session.user.email}</strong>.
         </>
       }
-      footer={<Link href={ROUTES.HOME}>Back</Link>}
+      footer={<Link href={ROUTES.APP}>Back</Link>}
     >
       <MyInvitations emptyText="You have no pending invitations." />
     </AuthCard>

@@ -15,7 +15,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
-    "validate:dataset": "tsc -p tsconfig.build.json && node dist/datasets/validate-cli.js"
+    "validate:dataset": "turbo run build --filter=@evidence/evals && node dist/datasets/validate-cli.js"
   },
   "devDependencies": {
     "@evidence/eslint-config": "workspace:*",

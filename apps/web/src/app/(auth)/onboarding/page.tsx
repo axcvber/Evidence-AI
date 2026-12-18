@@ -1,10 +1,10 @@
 import { ROUTES, withQuery } from '@evidence/shared';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { AuthCard } from '@/features/auth/auth-card';
-import { CreateWorkspaceForm } from '@/features/auth/create-workspace-form';
-import { MyInvitations } from '@/features/invitations/my-invitations';
-import { YourWorkspaces } from '@/features/workspace/your-workspaces';
+import { AuthCard } from '@/features/auth/components/auth-card';
+import { CreateWorkspaceForm } from '@/features/auth/components/create-workspace-form';
+import { MyInvitations } from '@/features/invitations/components/my-invitations';
+import { YourWorkspaces } from '@/features/workspace/components/your-workspaces';
 import { getServerSession } from '@/lib/session';
 
 export const metadata = { title: 'Create a workspace' };

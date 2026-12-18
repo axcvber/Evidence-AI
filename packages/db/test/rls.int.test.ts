@@ -421,6 +421,7 @@ describe('the auth role (Better Auth) only reaches auth tables', () => {
     `);
     expect(rows.map((row) => row.table_name)).toEqual([
       'accounts',
+      'demo_workspaces',
       'invitations',
       'memberships',
       'sessions',

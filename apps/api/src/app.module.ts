@@ -36,6 +36,8 @@ import { HealthModule } from './health/health.module.js';
 import { QueueModule } from './queue/queue.module.js';
 import { RateLimitModule } from './rate-limit/rate-limit.module.js';
 import { UsageLimitsModule } from './usage/usage-limits.module.js';
+import { UsageModule } from './usage/usage.module.js';
+import { DemoExpiryModule } from './demos/demo-expiry.module.js';
 import type { RateLimitOptions } from './rate-limit/rate-limit.service.js';
 import { RedisModule } from './redis/redis.module.js';
 import { SearchModule } from './search/search.module.js';
@@ -154,6 +156,13 @@ export class AppModule {
         GroupsModule,
         DocumentsModule,
         AuditModule,
+        UsageModule,
+        // Tests start many apps: none of them runs the daily job.
+        DemoExpiryModule.forRoot({
+          enabled: env.NODE_ENV !== 'test',
+          redisUrl: env.REDIS_URL,
+          prefix: env.QUEUE_PREFIX,
+        }),
         EvalsModule,
         SearchModule.forRoot({
           env,

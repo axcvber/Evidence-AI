@@ -7,6 +7,8 @@ export interface CspOptions {
   dev: boolean;
   /** Where browsers PUT uploads (S3/R2), the one other origin they may connect to. */
   uploadOrigin: string | undefined;
+  /** Where the landing page's demo video is served from (a public R2 bucket). */
+  mediaOrigin?: string | undefined;
 }
 
 /** A random, single-use nonce (base64 of 16 random bytes). */
@@ -28,6 +30,7 @@ export function contentSecurityPolicy(nonce: string, options: CspOptions): strin
     'style-src': ["'self'", "'unsafe-inline'"],
     'connect-src': ["'self'", ...(options.uploadOrigin ? [options.uploadOrigin] : [])],
     'img-src': ["'self'", 'data:', 'blob:'],
+    'media-src': ["'self'", ...(options.mediaOrigin ? [options.mediaOrigin] : [])],
     'font-src': ["'self'"],
     'object-src': ["'none'"],
     'base-uri': ["'self'"],

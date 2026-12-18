@@ -5,7 +5,10 @@
  * apps/web/src/proxy.ts, which Next.js requires to be literal strings.
  */
 export const ROUTES = {
+  /** The public landing page. */
   HOME: '/',
+  /** The way into the app: the active workspace, onboarding, or sign-in. */
+  APP: '/app',
   SITE_ACCESS: '/access',
   LOGIN: '/login',
   SIGNUP: '/signup',
@@ -41,6 +44,7 @@ export const ROUTES = {
         MEMBERS: `${root}/settings/members`,
         GROUPS: `${root}/settings/groups`,
         ACCESS: `${root}/settings/access`,
+        USAGE: `${root}/settings/usage`,
       },
     };
   },

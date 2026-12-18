@@ -17,6 +17,18 @@ const serverSchema = z
       .url({ protocol: /^https?$/ })
       .transform((url) => new URL(url).origin)
       .optional(),
+    // Where the landing page's "Request a demo" button emails (mailto). Unset or empty hides the
+    // button. Server-side only: it is rendered into the landing page's HTML.
+    // The landing page's demo video (a file in a public R2 bucket). Unset or empty: the page
+    // shows its poster image instead. Its origin is allowed in the CSP's media-src.
+    LANDING_VIDEO_URL: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.url({ protocol: /^https?$/ }).optional(),
+    ),
+    DEMO_REQUEST_EMAIL: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.email().optional(),
+    ),
   })
   .transform(({ SITE_ACCESS_ENABLED, ...env }) => ({
     ...env,
@@ -40,6 +52,18 @@ const serverSchema = z
   });
 
 export type WebServerEnv = z.output<typeof serverSchema>;
+
+// What next.config reads at build time: the /api rewrite's destination and NODE_ENV. Only these
+// are fixed in the build output, so a production image is built without any secret.
+const buildSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  API_URL: z.url({ protocol: /^https?$/ }),
+});
+
+/** The variables next.config needs when the app is built (see `buildSchema`). */
+export function getBuildEnv(): z.output<typeof buildSchema> {
+  return parseEnv(buildSchema, process.env);
+}
 
 let cached: WebServerEnv | undefined;
 

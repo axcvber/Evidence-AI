@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { ResendVerificationForm } from '@/features/auth/resend-verification-form';
+import { ResendVerificationForm } from '@/features/auth/components/resend-verification-form';
 import { safeRedirectPath } from '@/lib/redirect';
 import { getServerSession } from '@/lib/session';
 

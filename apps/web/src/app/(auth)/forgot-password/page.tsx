@@ -1,4 +1,4 @@
-import { ForgotPasswordForm } from '@/features/auth/forgot-password-form';
+import { ForgotPasswordForm } from '@/features/auth/components/forgot-password-form';
 import { redirectIfSignedIn } from '@/lib/redirect';
 
 export const metadata = { title: 'Forgot password' };

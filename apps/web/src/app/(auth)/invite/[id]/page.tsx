@@ -1,7 +1,7 @@
 import { ROUTES, withQuery } from '@evidence/shared';
 import Link from 'next/link';
-import { AcceptInvitation } from '@/features/auth/accept-invitation';
-import { AuthCard } from '@/features/auth/auth-card';
+import { AcceptInvitation } from '@/features/auth/components/accept-invitation';
+import { AuthCard } from '@/features/auth/components/auth-card';
 import { getServerSession } from '@/lib/session';
 
 export const metadata = { title: 'Join a workspace' };

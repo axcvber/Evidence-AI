@@ -36,12 +36,6 @@ export class DevMocksController {
     return { id: crypto.randomUUID(), name: body.name };
   }
 
-  @Endpoint(devMocks.usage)
-  @Roles(minRole('usage'))
-  usage(): Response<'usage'> {
-    return { questions: 1284, tokens: 2_310_455, costUsd: 18.42, monthlyLimitUsd: 50 };
-  }
-
   @Endpoint(devMocks.deleteWorkspace)
   @Roles(minRole('deleteWorkspace'))
   deleteWorkspace(@Req() request: AuthenticatedRequest): Response<'deleteWorkspace'> {

@@ -37,7 +37,13 @@ describe('proxy', () => {
       `/access?next=${encodeURIComponent('/w/acme/ask?c=1')}`,
     );
     expect(location(await visit('/login'))).toBe(`/access?next=${encodeURIComponent('/login')}`);
-    expect(location(await visit('/'))).toBe('/access');
+    // The way into the app goes to the access page without a `next`.
+    expect(location(await visit('/app'))).toBe('/access');
+  });
+
+  it('lets anyone see the landing page and the access page without the cookie', async () => {
+    expect(location(await visit('/'))).toBeNull();
+    expect(location(await visit('/access'))).toBeNull();
   });
 
   it('refuses a cookie signed with another secret', async () => {

@@ -1,4 +1,4 @@
-import { SignupForm } from '@/features/auth/signup-form';
+import { SignupForm } from '@/features/auth/components/signup-form';
 import { getSocialProviders } from '@/lib/auth-providers';
 import { redirectIfSignedIn, safeRedirectPath } from '@/lib/redirect';
 

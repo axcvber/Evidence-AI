@@ -1,5 +1,5 @@
 import { PageHeader } from '@/components/page-header';
-import { SessionsList } from '@/features/account/sessions-list';
+import { SessionsList } from '@/features/account/components/sessions-list';
 
 export const metadata = { title: 'Sessions' };
 

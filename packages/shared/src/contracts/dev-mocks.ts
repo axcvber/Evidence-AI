@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { Capability } from '../capabilities.js';
 import { defineEndpoint, EndpointDefinition } from './define.js';
 
-// Stand-ins for features that arrive in later phases (usage),
-// so every role's pages can be exercised now. The API only registers them outside production,
+// Stand-ins for capabilities whose real feature lives elsewhere (Better Auth's endpoints), so
+// the Access page can try every role's permissions. The API only registers them outside production,
 // and each one is protected by the real @Roles for its capability. Responses are canned.
 
 export const devMocks = {
@@ -22,17 +22,6 @@ export const devMocks = {
     response: z.object({ id: z.uuid(), name: z.string() }),
     status: 201,
   }),
-  usage: defineEndpoint({
-    method: 'GET',
-    path: '/dev-mocks/usage',
-    summary: '[mock] Usage and costs this month',
-    response: z.object({
-      questions: z.number().int(),
-      tokens: z.number().int(),
-      costUsd: z.number(),
-      monthlyLimitUsd: z.number(),
-    }),
-  }),
   deleteWorkspace: defineEndpoint({
     method: 'DELETE',
     path: '/dev-mocks/workspace',
@@ -47,6 +36,5 @@ export type DevMockName = keyof typeof devMocks;
 export const devMockCapabilities: Record<DevMockName, Capability> = {
   inviteMember: 'members.invite',
   createGroup: 'groups.manage',
-  usage: 'usage.view',
   deleteWorkspace: 'workspace.delete',
 };

@@ -15,6 +15,10 @@ const badgeVariants = cva(
         outline: 'border-border text-foreground [a]:hover:bg-muted [a]:hover:text-muted-foreground',
         ghost: 'hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50',
         link: 'text-primary underline-offset-4 hover:underline',
+        // Status (theme tokens in globals.css): pair them with an icon or words, never colour alone.
+        success: 'bg-success-soft text-success [a]:hover:brightness-95',
+        warning: 'bg-warning-soft text-warning [a]:hover:brightness-95',
+        danger: 'bg-danger-soft text-danger [a]:hover:brightness-95',
       },
     },
     defaultVariants: {

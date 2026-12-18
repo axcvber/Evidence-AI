@@ -42,9 +42,24 @@ for (const role of roles) {
     );
 
     await page.goto('/w/acme-dev/settings/access');
-    await expect(await tryIt(page, 'View usage and costs')).toHaveText(
+    await expect(await tryIt(page, 'Manage groups')).toHaveText(
       atLeast(role, 'admin') ? 'API: 200 allowed' : 'API: 403 INSUFFICIENT_ROLE',
     );
+
+    // Usage is a real page for admins and owners; everyone can read their own spend.
+    await expect(page.getByRole('link', { name: 'Usage' })).toHaveCount(
+      atLeast(role, 'admin') ? 1 : 0,
+    );
+    expect((await page.request.get('/api/usage')).status()).toBe(
+      atLeast(role, 'admin') ? 200 : 403,
+    );
+    expect((await page.request.get('/api/usage/me')).status()).toBe(200);
+    await page.goto('/w/acme-dev/settings/usage');
+    await expect(
+      atLeast(role, 'admin')
+        ? page.getByText('Monthly spend')
+        : page.getByText('View usage and costs requires a higher role'),
+    ).toBeVisible();
 
     await page.goto('/w/acme-dev/settings/members');
     await expect(page.getByRole('button', { name: 'Invite' })).toHaveCount(

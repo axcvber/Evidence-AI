@@ -2,15 +2,22 @@ import { parseArgs } from 'node:util';
 import { createDb } from '@evidence/db';
 import { SITE_ACCESS_DEFAULT_DAYS } from '@evidence/shared';
 import { loadApiEnv } from '../env.js';
-import { addAccessCode, listAccessCodes, revokeAccessCode } from '../site-access/access-codes.js';
+import {
+  addAccessCode,
+  listAccessCodes,
+  pruneAccessCodes,
+  revokeAccessCode,
+} from '../site-access/access-codes.js';
 
 // Codes for the site access gate (PHASES 5.1), managed from the command line:
 //   pnpm access:add --label acme [--days 30]   prints a new code (shown once, never stored)
 //   pnpm access:list                           labels, dates and status; never the codes
 //   pnpm access:revoke acme                    stops the code within a minute
+//   pnpm access:prune                          deletes revoked and expired codes (active ones stay)
 // In a deployed container: node dist/scripts/access.js add --label acme
 
-const USAGE = 'access add --label <label> [--days N] | access list | access revoke <label>';
+const USAGE =
+  'access add --label <label> [--days N] | access list | access revoke <label> | access prune';
 
 const day = (date: Date) => date.toISOString().slice(0, 16).replace('T', ' ');
 
@@ -49,6 +56,13 @@ async function main(): Promise<void> {
         throw new Error(`No active or expired code labelled "${label}" to revoke`);
       }
       console.log(`Revoked "${label}": it stops working within a minute.`);
+    } else if (command === 'prune') {
+      const deleted = await pruneAccessCodes(db);
+      console.log(
+        deleted.length === 0
+          ? 'No revoked or expired codes to delete.'
+          : `Deleted ${String(deleted.length)} revoked or expired code(s): ${deleted.join(', ')}`,
+      );
     } else {
       throw new Error(`Usage: ${USAGE}`);
     }

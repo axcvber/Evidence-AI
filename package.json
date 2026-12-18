@@ -21,6 +21,7 @@
     "access:add": "pnpm --filter @evidence/api run site-access add",
     "access:list": "pnpm --filter @evidence/api run site-access list",
     "access:revoke": "pnpm --filter @evidence/api run site-access revoke",
+    "access:prune": "pnpm --filter @evidence/api run site-access prune",
     "demo:template": "pnpm --filter @evidence/api run demo template",
     "demo:issue": "pnpm --filter @evidence/api run demo issue",
     "demo:revoke": "pnpm --filter @evidence/api run demo revoke",

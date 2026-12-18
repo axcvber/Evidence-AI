@@ -1,6 +1,6 @@
 import { type Database, siteAccessCodes } from '@evidence/db';
 import { generateAccessCode, hashAccessCode, SITE_ACCESS_MAX_DAYS } from '@evidence/shared';
-import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNotNull, isNull, like, lte, or, sql } from 'drizzle-orm';
 
 // The codes of the site access gate, read and written as evidence_auth (the only role with
 // access to the table). Used by the API's gate, the `access:*` CLI and the dev seed.
@@ -86,6 +86,26 @@ export async function revokeAccessCode(db: Database, label: string): Promise<boo
 }
 
 const active = and(isNull(siteAccessCodes.revokedAt), gt(siteAccessCodes.expiresAt, sql`now()`));
+
+/**
+ * Deletes revoked and expired codes (they no longer open anything) and returns their labels;
+ * active codes stay. `labelPrefix` narrows it to some labels (tests share the database).
+ */
+export async function pruneAccessCodes(db: Database, labelPrefix?: string): Promise<string[]> {
+  const inactive = or(
+    isNotNull(siteAccessCodes.revokedAt),
+    lte(siteAccessCodes.expiresAt, sql`now()`),
+  );
+  const rows = await db
+    .delete(siteAccessCodes)
+    .where(
+      labelPrefix === undefined
+        ? inactive
+        : and(inactive, like(siteAccessCodes.label, `${labelPrefix.replace(/[\\%_]/g, '\\$&')}%`)),
+    )
+    .returning({ label: siteAccessCodes.label });
+  return rows.map((row) => row.label).sort();
+}
 
 /** The active code with this value, if any. */
 export async function findActiveCode(

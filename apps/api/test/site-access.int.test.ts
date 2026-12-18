@@ -10,7 +10,12 @@ import {
 import { inArray } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { addAccessCode, revokeAccessCode } from '../src/site-access/access-codes.js';
+import {
+  addAccessCode,
+  listAccessCodes,
+  pruneAccessCodes,
+  revokeAccessCode,
+} from '../src/site-access/access-codes.js';
 import { createTestApp, TestApp } from './support/app.js';
 import { browser, randomClientIp } from './support/auth.js';
 import { testEnv } from './support/env.js';
@@ -170,5 +175,28 @@ describe('site access gate', () => {
           .set('Cookie', `${SITE_ACCESS_COOKIE}=${cookie}`),
       );
     }
+  });
+});
+
+describe('pruning codes', () => {
+  it('deletes revoked and expired codes, and keeps active ones', async () => {
+    const prefix = `test-prune-${randomUUID()}-`;
+    const active = `${prefix}active`;
+    const revoked = `${prefix}revoked`;
+    const expired = `${prefix}expired`;
+    labels.push(active, revoked, expired);
+    await addAccessCode(auth.db, { label: active, days: 1 });
+    await addAccessCode(auth.db, { label: revoked, days: 1 });
+    await revokeAccessCode(auth.db, revoked);
+    await auth.db.insert(siteAccessCodes).values({
+      label: expired,
+      codeHash: await hashAccessCode(`PRUN-E${randomUUID().slice(0, 13)}`),
+      expiresAt: new Date(Date.now() - 1000),
+    });
+
+    expect(await pruneAccessCodes(auth.db, prefix)).toEqual([expired, revoked].sort());
+    const left = (await listAccessCodes(auth.db)).filter((c) => c.label.startsWith(prefix));
+    expect(left).toEqual([expect.objectContaining({ label: active, status: 'active' })]);
+    expect(await pruneAccessCodes(auth.db, prefix)).toEqual([]);
   });
 });

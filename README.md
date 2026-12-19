@@ -4,8 +4,8 @@
 
 This is a portfolio project built to look and behave like a production product. This README is the case study: the problem, how it's built, how security is enforced, what the evals say, the tradeoffs, and what went wrong on the way.
 
-- **Live demo:** private, behind an access code; each visitor gets their own seeded workspace for a few days. The landing page (the app's `/` route) has "Request a demo". Public URL once deployed.
-- **Demo video:** a scripted 2–3 minute walkthrough, coming soon.
+- **Live demo:** [evidence.axlisovsky.dev](https://evidence.axlisovsky.dev): the landing page is public; the app is behind an access code, and each visitor gets their own seeded workspace for a few days ("Request a demo" on the landing page).
+- **Demo video:** a 2–3 minute walkthrough, on the landing page.
 - **Docs:** [architecture](docs/ARCHITECTURE.md) (data model, features, pages, flows).
 
 ---
@@ -181,7 +181,14 @@ Smoke runs vary by a case or two between runs; one case is about 2.3–2.6 point
 - **An admin could read HR-only text through the evals.** Eval runs retrieve as each case's groups, and the results page showed those passages and answers to every admin. Found while building feedback-to-evals. Results and shared answers now apply the viewer's own sharing, and both read paths have cases in the leakage suite.
 - **The first quality numbers were misleading.** Faithfulness was low mostly because a parser bug dropped citations written right after a full stop (`weeks.[2]`), so real citations went unchecked on the Ask page too; much of the low correctness was the judge penalising correct extra detail. Lesson: read the failing cases before tuning the system.
 - **Experiments were dropped.** The planned vector-vs-hybrid, rerank on/off, chunk-size and two-embedding-model comparisons would have used up the Cohere trial key's monthly calls and needed a second index. The accuracy pass's before/after runs stand in for them.
+- **The first deploy found what local runs hid.** CI's offline-evals job had been red on `main` for a week (two scripts compiled packages before their dependencies were built), browser uploads to R2 were refused by the CSP until the S3 client switched to path-style URLs, Dokploy's webhook silently answered 301 to the release's first request shape, and the Access page's "Try it" depended on dev-only endpoints. Each is fixed; the lesson is to deploy early, since the CI gate on releases only protects what CI actually runs.
 - **"Thanks" gets a full answer.** Every message runs the question path, so "thanks" costs a search and can come back as an uncited "You're welcome!", breaking the every-sentence-cites rule. It's the first item of Phase 6.
+
+## Deployment
+
+One Hetzner server (4 vCPU, 8 GB) runs [Dokploy](https://dokploy.com), shared with other apps. Postgres with pgvector and Redis are Dokploy database services; the API, worker and web app run as one Compose stack (`infra/dokploy/docker-compose.yml`) with memory limits and a migration step that runs before the API starts. Only the web app is public, through Traefik and Let's Encrypt. Dokploy's own dashboard has no public port: it's reached through a Cloudflare Tunnel behind Cloudflare Access. Files live in Cloudflare R2, which browsers upload to directly; traces go to Langfuse Cloud.
+
+Releases are automatic: after CI passes on `main`, GitHub Actions builds the three images (`apps/*/Dockerfile`), pushes them to GHCR, and calls Dokploy's deploy webhook through the tunnel with an Access service token. Nothing is built on the server. Demos are issued and revoked from the command line in the API container (`node dist/scripts/demo.js issue --user "<name>"`). Details: [ARCHITECTURE, Deployment](docs/ARCHITECTURE.md#deployment).
 
 ## Running it locally
 

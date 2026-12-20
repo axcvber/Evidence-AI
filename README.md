@@ -1,8 +1,18 @@
 # Evidence AI
 
-**Answers from your documents, with verifiable citations.** A multi-tenant knowledge assistant: people upload documents, ask questions in plain language and get answers where every sentence cites a source, and every citation is checked against its passage. Nobody ever retrieves a document they aren't allowed to read, and answer quality is measured with an eval suite on every change.
+**Answers from your documents, with verifiable citations.** A multi-tenant knowledge assistant: people upload documents, ask questions in plain language and get answers where every sentence cites a source, and every citation is checked against its passage. Nobody ever retrieves a document they aren't allowed to read, and quality is measured: retrieval on every change in CI, answers in eval runs with real models.
 
 This is a portfolio project built to look and behave like a production product. This README is the case study: the problem, how it's built, how security is enforced, what the evals say, the tradeoffs, and what went wrong on the way.
+
+![The Ask page: an answer where every sentence cites a numbered source, each citation checked against its passage (green: supported), with the sources listed below](docs/screenshots/ask.png)
+
+**Highlights**
+
+- **Permissions before the AI.** Sharing is applied inside the search query, so a passage someone can't read never reaches the reranker, the model or the answer. A leakage suite tries it for every role and runs in CI.
+- **Every sentence cited and checked.** A second model checks each citation against its passage; unsupported claims are flagged on the page.
+- **Measured, not claimed.** The latest 43-case smoke run with real models: 100% recall@10, 97.1% correctness, 97.1% faithfulness, 0 leaks, 0 injections followed (a repeat run scored 94.3% correctness).
+- **Built like production.** Multi-tenant with PostgreSQL row-level security, a monthly spending limit checked before every AI call, CI/CD to a live server.
+- **Stack:** Next.js · NestJS · BullMQ · PostgreSQL + pgvector · Redis · OpenAI, Google and xAI models · Cohere Rerank · Langfuse.
 
 - **Live demo:** [evidence.axlisovsky.dev](https://evidence.axlisovsky.dev): the landing page is public; the app is behind an access code, and each visitor gets their own seeded workspace for a few days ("Request a demo" on the landing page).
 - **Demo video:** a 2–3 minute walkthrough, on the landing page.
@@ -32,23 +42,48 @@ Evidence AI treats each of these as an engineering requirement with a test, not 
   - a usage page with spend by category, model and member, p95 answer time and the top unanswered questions (text only, never who asked).
 - **Demos:** `pnpm demo:issue --user "<name>"` copies a pre-built template workspace into a new one in seconds: documents, embeddings, conversations, eval runs and persona accounts. It makes no AI calls. Demos expire on their own.
 
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/ask-source-panel.png" alt="A citation opened in the side panel, the cited passage highlighted"><br><b>A citation opens its passage</b>: highlighted, with a link into the document</td>
+    <td width="50%"><img src="docs/screenshots/search.png" alt="Hybrid search results with highlighted words and filters"><br><b>Search</b>: words and meaning, with filters by collection, type and date</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/documents.png" alt="The documents list filtered to one collection"><br><b>Documents</b>: indexing status, collections and sharing</td>
+    <td width="50%"><img src="docs/screenshots/members.png" alt="Members with their roles"><br><b>Members and roles</b>: owner, admin, editor, viewer</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/evals-runs.png" alt="Eval runs with metric trends"><br><b>Evals</b>: metric trends across runs</td>
+    <td width="50%"><img src="docs/screenshots/eval-run.png" alt="One eval run's metrics by case type"><br><b>One run</b>: every metric by case type, 0 leaks and 0 injections followed</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/evals-compare.png" alt="Two eval runs compared"><br><b>Compare two runs</b>: setup changes and metric deltas</td>
+    <td width="50%"><img src="docs/screenshots/usage.png" alt="The usage page"><br><b>Usage</b>: spend against the limits, questions, answer times</td>
+  </tr>
+</table>
+
 ## Architecture
 
-![System architecture](docs/diagrams/system-architecture.svg)
+In plain terms: what happens to a document and to a question, and what keeps each company's data private.
 
-Excalidraw diagrams, each naming the real code it describes ([sources and conventions](docs/diagrams/README.md)):
+![How Evidence AI works: uploads are read, tagged with who may see them and made searchable in each company's private library; a question finds only passages the asker may read, an AI model answers citing sources, and every citation is checked](docs/screenshots/architecture-overview.png)
 
-| Diagram                                                             | Shows                                                                |
-| ------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| [System architecture](docs/diagrams/system-architecture.excalidraw) | apps, stores and providers, and what talks to what                   |
-| [Query pipeline](docs/diagrams/query-pipeline.excalidraw)           | a question to a cited, verified answer, step by step                 |
-| [Permission check](docs/diagrams/permission-check.excalidraw)       | who may retrieve a passage, and how sharing changes reach the chunks |
-| [Ingestion](docs/diagrams/ingestion.excalidraw)                     | upload, parse, chunk, embed, index, and failure handling             |
-| [Data model](docs/diagrams/data-model.excalidraw)                   | the main tables and how they connect                                 |
-| [Eval loop](docs/diagrams/eval-loop.excalidraw)                     | datasets, runs, review and feedback into the set                     |
-| [Multi-tenancy](docs/diagrams/multi-tenancy.excalidraw)             | database roles, the tenant per transaction, RLS                      |
-| [Auth](docs/diagrams/auth.excalidraw)                               | sign-in, sessions, guards and roles                                  |
-| [Deployment](docs/diagrams/deployment.excalidraw)                   | the Hetzner and Dokploy setup                                        |
+In detail:
+
+[![System architecture](docs/diagrams/system-architecture.svg)](docs/diagrams/system-architecture.svg)
+
+Excalidraw diagrams, each naming the real code it describes. Click a name for the full-size image; the `.excalidraw` source opens in the [Excalidraw editor](docs/diagrams/README.md#viewing-and-editing):
+
+| Diagram                                                                                                               | Shows                                                                |
+| --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| [System architecture](docs/diagrams/system-architecture.svg) ([source](docs/diagrams/system-architecture.excalidraw)) | apps, stores and providers, and what talks to what                   |
+| [Query pipeline](docs/diagrams/query-pipeline.svg) ([source](docs/diagrams/query-pipeline.excalidraw))                | a question to a cited, verified answer, step by step                 |
+| [Permission check](docs/diagrams/permission-check.svg) ([source](docs/diagrams/permission-check.excalidraw))          | who may retrieve a passage, and how sharing changes reach the chunks |
+| [Ingestion](docs/diagrams/ingestion.svg) ([source](docs/diagrams/ingestion.excalidraw))                               | upload, parse, chunk, embed, index, and failure handling             |
+| [Data model](docs/diagrams/data-model.svg) ([source](docs/diagrams/data-model.excalidraw))                            | the main tables and how they connect                                 |
+| [Eval loop](docs/diagrams/eval-loop.svg) ([source](docs/diagrams/eval-loop.excalidraw))                               | datasets, runs, review and feedback into the set                     |
+| [Multi-tenancy](docs/diagrams/multi-tenancy.svg) ([source](docs/diagrams/multi-tenancy.excalidraw))                   | database roles, the tenant per transaction, RLS                      |
+| [Auth](docs/diagrams/auth.svg) ([source](docs/diagrams/auth.excalidraw))                                              | sign-in, sessions, guards and roles                                  |
+| [Deployment](docs/diagrams/deployment.svg) ([source](docs/diagrams/deployment.excalidraw))                            | the Hetzner and Dokploy setup                                        |
 
 - **Monorepo** (Turborepo + pnpm, TypeScript strict):
   - `apps/web`: Next.js App Router, TanStack Query with server prefetch, shadcn/ui, AI SDK UI.
@@ -182,7 +217,6 @@ Smoke runs vary by a case or two between runs; one case is about 2.3–2.6 point
 - **The first quality numbers were misleading.** Faithfulness was low mostly because a parser bug dropped citations written right after a full stop (`weeks.[2]`), so real citations went unchecked on the Ask page too; much of the low correctness was the judge penalising correct extra detail. Lesson: read the failing cases before tuning the system.
 - **Experiments were dropped.** The planned vector-vs-hybrid, rerank on/off, chunk-size and two-embedding-model comparisons would have used up the Cohere trial key's monthly calls and needed a second index. The accuracy pass's before/after runs stand in for them.
 - **The first deploy found what local runs hid.** CI's offline-evals job had been red on `main` for a week (two scripts compiled packages before their dependencies were built), browser uploads to R2 were refused by the CSP until the S3 client switched to path-style URLs, Dokploy's webhook silently answered 301 to the release's first request shape, and the Access page's "Try it" depended on dev-only endpoints. Each is fixed; the lesson is to deploy early, since the CI gate on releases only protects what CI actually runs.
-- **"Thanks" gets a full answer.** Every message runs the question path, so "thanks" costs a search and can come back as an uncited "You're welcome!", breaking the every-sentence-cites rule. It's the first item of Phase 6.
 
 ## Deployment
 
@@ -216,4 +250,4 @@ CI runs format, lint, typecheck, a gitleaks scan of the whole history, unit and 
 
 ## License
 
-[MIT](LICENSE)
+All rights reserved: the code is published for viewing only. See [LICENSE](LICENSE).

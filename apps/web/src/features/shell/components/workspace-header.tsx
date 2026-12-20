@@ -12,7 +12,10 @@ import { ModelChip } from '../../workspace/components/model-chip';
  */
 export function WorkspaceHeader({ breadcrumbs }: { breadcrumbs: ReactNode }) {
   return (
-    <header className="sticky top-0 z-20 flex h-12 items-center gap-2 border-b bg-background px-4">
+    <header
+      data-workspace-header
+      className="sticky top-0 z-20 flex h-12 items-center gap-2 border-b bg-background px-4"
+    >
       <SidebarTrigger />
       <Separator orientation="vertical" className="data-vertical:h-4 data-vertical:self-center" />
       {breadcrumbs}

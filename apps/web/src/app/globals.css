@@ -126,6 +126,13 @@
     /* Native checkboxes, radios and range inputs in the primary colour. */
     accent-color: var(--primary);
   }
+  /* Workspace pages have a sticky 3rem header. Scrolling keeps targets clear of it, and Next's
+     scroll-to-top on navigation needs it: the header holds the @breadcrumbs parallel route, so
+     without this padding Next sees that changed segment as already on screen and keeps the old
+     page's scroll position. */
+  html:has([data-workspace-header]) {
+    scroll-padding-top: 3rem;
+  }
   /* Tailwind v4 gives buttons the default cursor; clickable things get the pointer. */
   button:not(:disabled),
   [role='button']:not(:disabled) {

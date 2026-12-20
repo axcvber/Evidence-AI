@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createDb } from '@evidence/db';
 import { expect, test, type Page } from '../support/test.ts';
 import { signIn } from '../support/accounts.ts';
+import { indexedDocument, ownerQuery as fixtureQuery } from '../support/documents.ts';
 import { SEED_PASSWORD, testDatabaseOwnerUrl } from '../support/env.ts';
 
 // The seeded "Acme (dev)" workspace (pnpm db:seed:dev). Uploads go to the real MinIO; no
@@ -173,4 +174,24 @@ test('a viewer reads documents but cannot upload, retry or delete', async ({ pag
     },
   });
   expect(refused.status()).toBe(403);
+});
+
+test('opening a document from a scrolled list starts at the top of the page', async ({ page }) => {
+  // A short window, so the list scrolls. The breadcrumbs, a parallel route in the sticky
+  // header, are always on screen: Next took that as "the new page is visible" and kept the
+  // list's scroll position, so the document opened half way down.
+  await page.setViewportSize({ width: 1280, height: 400 });
+  const title = `Scroll test ${randomUUID().slice(0, 8)}`;
+  const documentId = await indexedDocument(title, 'A passage to open.', 'workspace');
+  try {
+    await openDocuments(page, 'viewer');
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+
+    await page.getByRole('link', { name: title }).click();
+    await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  } finally {
+    await fixtureQuery('delete from documents where id = $1', [documentId]);
+  }
 });

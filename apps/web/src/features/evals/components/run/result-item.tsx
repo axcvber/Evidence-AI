@@ -35,7 +35,7 @@ export function ResultItem({ result }: { result: EvalResult }) {
   }, {});
 
   return (
-    <li id={anchor} className="scroll-mt-24">
+    <li id={anchor} className="scroll-mt-12">
       <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
         <summary className="flex cursor-pointer flex-wrap items-center gap-2 p-4">
           <span className="font-mono text-xs text-muted-foreground">#{result.position + 1}</span>
